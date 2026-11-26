@@ -215,7 +215,7 @@ export class Combat {
       d.s += (d.vd + (leg.evasive ? 11 : leg.burst || 0) * Math.max(0, Math.sin(this.t * 0.8 + d.pb))) * dt;   // bursts of speed when it jinks
       d.lat = d.A * Math.sin(tt) + 2.2 * Math.sin(tt * 2.3);
       const sc = clamp(d.s, 0, leg.L + 80);
-      const y = leg.evasive ? d.by + leg.slopeY * (d.s - d.s0) + d.AY * Math.sin(this.t * d.wy + d.py) * (0.6 + 0.4 * Math.sin(this.t * 0.37 + d.pb)) : leg.pathYAt(sc) + 0.6;   // path mode: always at the height the reticle sees -- they only move left / right, the one axis you control   // evasive: pulls up / pulls down
+      const y = leg.evasive ? d.by + leg.slopeY * (d.s - d.s0) + d.AY * Math.sin(this.t * d.wy + d.py) * (0.6 + 0.4 * Math.sin(this.t * 0.37 + d.pb)) : leg.pathYAt(sc) + 0.6 + (leg.tubeY ? leg.tubeY(d.lat) : 0);   // path mode: always at the height the reticle sees -- they only move left / right, the one axis you control   // evasive: pulls up / pulls down
       leg.at(sc, d.lat, _q); d.g.position.set(_q.x, y, _q.z);
       d.g.rotation.z = -Math.cos(tt) * d.A * d.w * 0.05;                 // banks into its weave
       d.g.rotation.y = Math.PI - leg.hdgAt(sc);

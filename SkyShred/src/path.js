@@ -13,6 +13,8 @@ export const DECK_LEN = 90;        // start deck: front edge at z = -DECK_LEN, r
 export const DECK_BACK = 9;
 export const DECK_W = 15;
 export const LAND_Z = 8;           // the touchdown point sits this far in front of the landing deck's rear section
+export const TUBE_R = 46;            // the lane is a tube: sliding sideways rides up its wall (a circle of this radius)
+const CLEAR = { dive: 90, rings: 62, fight: 48, drop: 20, raid: 44, skim: 46, chase: 48 };   // how far under the tube's bottom the ground is
 export const CHASE_FEATURE = false;   // pilots on your tail + the loop power-up: paused for now (code kept)
 export const DS = 2;               // table step, metres
 export const LAT_MAX = 30;         // how far either side of the centreline the glider may go (a soft edge, see main.js)
@@ -23,15 +25,15 @@ export const LAT_MAX = 30;         // how far either side of the centreline the 
 // raid targets, never as background.
 const DROP = { kind: 'drop', slope: -0.33, scen: 'sparse', rings: { gap: 30, amp: 8, r: 5.6 } };
 const LEG0 = [
-  { kind: 'dive',  len: 170, slope: -0.17, scen: 'sparse', hint: 'LEAN LEFT / RIGHT TO STEER' },
+  { kind: 'dive',  len: 170, slope: -0.17, scen: 'sparse', hint: 'LEAN TO STEER' },
   { kind: 'rings', len: 360, slope: -0.11, scen: 'sparse', rings: { gap: 40, amp: 9, r: 5.4 }, turn: 0.5, hint: 'FLY THROUGH THE RINGS' },
   { ...DROP, len: 150, hint: 'DROP!' },
-  { kind: 'fight', len: 300, slope: -0.09, scen: 'sparse', cap: 1, one: true, turn: -0.5, hint: 'ENEMY AHEAD - HOLD HIM IN YOUR SIGHTS' },
+  { kind: 'fight', len: 300, slope: -0.09, scen: 'sparse', cap: 1, one: true, turn: -0.5, hint: 'ENEMY AHEAD - AIM!' },
   { ...DROP, len: 140, hint: 'DROP!' },
-  { kind: 'raid',  len: 300, slope: -0.08, scen: 'sparse', ships: 1, turn: 0.9, hint: 'A FOOT CLAN SHIP - LINE UP AND SHOOT THE TARGETS ON ITS DECK' },
+  { kind: 'raid',  len: 300, slope: -0.08, scen: 'sparse', ships: 1, turn: 0.9, hint: 'ENEMY SHIP - SHOOT ITS TARGETS' },
   { ...DROP, len: 140, hint: 'DROP!' },
-  { kind: 'raid',  len: 430, slope: -0.08, scen: 'sparse', ships: 3, turn: -Math.PI, hint: 'A BASE! SWING AROUND IT - TAKE OUT THE CORES' },
-  { kind: 'fight', len: 400, slope: -0.10, scen: 'sparse', cap: 2, turn: Math.PI - 0.9, hint: 'THEY RUN - FOLLOW THE BIG TURN AND DOGFIGHT' },
+  { kind: 'raid',  len: 430, slope: -0.08, scen: 'sparse', ships: 3, turn: -Math.PI, hint: 'ENEMY BASE - TAKE OUT THE CORES' },
+  { kind: 'fight', len: 400, slope: -0.10, scen: 'sparse', cap: 2, turn: Math.PI - 0.9, hint: 'DOGFIGHT!' },
   { ...DROP, len: 170 },
 ];
 const LEG_A = [
@@ -61,7 +63,7 @@ export class Leg {
     this.tutorial = index === 0;
     this.sections = [];
     let s0 = 0;
-    for (const sec of (this.tutorial ? LEG0 : index % 2 ? LEG_A : LEG_B)) { this.sections.push({ turn: 0, ...sec, s0, s1: s0 + sec.len }); s0 += sec.len; }
+    for (const sec of (this.tutorial ? LEG0 : index % 2 ? LEG_A : LEG_B)) { this.sections.push({ turn: 0, clear: CLEAR[sec.kind] || 45, ...sec, s0, s1: s0 + sec.len }); s0 += sec.len; }
     this.L = s0;                                   // hand-over at s = L
     this.sMin = -80; this.sMax = this.L + 100;
     const n = Math.round((this.sMax - this.sMin) / DS) + 1;
@@ -78,6 +80,7 @@ export class Leg {
       this.xc[i] = this._xcRaw(s);
     }
     this._integrateHeading();
+    this._buildGround();
     // the hand-over point: the next leg starts here, in mid-air (no landing); heading is 0 there, so a plain shift is enough
     const e = this.at(this.L, 0, {});
     this.O = { x: e.x, y: this.pathYAt(this.L), z: e.z + DECK_LEN };
@@ -98,6 +101,7 @@ export class Leg {
     return k;
   }
   _slopeAt(s) { return this._blend(s, 'slope', false); }
+  _clearAt(s) { return this._blend(clamp(s, 0, this.L), 'clear', false); }
   _kappaAt(s) { return s > 0 ? this._blend(s, 'turn', true) : 0; }
   /** heading and centreline from the curvature of each section; a small correction near the end makes the heading end at exactly 0 */
   _integrateHeading() {
@@ -150,6 +154,36 @@ export class Leg {
     for (let i = a; i <= b; i++) { const dx = x - this.px[i], dz = z - this.pz[i], d = dx * dx + dz * dz; if (d < best) { best = d; bi = i; } }
     const h = this.hd[bi];
     return (x - this.px[bi]) * Math.cos(h) + (z - this.pz[bi]) * Math.sin(h) - this.xc[bi];
+  }
+  // ── the tube and the ground ──
+  /** height of the tube's wall at sideways offset lat (0 at the bottom): sliding sideways rides up the wall */
+  tubeY(lat) { const a = Math.min(Math.abs(lat), TUBE_R * 0.96); return TUBE_R - Math.sqrt(TUBE_R * TUBE_R - a * a); }
+  tubeSlope(lat) { const a = Math.min(Math.abs(lat), TUBE_R * 0.96); return Math.sign(lat) * a / Math.sqrt(TUBE_R * TUBE_R - a * a); }
+  _buildGround() {
+    const step = 8, ns = Math.floor((this.sMax - this.sMin) / step), tmp = {};
+    this.gX = new Float32Array(ns); this.gZ = new Float32Array(ns); this.gY = new Float32Array(ns); this.gS = new Float32Array(ns);
+    for (let i = 0; i < ns; i++) {
+      const s = this.sMin + i * step; this.at(s, 0, tmp);
+      this.gX[i] = tmp.x; this.gZ[i] = tmp.z; this.gS[i] = s;
+      this.gY[i] = this.pathYAt(s) - this._clearAt(s);                // the ground is ALWAYS this far under the tube's bottom: it can never be touched
+    }
+    this.gN = ns; this.lastD = 0; this.lastS = 0;
+  }
+  /** ground height at (x, z). The path system is the only thing that decides it: never above (path bottom - clearance) near the path. */
+  groundAt(x, z) {
+    let nd = 1e18, base = 0, near = 1e9, ns = 0;
+    for (let i = 0; i < this.gN; i++) {
+      const dx = x - this.gX[i], dz = z - this.gZ[i], d2 = dx * dx + dz * dz;
+      if (d2 < nd) { nd = d2; base = this.gY[i]; ns = this.gS[i]; }
+      if (d2 < 576 && this.gY[i] < near) near = this.gY[i];          // lowest ground within 24 m: no hill can climb into any part of the path
+    }
+    const d = Math.sqrt(nd); this.lastD = d; this.lastS = ns;
+    let g = Math.min(base, near);
+    const ramp = smoothstep(0, 120, ns) * (1 - smoothstep(this.L - 120, this.L, ns));    // flat at the ends so legs join seamlessly
+    const n = 0.5 + 0.5 * (Math.sin(x * 0.021 + 1.3) * Math.sin(z * 0.017) + 0.6 * Math.sin(x * 0.047 + z * 0.031));
+    g -= n * 9 * ramp;
+    if (d > 90) g += Math.min(Math.pow(d - 90, 1.25) * 0.22, 120);       // canyon walls, only well away from the path
+    return g;
   }
   _nearPath(x, z, ext) {
     const r2 = (58 + ext) * (58 + ext);
@@ -216,7 +250,9 @@ export class Leg {
       const lat = side * (ext + 68 + rnd() * 110);
       this.at(s, lat, tmp);
       if (this._nearPath(tmp.x, tmp.z, ext)) continue;
-      out.push({ kind: 'island', r: ext, x: tmp.x, z: tmp.z, ty0: this.pathYAt(sy) + (rnd() - 0.74) * 78, yaw: 0, kz: 0, seed: Math.floor(rnd() * 1e6) });
+      const ty = this.pathYAt(sy) + 10 + rnd() * 50;
+      if (this.groundAt(tmp.x, tmp.z) > ty - ext * 1.7 - 4) continue;
+      out.push({ kind: 'island', r: ext, x: tmp.x, z: tmp.z, ty0: ty, yaw: 0, kz: 0, seed: Math.floor(rnd() * 1e6) });
     }
     // a few huge ones far off, for scale and depth
     for (let i = 0; i < 9; i++) {
@@ -224,7 +260,9 @@ export class Leg {
       const ext = 46 + rnd() * 50;
       this.at(s, side * (240 + rnd() * 260), tmp);
       if (this._nearPath(tmp.x, tmp.z, ext)) continue;
-      out.push({ kind: 'island', r: ext, x: tmp.x, z: tmp.z, ty0: this.pathYAt(sy) - 40 - rnd() * 150, yaw: 0, kz: 0, seed: Math.floor(rnd() * 1e6), far: true });
+      const ty = this.pathYAt(sy) + 25 + rnd() * 70;
+      if (this.groundAt(tmp.x, tmp.z) > ty - ext * 1.7 - 4) continue;
+      out.push({ kind: 'island', r: ext, x: tmp.x, z: tmp.z, ty0: ty, yaw: 0, kz: 0, seed: Math.floor(rnd() * 1e6), far: true });
     }
     this.structs = out;
   }

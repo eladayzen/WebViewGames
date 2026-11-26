@@ -30,7 +30,7 @@ const scene = new THREE.Scene();
 scene.background = makeSkyTexture();
 scene.fog = new THREE.Fog(0xe9c3d8, 170, 980);
 const camera = new THREE.PerspectiveCamera(66, 1, 0.3, 1600);
-const clouds = new Clouds(scene);
+const clouds = new Clouds(scene); clouds.noSea = true;     // there is ground under the path now
 const hemi = new THREE.HemisphereLight(0xfff0e8, 0x8a6a7a, 1.05); scene.add(hemi);
 const OPEN = Q.get('open') === '1';   // path legs (run -> dive -> glide -> land) are the default on this branch; ?open=1 is the open-sky mode
 const sun = new THREE.DirectionalLight(0xffe2c0, 1.25); sun.position.set(-0.45, 0.9, 0.6); scene.add(sun);
@@ -243,14 +243,14 @@ function updateGlide(dt, lean) {
   G.latV = damp(G.latV, lv, T.latResp, dt);
   G.lat += G.latV * dt;
   if (Math.abs(G.lat) > LAT_MAX) { G.lat = Math.sign(G.lat) * LAT_MAX; G.latV = Math.min(Math.abs(G.latV), 1) * Math.sign(G.latV) * 0.5; }
-  G.wall = damp(G.wall || 0, Math.sign(G.lat) * edge, 5, dt);
+  G.wall = damp(G.wall || 0, Math.sign(G.lat) * edge, 5, dt); G.edgeF = edge;
   // altitude: the path (A), or the path plus a small nudge from forward/back lean (B)
   const up = G.mode === 'nudge' ? -input.readPitch() * (G.auto ? 0 : 1) : 0;
   G.nudge = damp(G.nudge, up > 0 ? up * T.nudgeUp : up * -T.nudgeDown, 2.2, dt);
   G.pp.copy(G.pos);
   L.pointAt(G.s, G.lat, _p);
   G.base.copy(_p);
-  let y = _p.y + G.nudge;
+  let y = _p.y + G.nudge + L.tubeY(G.lat);           // the lane is a tube: the further sideways, the higher up its wall
   if (G.loopOn) {     // the loop power-up: pull up and over, ending ahead of where he started
     G.loopT += dt; const k = clamp(G.loopT / LOOP_T, 0, 1), th = Math.PI * 2 * easeInOut(k);
     const hf = L.hdgAt(G.s); y += LOOP_R * (1 - Math.cos(th)); _p.x += Math.sin(hf) * LOOP_R * Math.sin(th); _p.z -= Math.cos(hf) * LOOP_R * Math.sin(th); G.loopTh = th;
@@ -290,12 +290,12 @@ function updateGlide(dt, lean) {
     G.pitch = G.loopTh; G.hdg = L.hdgAt(G.s); G.yaw = damp(G.yaw, -G.hdg, 8, dt); G.roll = damp(G.roll, 0, 8, dt);
     if (G.loopT >= LOOP_T) endLoop();
   } else {
-    const dyds = -L.descent(G.s), tx = L.dxds(G.s) + G.latV / Math.max(G.v, 1), hd = L.hdgAt(G.s);
+    const dyds = -L.descent(G.s) + L.tubeSlope(G.lat) * G.latV / Math.max(G.v, 1), tx = L.dxds(G.s) + G.latV / Math.max(G.v, 1), hd = L.hdgAt(G.s);
     const hl = Math.hypot(tx, 1);
     G.hdg = hd; G.pturn = (L.hdgAt(G.s + 6) - L.hdgAt(G.s - 6)) / 12 * G.v;          // how fast the path is turning, rad/s
     G.tilt.set(Math.sin(hd), dyds, -Math.cos(hd)).normalize();
     const yaw = -(hd + Math.atan(tx)), pitch = clamp(Math.atan2(dyds, hl), -0.7, 0.5);
-    G.yaw = damp(G.yaw, yaw, 8, dt); G.pitch = damp(G.pitch, pitch, 6, dt); G.roll = damp(G.roll, clamp(-G.latV * 0.04 + G.wall * 0.42, -0.7, 0.7), 7, dt);
+    G.yaw = damp(G.yaw, yaw, 8, dt); G.pitch = damp(G.pitch, pitch, 6, dt); G.roll = damp(G.roll, clamp(-G.latV * 0.04 + Math.atan(L.tubeSlope(G.lat)) * 0.8, -0.75, 0.75), 7, dt);
   }
   rider.root.position.set(G.pos.x, G.pos.y - HIP, G.pos.z);
   rider.update(dt, G.t, { yaw: G.yaw, pitch: G.pitch, roll: G.roll }, 1);
@@ -590,7 +590,7 @@ function frame(now) {
     else if (G.phase === 'open') updateOpen(dt, lean);
     else if (G.phase === 'drop') updateDrop(dt, lean);
     updateCamera(dt);
-    if (G.world) G.world.update(dt, G.t);
+    if (G.world) G.world.update(dt, G.t, G.s, G.phase === 'glide' ? (G.edgeF || 0) : 0);
     clouds.update(flying() ? G.pos : _cp.set(G.px, G.deckY, G.pz), camera.position);
     updateHud(dt); updatePortalMark();
   }

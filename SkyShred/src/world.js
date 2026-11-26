@@ -1,7 +1,7 @@
 // Scenery for one leg -- all of it sky: giant flying carriers, floating base islands, the start / landing hover deck,
 // boost rings.  Clouds are a separate persistent field (Clouds) so they survive the deck-to-deck re-base.
 import * as THREE from 'three';
-import { DECK_LEN, DECK_BACK, DECK_W, LAND_Z } from './path.js';
+import { DECK_LEN, DECK_BACK, DECK_W, LAND_Z, LAT_MAX, TUBE_R } from './path.js';
 import { mulberry32, clamp, smoothstep } from './util.js';
 
 export function makeSkyTexture(stops = ['#6f78dc', '#b894dc', '#f0b0cf', '#f8d3c8', '#fbe4cf']) {
@@ -198,7 +198,7 @@ export class LegWorld {
     // the start deck exists only for the very first leg; every later leg hands over in mid-air
     this.ship = null;
     if (!leg.air) { this.ship = adoptShip || buildHoverDeck({ pad: false }); this.group.add(this.ship); this.thrusters.push(...this.ship.userData.thrusters); }
-    this._structs(); this._rings(); this._orbs();
+    this._ground(); this._structs(); this._rings(); this._orbs(); this._tube();
   }
 
   dispose() {
@@ -226,6 +226,81 @@ export class LegWorld {
       st.group = g;
       this.group.add(g);
     }
+  }
+
+  /** the ground: only ever under the path (see Leg.groundAt) -- rolling land with canyon walls well off to the sides, trees and rocks */
+  _ground() {
+    const leg = this.leg, step = 11, rnd = mulberry32(leg.seed + 5);
+    let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+    for (let i = 0; i < leg.gN; i++) { x0 = Math.min(x0, leg.gX[i]); x1 = Math.max(x1, leg.gX[i]); z0 = Math.min(z0, leg.gZ[i]); z1 = Math.max(z1, leg.gZ[i]); }
+    const pad = 300; x0 -= pad; x1 += pad; z0 -= pad; z1 += pad;
+    const nx = Math.ceil((x1 - x0) / step) + 1, nz = Math.ceil((z1 - z0) / step) + 1;
+    const H = new Float32Array(nx * nz), D = new Float32Array(nx * nz);
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const x = x0 + i * step, z = z0 + j * step; H[j * nx + i] = leg.groundAt(x, z); D[j * nx + i] = leg.lastD; }
+    const pos = [], col = [], c = new THREE.Color(), g1 = new THREE.Color(0x8fa65a), g2 = new THREE.Color(0xb9a867), rock = new THREE.Color(0x8a5a58), peak = new THREE.Color(0xd9b8a0);
+    const vtx = (i, j) => { const k = j * nx + i; return [x0 + i * step, H[k], z0 + j * step, D[k]]; };
+    for (let j = 0; j < nz - 1; j++) for (let i = 0; i < nx - 1; i++) {
+      const a = vtx(i, j), b = vtx(i + 1, j), cc = vtx(i, j + 1), d = vtx(i + 1, j + 1);
+      if (Math.min(a[3], b[3], cc[3], d[3]) > 300) continue;
+      for (const tri of [[a, cc, b], [b, cc, d]]) {
+        let dm = 0, ym = 0; for (const v of tri) { pos.push(v[0], v[1], v[2]); dm += v[3] / 3; ym += v[1] / 3; }
+        const r = rnd(); c.copy(g1).lerp(g2, smoothstep(30, 90, dm) * 0.6 + r * 0.25).lerp(rock, smoothstep(95, 190, dm) * (0.6 + r * 0.4)).lerp(peak, smoothstep(40, 110, ym - tri[0][1] + 0) * 0);
+        for (let q = 0; q < 3; q++) col.push(c.r, c.g, c.b);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); geo.computeVertexNormals();
+    this.ground = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
+    this.group.add(this.ground);
+    // trees + rocks near the path, so the speed over the ground reads
+    const trees = new THREE.InstancedMesh(new THREE.ConeGeometry(1, 1, 5).translate(0, 0.5, 0), new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }), 700);
+    const rocks = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshLambertMaterial({ color: 0x8a5a58, flatShading: true }), 180);
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), p = new THREE.Vector3(), e = new THREE.Euler(), tc = new THREE.Color();
+    let nt = 0, nr = 0;
+    for (let tries = 0; tries < 6000 && (nt < 700 || nr < 180); tries++) {
+      const x = x0 + rnd() * (x1 - x0), z = z0 + rnd() * (z1 - z0), y = leg.groundAt(x, z), d = leg.lastD, s = leg.lastS;
+      if (d > 200 || s < 90 || s > leg.L - 90) continue;
+      if (nt < 700 && rnd() < 0.8) { const h = 2.4 + rnd() * 5, w = h * (0.34 + rnd() * 0.12); p.set(x, y, z); sc.set(w, h, w); q.setFromEuler(e.set(0, rnd() * 6, 0)); m.compose(p, q, sc); trees.setMatrixAt(nt, m); tc.setHSL(0.22 + rnd() * 0.08, 0.42, 0.34 + rnd() * 0.1); trees.setColorAt(nt, tc); nt++; }
+      else if (nr < 180) { const r = 1 + rnd() * 3; p.set(x, y + r * 0.3, z); sc.set(r, r * (0.6 + rnd() * 0.5), r); q.setFromEuler(e.set(rnd(), rnd() * 6, rnd())); m.compose(p, q, sc); rocks.setMatrixAt(nr, m); tc.setHSL(0.02 + rnd() * 0.05, 0.28, 0.36 + rnd() * 0.12); rocks.setColorAt(nr, tc); nr++; }
+    }
+    trees.count = nt; rocks.count = nr; this.group.add(trees, rocks);
+  }
+
+  /** the tube's boundary, signalled lightly: two dashed rails along the edges and faint gate arcs ahead. They fade with distance
+   *  and brighten as you slide toward a wall. */
+  _tube() {
+    const leg = this.leg, tmp = {};
+    const mk = (dash) => new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+      uniforms: { uS: { value: 0 }, uEdge: { value: 0 }, uBase: { value: dash ? 0.5 : 0.3 }, uDash: { value: dash ? 1 : 0 } },
+      vertexShader: 'attribute float aS; varying float vA; varying float vS; uniform float uS, uEdge, uBase; void main(){ float ds = aS - uS; vS = aS; vA = (1.0 - smoothstep(30.0, 360.0, ds)) * smoothstep(-25.0, 5.0, ds) * (uBase * 0.4 + uEdge * 0.75); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: 'varying float vA; varying float vS; uniform float uDash; void main(){ float d = mix(1.0, step(0.4, fract(vS / 7.0)), uDash); gl_FragColor = vec4(0.45, 0.95, 1.0, vA * d); }',
+    });
+    // rails: one dashed strip per side
+    this.tubeMats = [];
+    for (const side of [-1, 1]) {
+      const p2 = [], s2 = [], i2 = []; let n = 0;
+      for (let s = leg.sMin + 20; s < leg.L + 60; s += 3) {
+        for (const w of [-0.45, 0.45]) { leg.at(s, side * LAT_MAX + w, tmp); p2.push(tmp.x, leg.pathYAt(s) + leg.tubeY(side * LAT_MAX) + 0.2, tmp.z); s2.push(s); }
+        if (n >= 2) i2.push(n - 2, n - 1, n, n - 1, n + 1, n);
+        n += 2;
+      }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p2, 3)); g.setAttribute('aS', new THREE.Float32BufferAttribute(s2, 1)); g.setIndex(i2);
+      const mat = mk(true); const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.renderOrder = 3; this.group.add(mesh); this.tubeMats.push(mat);
+    }
+    // gate arcs every 55 m: the tube's floor cross-section, edge to edge
+    const gp = [], gs = [];
+    for (let s = 40; s < leg.L + 40; s += 55) {
+      let prev = null;
+      for (let k = 0; k <= 20; k++) {
+        const lat = -LAT_MAX + (2 * LAT_MAX * k) / 20; leg.at(s, lat, tmp); const pt = [tmp.x, leg.pathYAt(s) + leg.tubeY(lat) + 0.15, tmp.z];
+        if (prev) { gp.push(...prev, ...pt); gs.push(s, s); }
+        prev = pt;
+      }
+      for (const side of [-1, 1]) { leg.at(s, side * LAT_MAX, tmp); const y = leg.pathYAt(s) + leg.tubeY(side * LAT_MAX); gp.push(tmp.x, y, tmp.z, tmp.x, y + 5, tmp.z); gs.push(s, s); }
+    }
+    const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(gp, 3)); gg.setAttribute('aS', new THREE.Float32BufferAttribute(gs, 1));
+    const gm = mk(false); const gl = new THREE.LineSegments(gg, gm); gl.frustumCulled = false; gl.renderOrder = 3; this.group.add(gl); this.tubeMats.push(gm);
   }
 
   /** a raided gunship: a reactor core on a pylon (the big target) and a few turrets */
@@ -259,7 +334,7 @@ export class LegWorld {
     const mat = new THREE.MeshBasicMaterial({ color: 0x66ffe6, transparent: true, opacity: 0.9 });
     for (const rp of leg.ringPlan) {
       const r = new THREE.Mesh(new THREE.TorusGeometry(rp.r, 0.34, 6, 30), mat);
-      leg.at(rp.s, rp.lat, _t); r.position.set(_t.x, leg.pathYAt(rp.s) + 0.2, _t.z); r.rotation.y = -leg.hdgAt(rp.s);
+      leg.at(rp.s, rp.lat, _t); r.position.set(_t.x, leg.pathYAt(rp.s) + leg.tubeY(rp.lat) + 0.2, _t.z); r.rotation.y = -leg.hdgAt(rp.s);
       this.group.add(r); this.rings.push({ s: rp.s, lat: rp.lat, mesh: r, got: false });
     }
   }
@@ -272,12 +347,13 @@ export class LegWorld {
       const r1 = new THREE.Mesh(new THREE.TorusGeometry(2.6, 0.32, 8, 28), B(0xffd24a)), r2 = new THREE.Mesh(new THREE.TorusGeometry(1.7, 0.22, 8, 24), B(0xff8be8)); r2.rotation.y = Math.PI / 2;
       g.add(r1, r2, new THREE.Mesh(new THREE.SphereGeometry(0.8, 10, 8), B(0xffffff)));
       glowAt(g, 0, 0, 0, 12, new THREE.SpriteMaterial({ map: GLOW, color: 0xffd06a, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.9 }));
-      leg.at(o.s, o.lat, _t); g.position.set(_t.x, leg.pathYAt(o.s) + 0.6, _t.z); g.rotation.y = -leg.hdgAt(o.s);
+      leg.at(o.s, o.lat, _t); g.position.set(_t.x, leg.pathYAt(o.s) + leg.tubeY(o.lat) + 0.6, _t.z); g.rotation.y = -leg.hdgAt(o.s);
       this.group.add(g); this.orbs.push({ s: o.s, lat: o.lat, g, got: false });
     }
   }
 
-  update(dt, t) {
+  update(dt, t, s = 0, edge = 0) {
+    if (this.tubeMats) for (const m of this.tubeMats) { m.uniforms.uS.value = s; m.uniforms.uEdge.value = edge; }
     for (const th of this.thrusters) { const k = 1 + Math.sin(t * 17 + th.position.z * 0.7 + th.position.x) * 0.07; th.material.opacity = 0.85 + (k - 1) * 1.5; }
     for (let i = 0; i < this.rotors.length; i++) this.rotors[i].rotation.y += dt * 11;
     for (const o of this.orbs) if (!o.got) { o.g.rotation.y += dt * 2.4; o.g.rotation.z += dt * 1.1; }
@@ -304,7 +380,7 @@ export class Clouds {
   }
   _place(c, pos, spreadZ) {
     const r = this.rnd;
-    const below = r() < 0.4;                                    // a sea of cloud under him, scattered cloud around him
+    const below = !this.noSea && r() < 0.4;                     // a sea of cloud under him (not over ground), scattered cloud around him
     const k = below ? 120 + r() * 160 : 40 + r() * 90;
     const sc = below ? k * 1.3 : k;
     c.sp.scale.set(sc * 1.9, sc * 0.78, 1);
