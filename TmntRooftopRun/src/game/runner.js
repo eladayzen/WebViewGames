@@ -103,10 +103,12 @@ export function createRunner(world, hooks = {}) {
       const prevY = p.y;
       p.vy -= PLAYER.G * dt;
       p.y += p.vy * dt;
+      const vIn = p.vy;
       const f = world.surfaceBelow(p.x, prevY + 0.02);     // floors below his feet last frame: pads let him up through from below
       const r = world.roofAt(p.x);                          // the building here: its wall can stop him
       if (f && !p.wall && p.y <= f.y) {                     // landed on top
         p.y = f.y; p.roofY = f.y; p.vy = 0; p.grounded = true; p.landT = 0; p.onPad = !!f.pad;
+        p.landV = Math.min(1, Math.abs(vIn) / 22);
         hooks.onLand && hooks.onLand();
         if (p.buffer > 0) jump();
       } else if (r && !p.wall) {
@@ -138,7 +140,11 @@ export function createRunner(world, hooks = {}) {
     // crates: jump them.
     const H = PLAYER.H;
     for (const b of world.barriers) {
-      if (Math.abs(b.x - p.x) < (HAZARD.BARRIER_W + PLAYER.W) / 2 && p.y < b.y + HAZARD.BARRIER_H - 0.05 && p.y + H > b.y) hurt();
+      if (b.broken) continue;
+      if (Math.abs(b.x - p.x) < (HAZARD.BARRIER_W + PLAYER.W) / 2 && p.y < b.y + HAZARD.BARRIER_H - 0.05 && p.y + H > b.y) {
+        b.broken = true; hooks.onSmash && hooks.onSmash(b);      // he smashes through it: it breaks, and it costs a shell
+        hurt();
+      }
     }
     for (const o of world.overheads) {
       if (Math.abs(o.x - p.x) < (HAZARD.OVER_W + PLAYER.W) / 2 && p.y + H > o.y + HAZARD.OVER_LOW && p.y < o.y + HAZARD.OVER_TOP) hurt();
@@ -200,7 +206,7 @@ export function botWantsTap(runner, world, high = false) {
   // the nearest hazard ahead decides the move
   let best = null, bd = 1e9;
   const see = (o, kind) => { const d = o.x - p.x; if (d >= -0.3 && d < bd) { bd = d; best = kind; } };
-  for (const o of world.barriers) see(o, 'jump');
+  for (const o of world.barriers) if (!o.broken) see(o, 'jump');
   if (best === 'jump') return bd < v * (PLAYER.JUMP_V / PLAYER.G) * 0.95 + 0.1 ? 'jump' : null;       // apex over the crate / the ninja
   return null;
 }

@@ -7,7 +7,7 @@ import { createRunner, botWantsTap } from '../src/game/runner.js';
 const N = +(process.argv[2] || 20), S = +(process.argv[3] || 240), HIGH = process.argv[4] === 'high', dt = 1 / 60;
 let hearts = 0, lost = 0, rolls = 0, jumps = 0, kos = 0, pizzas = 0, dist = 0, falls = 0, hits = 0;
 for (let seed = 1; seed <= N; seed++) {
-  const world = createWorld(seed);
+  const world = createWorld(seed); if (process.env.SEG) world.forced = process.env.SEG;
   const run = createRunner(world);
   for (let t = 0; t < S; t += dt) run.frame(dt, botWantsTap(run, world, HIGH), true, false);
   const p = run.p;

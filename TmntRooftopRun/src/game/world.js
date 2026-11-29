@@ -56,7 +56,7 @@ export function airTime(dy) {
 }
 
 export function createWorld(seed = 1) {
-  const w = { roofs: [], foes: [], pizzas: [], barriers: [], overheads: [], pads: [], hearts: [], seed };
+  const w = { roofs: [], foes: [], pizzas: [], barriers: [], overheads: [], pads: [], hearts: [], segs: [], seed, forced: null };
   let rnd, endX, endY, count, segCount, lastSeg, sinceBreather, nextHeartX;
   const rand = (a, b) => a + (b - a) * rnd();
   const pick = (arr) => arr[Math.floor(rnd() * arr.length)];
@@ -65,7 +65,7 @@ export function createWorld(seed = 1) {
     if (newSeed !== undefined) w.seed = newSeed;
     rnd = mulberry32(w.seed);
     w.roofs.length = 0; w.foes.length = 0; w.pizzas.length = 0;
-    w.barriers.length = 0; w.overheads.length = 0; w.pads.length = 0; w.hearts.length = 0;
+    w.barriers.length = 0; w.overheads.length = 0; w.pads.length = 0; w.hearts.length = 0; w.segs.length = 0;
     nextHeartX = HAZARD.HEART_EVERY[0];
     count = 0; segCount = 0; lastSeg = 'normal'; sinceBreather = 0;
     // a long first roof: the countdown and the first seconds are safe
@@ -90,7 +90,7 @@ export function createWorld(seed = 1) {
   }
 
   /** A roof past a gap sized for the jump. rise = extra worst-case height to clear. */
-  function addRoof({ len, dy, frac, arc = true, rise = 0 }) {
+  function addRoof({ len, dy, frac, arc = true, rise = 0, fit = false }) {
     const v = expectedSpeed(endX);
     if (dy === undefined) {
       dy = rand(GEN.STEP[0], GEN.STEP[1]);
@@ -101,6 +101,7 @@ export function createWorld(seed = 1) {
     const air = airTime(dy + rise) * 0.92;
     if (frac === undefined) frac = rand(GEN.GAP_AIR[0], GEN.GAP_AIR[1]);
     const gap = Math.max(2.2, v * Math.min(air, airTime(0)) * frac);
+    if (fit) len = Math.max(len, v * airTime(dy) - gap + 2);     // a jump is a fixed length: the roof must be long enough to hold the landing
     const x0 = endX + gap, x1 = x0 + len;
     const roof = { id: count++, x0, x1, y, gap };
     w.roofs.push(roof);
@@ -269,6 +270,66 @@ export function createWorld(seed = 1) {
       }
       addRoof({ len: rand(20, 28), dy: -rand(0.8, 1.4), frac: 0.4, arc: false });
     },
+    // ----- new sections (each is named in the HUD so Elad can rate them) -----
+    climb() {                                         // UP: a staircase of roofs, each one higher
+      const n = 3 + Math.floor(rnd() * 2);
+      for (let i = 0; i < n; i++) {
+        const r = addRoof({ len: rand(8, 11), dy: rand(2.0, 2.7), frac: 0.34, rise: 0.4, fit: true });
+        if (i % 2 === 1) hopTrails(r.x0 + 1.5, r.x1 - 1.5, r.y);
+        else if (rnd() < 0.5) place('foe', r.x0 + (r.x1 - r.x0) * 0.55, r.y);       // (a crate this soon after a landing would be unfair)
+      }
+      addRoof({ len: rand(14, 20), dy: 0 });
+    },
+    drop() {                                          // DOWN: big steps, pizza on the way down
+      const n = 3 + Math.floor(rnd() * 2);
+      for (let i = 0; i < n; i++) {
+        const r = addRoof({ len: rand(9, 12), dy: -rand(2.3, 3.1), frac: 0.4, fit: true });
+        if (i % 2 === 0) place('foe', r.x0 + (r.x1 - r.x0) * 0.55, r.y);
+      }
+      addRoof({ len: rand(14, 20), dy: 0 });
+    },
+    zigzag() {                                        // up, down, up, down
+      const n = 5 + Math.floor(rnd() * 2);
+      let s = rnd() < 0.5 ? 1 : -1;
+      for (let i = 0; i < n; i++, s = -s) {
+        const r = addRoof({ len: rand(8, 10), dy: s * rand(2.0, 2.6), frac: 0.36, rise: s > 0 ? 0.4 : 0, fit: true });
+        if (i % 2 === 0) place('foe', r.x0 + (r.x1 - r.x0) * 0.5, r.y);
+      }
+      addRoof({ len: rand(14, 18), dy: 0 });
+    },
+    lanes() {                                         // PARALLEL LANES: a low road and a high road, three zones
+      const v = expectedSpeed(endX), RISE = HAZARD.PAD_RISE;
+      const zone = Math.max(16, v * 2.6);
+      const r = addRoof({ len: zone * 3 + 10, dy: 0 });
+      const ru = runupOf(r.x0);
+      const lay = (i, low, high) => {                 // zone i: what lives on each lane
+        const x0 = r.x0 + 5 + i * zone, x1 = x0 + zone - 2;
+        if (high === 'foes') {                        // a pad lane with a row of enemies: slash for points
+          const p = { x0, x1, y: r.y + RISE, pad: true };
+          w.pads.push(p);
+          for (let k = 0; k < 3; k++) w.foes.push({ x: x0 + 3 + k * 2.2 + (k > 0 ? 0 : 0), y: p.y, alive: true, ko: -1, t: rnd() * 10, shield: false });
+          w.pizzas.push({ x: x1 - 2, y: p.y + CENTER + 0.1, taken: false });
+        } else if (high === 'pizza') {
+          const p = { x0, x1, y: r.y + RISE, pad: true };
+          w.pads.push(p);
+          for (let k = 1; k <= 5; k++) w.pizzas.push({ x: x0 + ((x1 - x0) * k) / 6, y: p.y + CENTER + 0.1, taken: false });
+        }
+        if (low === 'crates') {                       // the low road is trapped: jump (or take the pads)
+          for (let k = 0; k < 2; k++) place('barrier', x0 + 2 + ru * 0.9 * (k + 0.3), r.y);
+        } else if (low === 'hop') hopTrails(x0, x1, r.y);
+      };
+      const orders = [['crates', 'pizza'], ['hop', 'foes'], ['crates', 'foes']];
+      lay(0, orders[0][0], orders[0][1]); lay(1, orders[1][0], orders[1][1]); lay(2, orders[2][0], orders[2][1]);
+    },
+    dojo() {                                          // ENEMY RUN: short roofs, a pack on each, no crates
+      const n = 4 + Math.floor(rnd() * 2);
+      for (let i = 0; i < n; i++) {
+        const r = addRoof({ len: rand(10, 13), dy: rand(-1.0, 1.0), frac: 0.4, fit: true });
+        place('foe', r.x0 + (r.x1 - r.x0) * 0.5, r.y);
+        if (i === 2) hopTrails(r.x0 + 1, r.x0 + 4, r.y);
+      }
+      addRoof({ len: rand(12, 16), dy: 0 });
+    },
     lift() {                                          // a moving platform in a wide gap
       const v = expectedSpeed(endX);
       const A = HAZARD.LIFT_AMP, mid = endY - 0.3;
@@ -298,6 +359,14 @@ export function createWorld(seed = 1) {
       if (unlocked('skyway')) opts.push(['skyway', 14]);
       if (unlocked('gauntlet') && sinceBreather >= 2) opts.push(['gauntlet', 16]);
     }
+    if (setPiece) {
+      if (unlocked('climb') && endY < 2.2) opts.push(['climb', 14]);
+      if (unlocked('drop') && endY > -2.2) opts.push(['drop', 14]);
+      if (unlocked('zigzag') && Math.abs(endY) < 4) opts.push(['zigzag', 14]);
+      if (unlocked('lanes')) opts.push(['lanes', 16]);
+      if (unlocked('dojo')) opts.push(['dojo', 14]);
+    }
+    if (w.forced && segments[w.forced]) return w.forced;
     let t = opts.reduce((s, o) => s + o[1], 0) * rnd();
     for (const [k, wt] of opts) { t -= wt; if (t <= 0) return k; }
     return 'normal';
@@ -305,9 +374,10 @@ export function createWorld(seed = 1) {
 
   function addSegment() {
     const kind = nextSegment();
-    const n0 = w.roofs.length;
+    const n0 = w.roofs.length, x0 = endX;
     segments[kind]();
     for (let i = n0; i < w.roofs.length; i++) w.roofs[i].seg = kind;
+    w.segs.push({ no: segCount, kind, x0, x1: endX });
     lastSeg = kind;
     sinceBreather++;
   }
@@ -328,8 +398,12 @@ export function createWorld(seed = 1) {
         if (k) arr.splice(0, k);
       }
       w.pads = w.pads.filter((p) => p.x1 > behind);
+      w.segs = w.segs.filter((s) => s.x1 > behind);
     }
   }
+
+  /** The named section the run is in at x (for the HUD). */
+  function segAt(x) { for (const s of w.segs) if (x >= s.x0 && x <= s.x1) return s; return w.segs.length && x < w.segs[0].x0 ? w.segs[0] : null; }
 
   /** The roof under x, or null over a gap. */
   function roofAt(x) {
@@ -350,5 +424,5 @@ export function createWorld(seed = 1) {
   }
 
   reset(seed);
-  return Object.assign(w, { reset, ensure, roofAt, nextRoof, tick, surfaceBelow });
+  return Object.assign(w, { reset, ensure, segAt, roofAt, nextRoof, tick, surfaceBelow });
 }

@@ -66,6 +66,8 @@
       <!-- The light grade: a warm wash from the low sun + a soft vignette, over
            the 3D picture and under the HUD. It fuses the painted layers. -->
       <div id="grade"></div>
+      <!-- hit feedback: a red iris that closes in from the screen edges and flickers -->
+      <div id="hit-iris"></div>
 
       <!-- Shell icon, drawn once and reused. SVG, not a glyph: a mobile WebView
            may serve a character from the colour-emoji font. -->
@@ -84,6 +86,7 @@
       <div id="hud-left">
         <div id="lives"><svg class="shell" viewBox="0 0 44 36" aria-hidden="true" focusable="false"><use href="#shell-icon"/></svg><svg class="shell" viewBox="0 0 44 36" aria-hidden="true" focusable="false"><use href="#shell-icon"/></svg><svg class="shell" viewBox="0 0 44 36" aria-hidden="true" focusable="false"><use href="#shell-icon"/></svg><svg class="shell" viewBox="0 0 44 36" aria-hidden="true" focusable="false"><use href="#shell-icon"/></svg><svg class="shell" viewBox="0 0 44 36" aria-hidden="true" focusable="false"><use href="#shell-icon"/></svg></div>
         <div id="score"></div>
+        <div id="section"></div>
       </div>
       <!-- Debug text HUD: dev tools only, revealed by the unlock. -->
       <div id="dbg" class="hidden"></div>

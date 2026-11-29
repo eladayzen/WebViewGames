@@ -532,7 +532,7 @@ export function createScene(canvas, world, runner) {
     // Foot soldiers: a ready-stance bob; knocked out = spin up and away
     crates.begin(); signs.begin(); lifts.begin(); shields.begin(); pads.begin(); hearts.begin();
     for (const o of world.barriers) {
-      if (o.x < a || o.x > b) continue;
+      if (o.broken || o.x < a || o.x > b) continue;
       crates.take().position.set(o.x, o.y, 0); shadow(o.x + 0.2, o.y, 0, 1.3, 1.6);
     }
     for (const o of world.overheads) {
@@ -574,13 +574,14 @@ export function createScene(canvas, world, runner) {
       }
     }
     foes.end(); crates.end(); signs.end(); lifts.end(); shields.end(); pads.end(); hearts.end();
-    // pizza: a slow spin and a hover
+    // pizza: a soft hover and breathing, nothing that turns it edge-on
     pizzas.begin();
     for (const z of world.pizzas) {
       if (z.taken || z.x < a || z.x > b) continue;
       const h = 0.75;
       const m = put(pizzas, 'pizza', z.x, z.y - h / 2 + Math.sin(time * 3 + z.x) * 0.08, 0.2, h);
-      m.scale.x *= Math.cos(time * 2.4 + z.x * 0.3);
+      m.scale.multiplyScalar(1 + Math.sin(time * 3.1 + z.x) * 0.035);      // a gentle breathing pulse -- no spin (it broke the 3D illusion)
+      m.rotation.z = Math.sin(time * 1.7 + z.x * 0.7) * 0.05;
     }
     pizzas.end();
   }
@@ -604,7 +605,33 @@ export function createScene(canvas, world, runner) {
       scene.add(m); sparks.push(m);
     }
   }
+  // CRATE SMASH: the crate bursts into spinning planks, with dust and splinters, and the camera jolts.
+  const debris = [], debrisMat = litMat(crateTex);
+  let shakeT = 0, shakeAmp = 0;
+  function shake(amp, t = 0.4) { shakeAmp = Math.max(shakeAmp, amp); shakeT = Math.max(shakeT, t); }
+  function smash(x, y) {
+    for (let i = 0; i < 12; i++) {
+      const s = 0.16 + Math.random() * 0.3;
+      const m = new THREE.Mesh(new THREE.BoxGeometry(s * (0.6 + Math.random()), s, s * 0.5), debrisMat);
+      m.position.set(x + (Math.random() - 0.5) * 1.1, y + 0.3 + Math.random() * 1.6, 0.4 + (Math.random() - 0.5) * 0.8);
+      m.userData = { vx: (Math.random() - 0.35) * 12, vy: 5 + Math.random() * 9, vz: (Math.random() - 0.3) * 6, rx: (Math.random() - 0.5) * 18, rz: (Math.random() - 0.5) * 18, t: 0, life: 0.9 + Math.random() * 0.6 };
+      scene.add(m); debris.push(m);
+    }
+    burst(x, y + 1.0, 0xc79a5a, 16, 8);          // splinters
+    burst(x, y + 0.5, 0xe8d8c0, 10, 4.5);        // dust
+    shake(0.55, 0.45);
+  }
+  function updateDebris(dt) {
+    for (let i = debris.length - 1; i >= 0; i--) {
+      const m = debris[i], u = m.userData; u.t += dt; u.vy -= 24 * dt;
+      m.position.x += u.vx * dt; m.position.y += u.vy * dt; m.position.z += u.vz * dt;
+      m.rotation.x += u.rx * dt; m.rotation.z += u.rz * dt;
+      const k = Math.max(0, 1 - Math.max(0, u.t - u.life * 0.6) / (u.life * 0.4)); m.scale.setScalar(k);
+      if (u.t >= u.life) { scene.remove(m); m.geometry.dispose(); debris.splice(i, 1); }
+    }
+  }
   function updateSparks(dt) {
+    updateDebris(dt);
     for (let i = sparks.length - 1; i >= 0; i--) {
       const m = sparks[i], u = m.userData;
       u.t += dt; u.vy -= 9 * dt;
@@ -661,6 +688,11 @@ export function createScene(canvas, world, runner) {
     cam.y += (gy - cam.y) * Math.min(1, dt * CAMERA.FOLLOW_Y);
     camera.position.set(cam.x, cam.y + cam.dist * CAMERA.LOOK_DOWN, cam.dist);
     camera.lookAt(cam.x, cam.y, 0);
+    if (shakeT > 0) {                                  // a hit jolts the picture
+      shakeT -= dt; const k = Math.max(0, Math.min(1, shakeT / 0.4));
+      camera.position.x += (Math.random() - 0.5) * 2 * shakeAmp * k; camera.position.y += (Math.random() - 0.5) * 2 * shakeAmp * k;
+      if (shakeT <= 0) shakeAmp = 0;
+    }
   }
 
   // ---------------------------------------------------------------- frame
@@ -681,5 +713,5 @@ export function createScene(canvas, world, runner) {
   }
   const ready = turtle.load('/models/raphael.glb', '/models/clips.json');
 
-  return { resize, frame, burst, resetCamera, ready, turtle, cam, renderer };
+  return { resize, frame, burst, smash, shake, resetCamera, ready, turtle, cam, renderer };
 }

@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { PLAYER, ENEMY } from '../game/constants.js';
 
+const SHOW_SWORDS = false;                  // Elad: they don't look good with the current animation yet
 const PURPLE_HUE = 214 / 360;               // (name kept) the new hue: blue = Leonardo
 
 /** Every saturated red pixel -> the same lightness and saturation, purple hue. */
@@ -70,6 +71,7 @@ export class Turtle {
         tex.anisotropy = 4;
       }
       o.material = new THREE.MeshLambertMaterial({ map: tex, emissive: 0x4a3222 });
+      (this.mats = this.mats || []).push(o.material);
     });
     this.body.add(holder);
     this.model = model;
@@ -112,6 +114,7 @@ export class Turtle {
       const b = add(new THREE.BoxGeometry(0.075, 0.8, 0.022), blade, 0, 0.57, 0);       // blade (narrow)
       add(new THREE.BoxGeometry(0.075, 0.07, 0.022), blade, 0, 0.99, 0).rotation.z = 0.5; // tip
       b.userData.blade = true;
+      g.visible = SHOW_SWORDS;
       g.scale.setScalar(1 / ws.x);                          // metres -> this bone's local units
       // aim the blade (local +Y) at "forward and a little up" as seen in the model's own frame in the
       // bind pose (Mixamo models face +Z); it then follows the hand through every animation
@@ -166,7 +169,11 @@ export class Turtle {
       : p.doubleT < 0.5 ? -Math.PI * 2 * (1 - (1 - p.doubleT / 0.5) ** 2) : 0;   // double jump: a front flip
     this.body.position.y = this.spin ? pivot : 0;
     this.body.children[0].position.y = this.spin ? this.holderY - pivot : this.holderY;
-    this.body.rotation.z = this.pitch + this.spin;
+    // hit reaction: thrown back, a little hop, flashing red
+    const hk = p.hurtT < 0.45 ? 1 - p.hurtT / 0.45 : 0;
+    this.body.rotation.z = this.pitch + this.spin + hk * 0.55;
+    if (hk) this.body.position.y += Math.sin(Math.min(1, p.hurtT / 0.3) * Math.PI) * 0.45;
+    if (this.mats) for (const m of this.mats) m.emissive.setRGB(0.29 + 0.7 * hk, 0.2 * (1 - hk), 0.13 * (1 - hk));
     const tuck = rollK >= 0 ? 0.38 * Math.sin(Math.min(1, rollK * 1.15) * Math.PI) : 0;
     const sq = (p.landT < 0.12 ? 1 - 0.18 * Math.sin((p.landT / 0.12) * Math.PI) : 1) * (1 - tuck);
     this.body.scale.set(1 + (1 - sq) * 0.5, sq, 1 + (1 - sq) * 0.5);

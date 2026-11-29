@@ -17,39 +17,60 @@ import { installInput, pollBoard, consumeTap, clearTaps, setSensitivity, thresho
 import { createHud } from './ui/hud.js';
 import { createSettingsPanel } from './ui/settingsPanel.js';
 import { installDevUnlock } from './ui/devUnlock.js';
+import { Audio } from './systems/audio.js';
 import { submitRun, fetchBoard, resultSections } from './systems/scoreboard.js';
 
+const SEG_NAMES = { normal: 'Rooftops', breather: 'Breather', stairs: 'Stairway Down', chain: 'Hop Chain', gauntlet: 'Gauntlet', lift: 'Elevator', skyway: 'Skyway',
+  climb: 'Climb', drop: 'Cascade', zigzag: 'Zigzag', lanes: 'Two Lanes', dojo: 'Dojo' };
 const State = { COUNTDOWN: 'countdown', RUNNING: 'running', DEAD: 'dead', QUIT: 'quit' };
 
 function boot() {
   const stage = document.getElementById('stage');
   const fx = document.getElementById('fx');
   const hud = createHud(document);
+  const audio = new Audio();
+  audio.startMusic();
+  const irisEl = document.getElementById('hit-iris'), sectionEl = document.getElementById('section');
+  function hitFx(amp) {                         // red iris flicker + a jolt
+    irisEl.classList.remove('on'); void irisEl.offsetWidth; irisEl.classList.add('on');
+    renderer.shake(amp, 0.45);
+  }
+  let pizzaCombo = 0, pizzaAt = -9, slashCombo = 0, slashAt = -9;
 
   const seedParam = /[?&]seed=(\d+)/.exec(window.location.search || '');
   const track = createWorld(seedParam ? +seedParam[1] : (Date.now() % 100000));
+  const segParam = /[?&]seg=(\w+)/.exec(window.location.search || '');
+  if (segParam) track.forced = segParam[1];           // ?seg=lanes -- test one section
   let renderer = null;
   let highRoad = false;
   const runner = createRunner(track, {
     onDamage(kind) {
       if (state !== State.RUNNING) return;
+      if (kind === 'fall') { audio.fall(); hitFx(0.5); } else { audio.hurt(); hitFx(0.9); }
       lives = Math.max(0, lives - 1);
       hud.setLives(lives);
       if (lives === 0) pendingDeath = true;
     },
     onRespawn() { renderer.resetCamera(); },
+    onSmash(b) { renderer.smash(b.x, b.y); audio.smash(); },
     onKO(f) {                                   // slashed to bits
+      const now = performance.now() / 1000; slashCombo = now - slashAt < 1.6 ? slashCombo + 1 : 1; slashAt = now; audio.slash(slashCombo);
+      renderer.shake(0.12, 0.15);
       renderer.burst(f.x, f.y + 1.0, 0x8a4dff, 26, 9);
       renderer.burst(f.x, f.y + 1.2, 0xffffff, 12, 11);
       renderer.burst(f.x, f.y + 0.8, 0xffd400, 14, 6);
     },
     onHeart(h) {
+      audio.heart();
       renderer.burst(h.x, h.y, 0xff3d5e, 14, 5);
       if (lives < RUN.LIVES) { lives++; hud.setLives(lives); }          // a lost shell comes back
     },
-    onPizza(z) { renderer.burst(z.x, z.y, 0xff7a2a, 6, 3); },
-    onJump(dbl) { if (dbl) { const p = runner.p; renderer.burst(p.x, p.y + 0.3, 0xbfe9ff, 9, 3.5); } },
-    onLand() { const p = runner.p; renderer.burst(p.x, p.y + 0.1, 0xfff0dc, 5, 2.2); },
+    onPizza(z) {
+      renderer.burst(z.x, z.y, 0xff7a2a, 6, 3);
+      const now = performance.now() / 1000; pizzaCombo = now - pizzaAt < 1.2 ? pizzaCombo + 1 : 1; pizzaAt = now; audio.pizza(pizzaCombo);
+    },
+    onJump(dbl) { if (dbl) audio.doubleJump(); else audio.jump(); if (dbl) { const p = runner.p; renderer.burst(p.x, p.y + 0.3, 0xbfe9ff, 9, 3.5); } },
+    onLand() { const p = runner.p; audio.land(Math.min(1, p.landV || 0)); renderer.burst(p.x, p.y + 0.1, 0xfff0dc, 5, 2.2); },
   });
   renderer = createScene(fx, track, runner);
   installInput(fx);
@@ -91,7 +112,7 @@ function boot() {
     hud.hideGameOver(); hud.hideQuit(); hud.hideConfirm(); hud.setResultCountdown(0);
     document.getElementById('pause-overlay').classList.add('hidden'); document.getElementById('pause-button').classList.remove('on');
     state = State.COUNTDOWN; countdownT = RUN.COUNTDOWN_S;
-    paused = false;
+    paused = false; audio.muffle(false);
   }
 
   // ---------------------------------------------------------------- endings
@@ -100,6 +121,7 @@ function boot() {
     hud.setCountdown(null);
     resultT = RUN.RESULT_SECONDS;
     hud.setResultCountdown(Math.ceil(resultT));
+    audio.over();
     hud.showGameOver(statsText());
     const score = runScore();
     submitRun(score).then(() => fetchBoard().then((board) => {
@@ -210,7 +232,7 @@ function boot() {
 
   // ---------------------------------------------------------------- the loop
   hud.setLives(lives);
-  let prev = performance.now();
+  let prev = performance.now(), lastPaused = false, lastCount = -1, shownSeg = '';
   function tick(now) {
     requestAnimationFrame(tick);
     const dt = Math.min(0.05, Math.max(0, (now - prev) / 1000)); prev = now;
@@ -234,6 +256,11 @@ function boot() {
       hud.setResultCountdown(Math.max(0, Math.ceil(resultT)));
       if (resultT <= 0) { resultT = -1; restart(); }
     }
+    if (paused !== lastPaused) { audio.setPaused(paused); lastPaused = paused; }
+    if (state === State.COUNTDOWN) { const c = Math.ceil(countdownT); if (c !== lastCount && c > 0) { audio.beep(false); lastCount = c; } }
+    else if (lastCount !== 0) { audio.beep(true); lastCount = 0; }
+    { const sg = track.segAt(runner.p.x); const txt = sg && state !== State.DEAD ? `#${sg.no} ${SEG_NAMES[sg.kind] || sg.kind}` : '';
+      if (txt !== shownSeg) { shownSeg = txt; sectionEl.textContent = txt; } }
     renderer.frame(paused ? 0 : dt);
     hud.setScore(runScore());
     if (devOn) {

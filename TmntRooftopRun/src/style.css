@@ -516,3 +516,16 @@ html, body {
     radial-gradient(ellipse 55% 50% at 78% 18%, rgba(255, 47, 168, 0.14), rgba(255, 47, 168, 0) 70%),
     radial-gradient(ellipse 60% 55% at 14% 80%, rgba(25, 230, 255, 0.12), rgba(25, 230, 255, 0) 70%),
     radial-gradient(ellipse 80% 75% at 50% 50%, rgba(4, 0, 20, 0) 50%, rgba(6, 0, 28, 0.55) 100%); }
+
+/* HIT IRIS: red from the edges, flickering; retriggered from JS by toggling .on */
+#hit-iris { position: absolute; inset: 0; pointer-events: none; opacity: 0;
+  background: radial-gradient(ellipse 62% 58% at 50% 50%, rgba(255, 20, 40, 0) 38%, rgba(255, 20, 40, 0.55) 72%, rgba(190, 0, 20, 0.95) 100%); }
+#hit-iris.on { animation: irisFlicker 0.75s steps(1, end) forwards; }
+@keyframes irisFlicker {
+  0% { opacity: 1; } 14% { opacity: 0.25; } 26% { opacity: 1; } 40% { opacity: 0.3; } 52% { opacity: 0.85; }
+  66% { opacity: 0.2; } 80% { opacity: 0.45; } 100% { opacity: 0; }
+}
+/* which level section the run is in (for rating them) */
+#section { position: absolute; left: 14px; top: 92px; padding: 4px 12px; border-radius: 12px; pointer-events: none;
+  background: rgba(8, 4, 28, 0.62); color: #bfe9ff; font: 800 min(2.6vmin, 15px)/1.2 system-ui, sans-serif; letter-spacing: 0.06em; text-transform: uppercase; }
+#section:empty { display: none; }
