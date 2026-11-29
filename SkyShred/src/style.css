@@ -11,7 +11,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1c1a33; fon
 #progress i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--cyan), var(--gold)); border-radius: 3px; }
 #progress b { position: absolute; top: 10px; font-size: 11px; opacity: .85; letter-spacing: 1px; }
 #prog-dive { left: 0; } #prog-land { right: 0; }
-#reticle { position: absolute; left: 50%; top: 50%; width: calc(var(--rr, 130px)); height: var(--rr, 130px); transform: translate(-50%, -50%); border-radius: 50%; border: 3px solid rgba(255,255,255,.75); box-shadow: 0 0 0 2px rgba(16,18,20,.55), inset 0 0 0 2px rgba(16,18,20,.35); transition: border-color .12s, transform .12s; opacity: 0; }
+#reticle { position: absolute; left: 50%; top: 50%; width: calc(var(--rr, 130px)); height: var(--rr, 130px); transform: translate(-50%, -50%); border-radius: 50%; border: 3px solid rgba(255,255,255,.75); box-shadow: 0 0 0 2px rgba(16,18,20,.55), inset 0 0 0 2px rgba(16,18,20,.35); transition: border-color .12s, transform .12s, opacity .25s; opacity: 0; }
 #reticle.on { opacity: 1; }
 #reticle.lock { border-color: var(--gold); transform: translate(-50%, -50%) scale(.82); }
 #reticle.armed { border-color: var(--red); transform: translate(-50%, -50%) scale(.72); animation: pulse .22s infinite alternate; }
@@ -59,3 +59,10 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1c1a33; fon
 #snap.armed b { border-color: var(--red); animation: pulse .22s infinite alternate; }
 #cloudwall { position: absolute; inset: 0; opacity: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 55%, #fff 0%, #f4f7fb 45%, #dfe8f3 100%); }
 #brackets div.lock::before { display: none; }
+
+/* sight ticks outside the ring (left / right / top / bottom) so it reads as an aiming sight */
+#reticle { --rc: rgba(255,255,255,.85); }
+#reticle.lock { --rc: var(--gold); } #reticle.armed { --rc: var(--red); }
+#reticle::before, #reticle::after { content: ''; position: absolute; pointer-events: none; filter: drop-shadow(0 0 2px rgba(16,18,20,.7)); }
+#reticle::before { left: -45%; right: -45%; top: calc(50% - 1.5px); height: 3px; background: linear-gradient(90deg, var(--rc) 0 17%, transparent 17% 83%, var(--rc) 83% 100%); }
+#reticle::after { top: -45%; bottom: -45%; left: calc(50% - 1.5px); width: 3px; background: linear-gradient(180deg, var(--rc) 0 17%, transparent 17% 83%, var(--rc) 83% 100%); }

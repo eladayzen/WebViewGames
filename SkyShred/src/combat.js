@@ -6,7 +6,7 @@ import { clamp, mulberry32, damp } from './util.js';
 import { THROW_RELEASE } from './rider.js';
 
 const wrapPi = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
-const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _q = new THREE.Vector3();
+const _aw = new THREE.Vector3(), _v = new THREE.Vector3(), _w = new THREE.Vector3(), _q = new THREE.Vector3();
 const ink = new THREE.MeshBasicMaterial({ color: 0x101214, side: THREE.BackSide });
 
 // ───────────────────────── particles ─────────────────────────
@@ -197,7 +197,7 @@ export class Combat {
       this.spawnCD = 1.6 + c.rnd() * 1.2;
     }
     // move + project
-    let cand = null, candR = 1e9;
+    let cand = null, candR = 1e9, anyT = false;
     const R = GUN.lockR * H;
     for (const d of this.drones) {
       if (!d.alive) continue;
@@ -229,7 +229,10 @@ export class Combat {
       _v.copy(d.g.position).project(camera);
       d.on = _v.z < 1 && _v.z > -1 && Math.abs(_v.x) < 1.2 && Math.abs(_v.y) < 1.2;
       d.sx = (_v.x * 0.5 + 0.5) * W; d.sy = (-_v.y * 0.5 + 0.5) * H;
-      const r = Math.hypot(d.sx - W / 2, d.sy - H / 2);
+      let ax = W / 2, ay = H / 2;
+      if (c.aimAt && !d.free) { c.aimAt(d.s, _aw); _aw.project(camera); ax = (_aw.x * 0.5 + 0.5) * W; ay = (-_aw.y * 0.5 + 0.5) * H; }   // where the glider's own lane ray is at the target's depth
+      const r = Math.hypot(d.sx - ax, d.sy - ay);
+      if (d.on && d.dist > GUN.range[0] && d.dist < GUN.range[1]) anyT = true;
       if (d.on && d.dist > GUN.range[0] && d.dist < GUN.range[1] && r < R && r < candR) { cand = d; candR = r; }
       if (d.static) { if (d.s < c.s - 8) { d.alive = false; this.scene.remove(d.g); } }
       else if (d.free) { if (d.dist > 400) { d.alive = false; this.scene.remove(d.g); this.escaped++; this.cb.escaped?.(); } }
@@ -237,7 +240,7 @@ export class Combat {
       else if (d.s > c.s + 190) { d.alive = false; this.scene.remove(d.g); this.escaped++; this.cb.escaped?.(); }
     }
     this.drones = this.drones.filter((d) => d.alive);
-    this.candidate = cand;
+    this.candidate = cand; this.anyTarget = anyT;
     // lock
     if (cand) {
       if (cand !== this.lockTarget) { this.lockT *= 0.35; this.lockTarget = cand; }

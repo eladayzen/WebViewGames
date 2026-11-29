@@ -19,7 +19,7 @@ const T = {
   V0: 26, vDive: 48, vMin: 22, vMax: 48, vClimb: 24,
   latRate: 19, latResp: 6,
   skimH: 14, skimBoost: 8, floor: 1.7, landPull: 3.2,
-  nudgeUp: 16, nudgeDown: -12, nudgeRate: 10,
+  camPosF: 0.92, camLookF: 0.62, camPosFV: 0.9, camLookFV: 0.6, nudgeUp: 16, nudgeDown: -12, nudgeRate: 10,
 };
 
 // ── renderer / scene ──
@@ -154,6 +154,20 @@ function handover() { startLeg(G.legIdx + 1, G.leg.O); }
 function nextLeg() { if (G.phase === 'glide' && G.leg) G.s = Math.max(G.s, G.leg.L - 4); }
 
 // ── autopilot (also what the headless test drives with) ──
+// the glider's own lane ray: the same lateral spot and the same height offset in the tube, further down the path.  A target is
+// on the sights exactly when it sits on this ray, so the reticle moves on screen as you slide / climb inside the tube.
+const _ap = new THREE.Vector3(), _hv = new THREE.Vector3();
+function aimAt(s, out) { G.leg.pointAt(s, G.lat, _ap); return out.set(_ap.x, _ap.y + G.nudge + G.leg.tubeY(G.lat) + 0.6, _ap.z); }
+// jet trail: soft pale smoke left in the sky behind the wing pods and the pack
+const _tp = new THREE.Vector3(), _tv = new THREE.Vector3(); let _trailT = 0;
+function emitTrail(dt) {
+  if (rider.deploy < 0.6) return;
+  _trailT += dt; if (_trailT < 0.012) return; _trailT = 0;
+  for (const f of rider.flames) {
+    f.fl.getWorldPosition(_tp);
+    combat.particles.emit(_tp, _tv.set((Math.random() - 0.5) * 0.8, (Math.random() - 0.5) * 0.8, 0), [0.93, 0.95, 1], 1.3, 0.38 + Math.random() * 0.2, 0, 0.2);
+  }
+}
 function autoUp() {
   const t = combat.lockTarget || combat.drones.filter((d) => d.alive && d.on && d.dist < 200 && !d.static).sort((a, b) => a.dist - b.dist)[0];
   let ty = null;
@@ -307,7 +321,7 @@ function updateGlide(dt, lean) {
     G.yaw = damp(G.yaw, yaw, 8, dt); G.pitch = damp(G.pitch, pitch, 6, dt); G.roll = damp(G.roll, clamp(-G.latV * 0.04 + Math.atan(L.tubeSlope(G.lat)) * 0.8, -0.75, 0.75), 7, dt);
   }
   rider.root.position.set(G.pos.x, G.pos.y - HIP, G.pos.z);
-  rider.update(dt, G.t, { yaw: G.yaw, pitch: G.pitch, roll: G.roll }, 1);
+  rider.update(dt, G.t, { yaw: G.yaw, pitch: G.pitch, roll: G.roll }, 1); emitTrail(dt);
   // sections: what is happening on the path right now
   const sec = L.sectionAt(G.s);
   if (sec.kind !== G.secKind) { leaveSection(G.secKind); G.secKind = sec.kind; enterSection(sec); }
@@ -320,7 +334,7 @@ function updateGlide(dt, lean) {
   // dogfight
   const fightOpen = sec.kind === 'fight' && G.s < sec.s1 - 40 && !G.loopOn;
   if (G.loopOn) combat.updateEffects(dt);
-  else combat.glideUpdate(dt, { leg: L, s: G.s, lat: G.lat, pos: G.pos, camera, W, H, time: G.t, rnd, fightOpen, cap: sec.cap || 3, speed: G.v, spawnAhead: 90, droneV: G.v * 0.8, fwd: { x: Math.sin(G.hdg), z: -Math.cos(G.hdg) } });
+  else combat.glideUpdate(dt, { aimAt, leg: L, s: G.s, lat: G.lat, pos: G.pos, camera, W, H, time: G.t, rnd, fightOpen, cap: sec.cap || 3, speed: G.v, spawnAhead: 90, droneV: G.v * 0.8, fwd: { x: Math.sin(G.hdg), z: -Math.cos(G.hdg) } });
   if (G.prevWorld && G.s > 260) { G.prevWorld.dispose(); G.prevWorld = null; }
   if (G.s >= L.L) handover();
 }
@@ -495,8 +509,11 @@ function updateCamera(dt) {
       glLook.set(G.pos.x + hx * fc * 9, G.pos.y + fy * 9, G.pos.z + hz * fc * 9); fovG = 76;
     } else {       // the path's own heading: behind him along the curve, swinging to the outside of a turn
       const fx = Math.sin(G.hdg), fz = -Math.cos(G.hdg), qx = Math.cos(G.hdg), qz = Math.sin(G.hdg), sway = G.latV * 0.12 + (G.pturn || 0) * 2.4;
-      glTgt.set(G.pos.x - fx * back - qx * sway, G.pos.y + height - G.tilt.y * back * 0.6, G.pos.z - fz * back - qz * sway);
-      glLook.set(G.pos.x + fx * ahead * 0.95, G.pos.y + G.tilt.y * ahead + 0.5, G.pos.z + fz * ahead * 0.95);
+      // the camera does NOT follow every slide: its position follows a bit less than him and its LOOK point follows much less, so
+      // sliding / climbing inside the tube moves him (and the sights) across the screen instead of dragging the picture along
+      const dl = G.leg ? G.lat : 0, dv = G.leg ? G.nudge + G.leg.tubeY(G.lat) : 0, pl = dl * (1 - T.camPosF), ll = dl * (1 - T.camLookF), pv = dv * (1 - T.camPosFV), lv = dv * (1 - T.camLookFV);
+      glTgt.set(G.pos.x - fx * back - qx * (sway + pl), G.pos.y + height - G.tilt.y * back * 0.6 - pv, G.pos.z - fz * back - qz * (sway + pl));
+      glLook.set(G.pos.x + fx * ahead * 0.95 - qx * ll, G.pos.y + G.tilt.y * ahead + 0.5 - lv, G.pos.z + fz * ahead * 0.95 - qz * ll);
     }
   } else { glTgt.copy(runTgt); glLook.copy(runLook); }
   camTgt.lerpVectors(runTgt, glTgt, k); camLook.lerpVectors(runLook, glLook, k);
@@ -537,7 +554,9 @@ function updateHud(dt) {
   const frac = G.open ? clamp(G.lvDist / ow.portalDist(), 0, 1) : G.phase !== 'glide' ? clamp(-G.pz / DECK_LEN, 0, 1) * 0.12 * (G.phase === 'title' ? 0 : 1) : gl ? 0.12 + 0.88 * clamp(G.s / G.leg.L, 0, 1) : 1;
   $('prog-fill').style.width = (frac * 100) + '%';
   const ret = $('reticle');
-  ret.classList.toggle('on', gl);
+  ret.classList.toggle('on', gl && (!!combat.anyTarget || !!combat.candidate));
+  if (gl && G.leg && !G.open) { aimAt(G.s + 80, _hv); _hv.project(camera); ret.style.left = ((_hv.x * 0.5 + 0.5) * W) + 'px'; ret.style.top = ((-_hv.y * 0.5 + 0.5) * H) + 'px'; }
+  else { ret.style.left = '50%'; ret.style.top = '50%'; }
   if (gl) {
     const armed = combat.armed, locked = !!combat.candidate;
     ret.classList.toggle('lock', locked && !armed); ret.classList.toggle('armed', armed);

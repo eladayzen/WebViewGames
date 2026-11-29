@@ -185,7 +185,7 @@ export class Rider {
     // rocket flames: bloom as the wings lock, then flicker
     for (const f of this.flames) {
       const on = clamp((d - 0.5) / 0.5, 0, 1), fl = 0.85 + Math.sin(time * 38 + f.k * 9) * 0.15 + Math.sin(time * 23 + f.k) * 0.08;
-      f.fl.visible = f.fc.visible = on > 0.01;
+      f.fl.visible = f.fc.visible = false;     // no fire: the wings leave a smoke trail instead (see main.js emitTrail)
       f.fl.scale.set(0.3 * on * fl * (0.6 + f.k), 0.85 * on * fl * (0.6 + f.k), 1); f.fc.scale.set(0.16 * on * fl * (0.7 + f.k * 0.5), 0.4 * on * fl * (0.7 + f.k * 0.5), 1);
     }
     w.scale.setScalar(0.4 + 0.6 * Math.min(1, d * 1.4));
