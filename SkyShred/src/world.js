@@ -198,7 +198,8 @@ export class LegWorld {
     // the start deck exists only for the very first leg; every later leg hands over in mid-air
     this.ship = null;
     if (!leg.air) { this.ship = adoptShip || buildHoverDeck({ pad: false }); this.group.add(this.ship); this.thrusters.push(...this.ship.userData.thrusters); }
-    this._ground(); this._structs(); this._rings(); this._orbs(); this._tube();
+    if (new URLSearchParams(location.search).get('ground') === '1') this._ground();
+    this._structs(); this._rings(); this._orbs(); this._tube();
   }
 
   dispose() {
@@ -334,8 +335,8 @@ export class LegWorld {
     const mat = new THREE.MeshBasicMaterial({ color: 0x66ffe6, transparent: true, opacity: 0.9 });
     for (const rp of leg.ringPlan) {
       const r = new THREE.Mesh(new THREE.TorusGeometry(rp.r, 0.34, 6, 30), mat);
-      leg.at(rp.s, rp.lat, _t); r.position.set(_t.x, leg.pathYAt(rp.s) + leg.tubeY(rp.lat) + 0.2, _t.z); r.rotation.y = -leg.hdgAt(rp.s);
-      this.group.add(r); this.rings.push({ s: rp.s, lat: rp.lat, mesh: r, got: false });
+      leg.at(rp.s, rp.lat, _t); r.position.set(_t.x, leg.pathYAt(rp.s) + leg.tubeY(rp.lat) + 0.2 + rp.dy, _t.z); r.rotation.y = -leg.hdgAt(rp.s);
+      this.group.add(r); this.rings.push({ s: rp.s, lat: rp.lat, mesh: r, got: false, r: rp.r });
     }
   }
 

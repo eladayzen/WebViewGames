@@ -161,7 +161,7 @@ export class Combat {
     const g = makeDrone(); this.scene.add(g);
     this.drones.push({
       g, s, hp: DRONE_HP, maxhp: DRONE_HP, alive: true, vd: (vd || 24) + rnd() * 3.5, A: (7 + rnd() * 6) * (leg.wideA || 1), w: 0.4 + rnd() * 0.25, ph: rnd() * 6.28, yo: 0, flash: 0,
-      lat: 0, cx: leg.spawnX ? leg.spawnX() : 0, s0: s, by: leg.droneBaseY ? leg.droneBaseY(s) : 0, AY: 8 + rnd() * 12, wy: 0.45 + rnd() * 0.5, py: rnd() * 6.28, pb: rnd() * 6.28, pos: g.position, sx: 0, sy: 0, on: false, dist: 0,
+      yoA: 5 + rnd() * 4, yoB: (rnd() - 0.3) * 6, lat: 0, cx: leg.spawnX ? leg.spawnX() : 0, s0: s, by: leg.droneBaseY ? leg.droneBaseY(s) : 0, AY: 8 + rnd() * 12, wy: 0.45 + rnd() * 0.5, py: rnd() * 6.28, pb: rnd() * 6.28, pos: g.position, sx: 0, sy: 0, on: false, dist: 0,
     });
   }
 
@@ -213,9 +213,11 @@ export class Combat {
         d.g.rotation.y = Math.PI - d.hdg; d.g.rotation.z = -Math.sin(tt * 1.1) * 0.5;
       } else {
       d.s += (d.vd + (leg.evasive ? 11 : leg.burst || 0) * Math.max(0, Math.sin(this.t * 0.8 + d.pb))) * dt;   // bursts of speed when it jinks
+      // never let him run up on the drone: it pulls away to keep a shootable gap
+      if (!leg.evasive) { d.s += Math.max(0, c.s + 72 - d.s) * Math.min(1, dt * 3); d.s = Math.max(d.s, c.s + 50); }
       d.lat = d.A * Math.sin(tt) + 2.2 * Math.sin(tt * 2.3);
       const sc = clamp(d.s, 0, leg.L + 80);
-      const y = leg.evasive ? d.by + leg.slopeY * (d.s - d.s0) + d.AY * Math.sin(this.t * d.wy + d.py) * (0.6 + 0.4 * Math.sin(this.t * 0.37 + d.pb)) : leg.pathYAt(sc) + 0.6 + (leg.tubeY ? leg.tubeY(d.lat) : 0);   // path mode: always at the height the reticle sees -- they only move left / right, the one axis you control   // evasive: pulls up / pulls down
+      const y = leg.evasive ? d.by + leg.slopeY * (d.s - d.s0) + d.AY * Math.sin(this.t * d.wy + d.py) * (0.6 + 0.4 * Math.sin(this.t * 0.37 + d.pb)) : leg.pathYAt(sc) + 0.6 + (leg.tubeY ? leg.tubeY(d.lat) : 0) + d.yoB + d.yoA * Math.sin(this.t * 0.3 + d.py);   // path mode: always at the height the reticle sees -- they only move left / right, the one axis you control   // evasive: pulls up / pulls down
       leg.at(sc, d.lat, _q); d.g.position.set(_q.x, y, _q.z);
       d.g.rotation.z = -Math.cos(tt) * d.A * d.w * 0.05;                 // banks into its weave
       d.g.rotation.y = Math.PI - leg.hdgAt(sc);

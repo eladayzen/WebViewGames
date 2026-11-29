@@ -16,10 +16,10 @@ const $ = (id) => document.getElementById(id);
 // ── tuning (all of it the thing to play with) ──
 const T = {
   runSpeed: 12, runLat: 10, runLatMax: 6, camBlendIn: 1.9, camBlendOut: 1.4,
-  V0: 30, vDive: 58, vMin: 26, vMax: 58, vClimb: 24,
+  V0: 26, vDive: 48, vMin: 22, vMax: 48, vClimb: 24,
   latRate: 19, latResp: 6,
   skimH: 14, skimBoost: 8, floor: 1.7, landPull: 3.2,
-  nudgeUp: 10, nudgeDown: -7,
+  nudgeUp: 16, nudgeDown: -12, nudgeRate: 10,
 };
 
 // ── renderer / scene ──
@@ -49,7 +49,7 @@ const rider = new Rider(scene);
 const rnd = mulberry32(42);
 const G = {
   phase: 'loading', legIdx: Number(Q.get('leg') || 0), leg: null, world: null, t: 0, paused: false,
-  score: 0, mode: Q.get('mode') === 'nudge' ? 'nudge' : 'path', auto: Q.get('auto') === '1',
+  score: 0, mode: Q.get('mode') === 'path' ? 'path' : 'nudge', auto: Q.get('auto') === '1',
   // run
   px: 0, pz: 0, runT: 0, deckY: 0, prevWorld: null, secKind: '', landOff: 0, camMix: 0, surf: { top: -Infinity, edge: false },
   // glide
@@ -154,6 +154,12 @@ function handover() { startLeg(G.legIdx + 1, G.leg.O); }
 function nextLeg() { if (G.phase === 'glide' && G.leg) G.s = Math.max(G.s, G.leg.L - 4); }
 
 // ── autopilot (also what the headless test drives with) ──
+function autoUp() {
+  const t = combat.lockTarget || combat.drones.filter((d) => d.alive && d.on && d.dist < 200 && !d.static).sort((a, b) => a.dist - b.dist)[0];
+  let ty = null;
+  if (t) ty = t.g.position.y; else { const r = G.world.rings.find((q) => !q.got && q.s > G.s + 4); if (r) ty = r.mesh.position.y; }
+  return ty === null ? 0 : clamp((ty - G.y) * 0.12, -1, 1);
+}
 function autoLean() {
   if (G.open) {
     const t = combat.lockTarget || combat.drones.find((d) => d.alive && d.on);
@@ -245,8 +251,11 @@ function updateGlide(dt, lean) {
   if (Math.abs(G.lat) > LAT_MAX) { G.lat = Math.sign(G.lat) * LAT_MAX; G.latV = Math.min(Math.abs(G.latV), 1) * Math.sign(G.latV) * 0.5; }
   G.wall = damp(G.wall || 0, Math.sign(G.lat) * edge, 5, dt); G.edgeF = edge;
   // altitude: the path (A), or the path plus a small nudge from forward/back lean (B)
-  const up = G.mode === 'nudge' ? -input.readPitch() * (G.auto ? 0 : 1) : 0;
-  G.nudge = damp(G.nudge, up > 0 ? up * T.nudgeUp : up * -T.nudgeDown, 2.2, dt);
+  const up = G.mode === 'nudge' ? (G.auto ? autoUp() : -input.readPitch()) : 0;
+  // vertical is deliberately slower than sideways: a damped chase of the target, capped at nudgeRate m/s
+  const nT = up > 0 ? up * T.nudgeUp : up * -T.nudgeDown, nPrev = G.nudge;
+  G.nudge = damp(G.nudge, nT, 2.0, dt);
+  G.nudge = nPrev + clamp(G.nudge - nPrev, -T.nudgeRate * dt, T.nudgeRate * dt);
   G.pp.copy(G.pos);
   L.pointAt(G.s, G.lat, _p);
   G.base.copy(_p);
@@ -273,7 +282,7 @@ function updateGlide(dt, lean) {
   // rings
   for (const r of G.world.rings) {
     if (r.got || !(prev < r.s && G.s >= r.s)) continue;
-    if (Math.abs(G.lat - r.lat) < 5.6 && Math.abs(G.y - r.mesh.position.y) < 6) {
+    if (Math.abs(G.lat - r.lat) < r.r * 1.0 && Math.abs(G.y - r.mesh.position.y) < r.r * 1.05) {
       r.got = true; r.mesh.material = r.mesh.material.clone(); r.mesh.material.color.setHex(0xffd24a); G.rings++;
       award(250, r.mesh.position.clone(), 'RING +250'); G.v = Math.min(T.vMax, G.v + 3); G.fovKick = Math.max(G.fovKick, 5);
       combat.particles.burst(r.mesh.position, 24, 14, [1, 0.9, 0.4], 0.5, 1.4);
@@ -546,7 +555,21 @@ function updateHud(dt) {
       b.hpFill.style.width = clamp(d.hp / d.maxhp, 0, 1) * 100 + '%';
     }
     for (; n < brackets.length; n++) brackets[n].style.display = 'none';
-  } else for (const b of brackets) b.style.display = 'none';
+    // inner aim: appears only once something is locked, sits on the target and shows where the shots go
+    const sn = $('snap'), lt = locked ? combat.lockTarget : null;
+    if (lt && lt.alive) {
+      sn.style.display = 'block'; sn.style.left = lt.sx + 'px'; sn.style.top = lt.sy + 'px';
+      sn.style.setProperty('--ss', clamp(3600 / Math.max(lt.dist, 20), 22, 64) + 'px');
+      sn.classList.toggle('armed', armed); sn.classList.toggle('fire', (combat.lockT >= 0.22));
+    } else sn.style.display = 'none';
+  } else { for (const b of brackets) b.style.display = 'none'; $('snap').style.display = 'none'; }
+  // cloud bank between legs: dive into it, swap the world while it is solid white, come out the other side in a new sky
+  { let w = 0;
+    if (gl && G.leg && !G.open) {
+      if (G.s > G.leg.L - 90) w = smoothstep(G.leg.L - 90, G.leg.L - 14, G.s);
+      else if (G.legIdx > 0 && G.s < 70) w = 1 - smoothstep(12, 70, G.s);
+    }
+    $('cloudwall').style.opacity = String(w); }
   const sk = $('skim');
   const low = gl && G.h < T.skimH - 3;
   sk.classList.toggle('on', low);

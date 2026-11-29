@@ -1,0 +1,13 @@
+import puppeteer from 'puppeteer-core';
+const b = await puppeteer.launch({executablePath:'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:'new',args:['--mute-audio','--use-angle=metal','--enable-gpu','--window-size=1280,720']});
+const p = await b.newPage(); await p.setViewport({width:1280,height:720});
+await p.goto('http://127.0.0.1:8141/?auto=1');
+await p.waitForFunction(()=>window.__game&&window.__game.G.phase==='glide',{timeout:60000});
+await p.evaluate(()=>{const g=window.__game;g.G.s=g.G.leg.L-105;});
+await new Promise(r=>setTimeout(r,600));
+await p.screenshot({path:'/Users/eladayzen/UnityProjects/WebViewGames/.claude/worktrees/skyshred/SkyShred/shots/hud/wall-a.jpg'});
+await p.evaluate(()=>{window.__game.G.s=window.__game.G.leg.L+1;});
+await new Promise(r=>setTimeout(r,1200));
+console.log(await p.evaluate(()=>({s:window.__game.G.s,leg:window.__game.G.legIdx,op:document.getElementById('cloudwall').style.opacity})));
+await p.screenshot({path:'/Users/eladayzen/UnityProjects/WebViewGames/.claude/worktrees/skyshred/SkyShred/shots/hud/wall-b.jpg'});
+await b.close();

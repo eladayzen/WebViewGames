@@ -47,3 +47,15 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1c1a33; fon
 #go { margin-top: 10px; padding: 14px 28px; font: 900 clamp(16px, 3vh, 24px) 'Trebuchet MS', system-ui, sans-serif; letter-spacing: 2px; border-radius: 30px; border: 4px solid var(--ink); background: var(--gold); color: var(--ink); box-shadow: 0 5px 0 var(--ink); cursor: pointer; animation: bob 1s infinite alternate ease-in-out; }
 @keyframes bob { to { transform: translateY(-5px); } }
 #pause-overlay h2 { font-size: 56px; margin: 0; }
+
+/* inner aim: snaps onto the locked target while the outer ring stays fixed */
+#snap { position: absolute; left: 0; top: 0; width: 0; height: 0; display: none; pointer-events: none; }
+#snap b { position: absolute; width: calc(var(--ss, 36px) * .32); height: calc(var(--ss, 36px) * .32); border: 0 solid var(--gold); }
+#snap b:nth-child(1) { left: calc(var(--ss, 36px) / -2); top: calc(var(--ss, 36px) / -2); border-width: 4px 0 0 4px; }
+#snap b:nth-child(2) { right: calc(var(--ss, 36px) / -2); top: calc(var(--ss, 36px) / -2); border-width: 4px 4px 0 0; }
+#snap b:nth-child(3) { left: calc(var(--ss, 36px) / -2); bottom: calc(var(--ss, 36px) / -2); border-width: 0 0 4px 4px; }
+#snap b:nth-child(4) { right: calc(var(--ss, 36px) / -2); bottom: calc(var(--ss, 36px) / -2); border-width: 0 4px 4px 0; }
+#snap.fire b { border-color: var(--red); }
+#snap.armed b { border-color: var(--red); animation: pulse .22s infinite alternate; }
+#cloudwall { position: absolute; inset: 0; opacity: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 55%, #fff 0%, #f4f7fb 45%, #dfe8f3 100%); }
+#brackets div.lock::before { display: none; }

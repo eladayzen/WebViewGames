@@ -14,7 +14,7 @@ export const DECK_BACK = 9;
 export const DECK_W = 15;
 export const LAND_Z = 8;           // the touchdown point sits this far in front of the landing deck's rear section
 export const TUBE_R = 46;            // the lane is a tube: sliding sideways rides up its wall (a circle of this radius)
-const CLEAR = { dive: 90, rings: 62, fight: 48, drop: 20, raid: 44, skim: 46, chase: 48 };   // how far under the tube's bottom the ground is
+const CLEAR = { dive: 90, rings: 62, fight: 48, drop: 26, raid: 44, skim: 46, chase: 48, plunge: 32 };   // how far under the tube's bottom the ground is
 export const CHASE_FEATURE = false;   // pilots on your tail + the loop power-up: paused for now (code kept)
 export const DS = 2;               // table step, metres
 export const LAT_MAX = 30;         // how far either side of the centreline the glider may go (a soft edge, see main.js)
@@ -23,10 +23,12 @@ export const LAT_MAX = 30;         // how far either side of the centreline the 
 // path swings over the section: a raid can sweep a full 180 around a base.  Every leg's turns add up to zero, so the next
 // leg takes over heading straight ahead.  scen = scenery to the sides: peaceful islands only -- enemy ships exist only as
 // raid targets, never as background.
-const DROP = { kind: 'drop', slope: -0.33, scen: 'sparse', rings: { gap: 30, amp: 8, r: 5.6 } };
+const DROP = { kind: 'drop', slope: -0.33, scen: 'sparse', rings: { gap: 62, amp: 8, r: 6.6 } };
+// every leg ends in a hard dive down into a cloud bank; the world is swapped while it is solid white
+const PLUNGE = { kind: 'plunge', len: 120, slope: -0.62, scen: 'sparse' };
 const LEG0 = [
   { kind: 'dive',  len: 170, slope: -0.17, scen: 'sparse', hint: 'LEAN TO STEER' },
-  { kind: 'rings', len: 360, slope: -0.11, scen: 'sparse', rings: { gap: 40, amp: 9, r: 5.4 }, turn: 0.5, hint: 'FLY THROUGH THE RINGS' },
+  { kind: 'rings', len: 620, slope: -0.11, scen: 'sparse', rings: { gap: 100, amp: 8, r: 7.2 }, turn: 0.5, hint: 'FLY THROUGH THE RINGS' },
   { ...DROP, len: 150, hint: 'DROP!' },
   { kind: 'fight', len: 300, slope: -0.09, scen: 'sparse', cap: 1, one: true, turn: -0.5, hint: 'ENEMY AHEAD - AIM!' },
   { ...DROP, len: 140, hint: 'DROP!' },
@@ -34,23 +36,23 @@ const LEG0 = [
   { ...DROP, len: 140, hint: 'DROP!' },
   { kind: 'raid',  len: 430, slope: -0.08, scen: 'sparse', ships: 3, turn: -Math.PI, hint: 'ENEMY BASE - TAKE OUT THE CORES' },
   { kind: 'fight', len: 400, slope: -0.10, scen: 'sparse', cap: 2, turn: Math.PI - 0.9, hint: 'DOGFIGHT!' },
-  { ...DROP, len: 170 },
+  { ...DROP, len: 120 }, PLUNGE,
 ];
 const LEG_A = [
   { ...DROP, len: 130 },
   { kind: 'skim',  len: 170, slope: -0.12, scen: 'sparse', hint: 'SKIM THE DECK - SHOOT THE CARGO' },
-  { kind: 'fight', len: 320, slope: -0.09, scen: 'sparse', turn: 0.8, rings: { gap: 80, amp: 10, r: 4.8 } },
+  { kind: 'fight', len: 320, slope: -0.09, scen: 'sparse', turn: 0.8, rings: { gap: 110, amp: 10, r: 6.4 } },
   { kind: 'raid',  len: 440, slope: -0.08, scen: 'sparse', ships: 3, turn: -1.6, hint: 'RAID THE BASE' },
   { kind: 'fight', len: 380, slope: -0.10, scen: 'sparse', cap: 2, turn: 0.8 },
-  { ...DROP, len: 160 },
+  { ...DROP, len: 100 }, PLUNGE,
 ];
 const LEG_B = [
   { ...DROP, len: 130 },
   { kind: 'raid',  len: 460, slope: -0.08, scen: 'sparse', ships: 4, turn: 2.4, hint: 'RAID THE FLEET' },
-  { kind: 'fight', len: 300, slope: -0.09, scen: 'sparse', turn: -1.2, rings: { gap: 80, amp: 10, r: 4.8 } },
+  { kind: 'fight', len: 300, slope: -0.09, scen: 'sparse', turn: -1.2, rings: { gap: 110, amp: 10, r: 6.4 } },
   { kind: 'fight', len: 380, slope: -0.10, scen: 'sparse', cap: 2, turn: -1.2 },
   { ...DROP, len: 150 },
-  { kind: 'fight', len: 240, slope: -0.09, scen: 'sparse' },
+  { kind: 'fight', len: 200, slope: -0.09, scen: 'sparse' }, PLUNGE,
 ];
 
 export class Leg {
@@ -198,7 +200,7 @@ export class Leg {
       if (!sec.rings) continue;
       for (let s = sec.s0 + 50; s < sec.s1 - 30; s += sec.rings.gap, i++) {
         const k = this.tutorial && sec.kind === 'rings' ? Math.min(1, 0.25 + (s - sec.s0) / 220) : 1;
-        this.ringPlan.push({ s, lat: Math.sin(i * 1.35 + this.phi) * sec.rings.amp * 1.9 * k, r: sec.rings.r });
+        this.ringPlan.push({ s, lat: Math.sin(i * 1.35 + this.phi) * sec.rings.amp * 1.9 * k, dy: Math.sin(i * 0.93 + this.psi) * 7.5 * k, r: sec.rings.r });
       }
     }
   }
