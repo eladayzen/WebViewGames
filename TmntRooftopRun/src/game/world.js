@@ -135,7 +135,7 @@ export function createWorld(seed = 1) {
 
   /** Hazards along a roof, each with a run-up either side. */
   function populate(roof, density) {
-    const kinds = ['foe', 'foe'];
+    const kinds = ['foe', 'foe', 'foe', 'foe'];                  // enemies are the common encounter
     if (unlocked('barrier')) kinds.push('barrier', 'barrier');
     const ru = runupOf(roof.x0);
     let x = roof.x0 + ru;
@@ -272,7 +272,7 @@ export function createWorld(seed = 1) {
     },
     // ----- new sections (each is named in the HUD so Elad can rate them) -----
     climb() {                                         // UP: a staircase of roofs, each one higher
-      const n = 3 + Math.floor(rnd() * 2);
+      const n = 5 + Math.floor(rnd() * 3);                 // a real climb: 5-7 steps up
       for (let i = 0; i < n; i++) {
         const r = addRoof({ len: rand(8, 11), dy: rand(2.0, 2.7), frac: 0.34, rise: 0.4, fit: true });
         if (i % 2 === 1) hopTrails(r.x0 + 1.5, r.x1 - 1.5, r.y);
@@ -349,19 +349,20 @@ export function createWorld(seed = 1) {
     segCount++;
     const first = segCount <= 2;
     if (first) return 'normal';
-    const opts = [['normal', 46]];
+    const opts = [['normal', 12]];
     if (sinceBreather >= 4) opts.push(['breather', 18]);
-    const setPiece = lastSeg === 'normal' || lastSeg === 'breather';
+    const setPiece = !['lift', 'skyway', 'gauntlet'].includes(lastSeg);          // set pieces may follow each other (a climb, then a cascade, then ...)
     if (setPiece) {
-      if (unlocked('stairs')) opts.push(['stairs', 12]);
+      if (unlocked('stairs') && lastSeg !== 'stairs') opts.push(['stairs', 12]);
       if (unlocked('chain')) opts.push(['chain', 12]);
       if (unlocked('lift')) opts.push(['lift', 14]);
       if (unlocked('skyway')) opts.push(['skyway', 14]);
       if (unlocked('gauntlet') && sinceBreather >= 2) opts.push(['gauntlet', 16]);
     }
     if (setPiece) {
-      if (unlocked('climb') && endY < 2.2) opts.push(['climb', 14]);
-      if (unlocked('drop') && endY > -2.2) opts.push(['drop', 14]);
+      // height is the point: climb whenever there is room above, and come back down when high
+      if (unlocked('climb') && endY < 8) opts.push(['climb', endY < 2 ? 90 : 40]);
+      if (unlocked('drop') && endY > 2) opts.push(['drop', endY > 7 ? 90 : 30]);
       if (unlocked('zigzag') && Math.abs(endY) < 4) opts.push(['zigzag', 14]);
       if (unlocked('lanes')) opts.push(['lanes', 16]);
       if (unlocked('dojo')) opts.push(['dojo', 14]);

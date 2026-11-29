@@ -192,7 +192,11 @@ export function createScene(canvas, world, runner) {
     if (L.kind === 'cloud') { L.p.cloud1 = mk('cloud1', { fog: false }); L.p.cloud2 = mk('cloud2', { fog: false }); }
     if (L.kind === 'sky') for (const n of ['skyline', 'skyline2', 'skyline3']) L.p[n] = mk(n);
     if (L.kind === 'bridge') L.p.bridge = mk('bridge');
-    if (L.kind === 'bld') for (const n of ['bldA', 'bldB', 'tower', 'billboard', 'props', 'hut']) L.p[n] = mk(n);
+    if (L.kind === 'bld') {
+      for (const n of ['bldA', 'bldB']) L.p[n] = mk(n);
+      // roof clutter is dark and quiet: it must read as BACKGROUND, never as something to play with (no pizza posters)
+      for (const n of ['tower', 'props', 'hut']) L.p[n] = mk(n, { color: 0x2c3262 });
+    }
   }
 
   /** World x range visible at depth z for the current camera. */
@@ -301,7 +305,6 @@ export function createScene(canvas, world, runner) {
           // set each prop on the building's REAL roof line at that spot (sunk a hair so its feet are hidden)
           const onRoof = (k, spread) => { const fx = (r(7) - 0.5) * spread; return [x + fx * w, L.base + h * roofAtArt(n, fx, flip, n === 'bldA' ? 0.965 : 0.91) - 0.35]; };
           if (dress < 0.45) { const [px, py] = onRoof('tower', 0.5); put(L.p.tower, 'tower', px, py, z - 0.5, 6 + r(8) * 3); }
-          else if (dress < 0.62) { const [px, py] = onRoof('billboard', 0.3); put(L.p.billboard, 'billboard', px, py, z - 0.5, 7 + r(8) * 2); }
           else if (dress < 0.78) { const [px, py] = onRoof('props', 0.4); put(L.p.props, 'props', px, py, z - 0.5, 2.6); }
           else if (dress < 0.9) { const [px, py] = onRoof('hut', 0.4); put(L.p.hut, 'hut', px, py, z - 0.5, 3.4); }
         }
@@ -350,11 +353,13 @@ export function createScene(canvas, world, runner) {
   const sideMat = new THREE.MeshLambertMaterial({ color: 0x1c1448, side: THREE.DoubleSide });
   const sideGeo = new THREE.PlaneGeometry(1, 1).rotateY(Math.PI / 2).translate(0, -0.5, 0.5);
   const roofSides = [];
-  const playTowers = pool(spriteMat(tex.tower));
-  const playHuts = pool(spriteMat(tex.hut));
+  const DIMROOF = { color: 0x3a4278 };               // the close roof clutter is dim and bluish: not a playable thing
+  const playTowers = pool(spriteMat(tex.tower, DIMROOF));
+  const playHuts = pool(spriteMat(tex.hut, DIMROOF));
   const playBoards = pool(spriteMat(tex.billboard));
-  const playProps = pool(spriteMat(tex.props));
+  const playProps = pool(spriteMat(tex.props, DIMROOF));
   const foes = pool(spriteMat(tex.foot));
+  const foeGlows = [], foeGlowMat = new THREE.MeshBasicMaterial({ map: neonTex, color: 0xff5a2a, transparent: true, opacity: 1.0, depthWrite: false, fog: false, blending: THREE.AdditiveBlending });
 
   // ---------------------------------------------------------------- hazards
   // Procedural placeholders, in the same warm palette: a crate to jump, a
@@ -510,7 +515,6 @@ export function createScene(canvas, world, runner) {
       const len = r.x1 - r.x0, d = hash(61, r.id);
       const deco = (p, n, x, z, h, sw) => { const m = put(p, n, x, r.y, z, h); shadow(x + 0.4, r.y, z + 0.3, Math.abs(m.scale.x) * sw); };
       if (d < 0.45 && len > 14) deco(playTowers, 'tower', r.x0 + 3 + (len - 6) * hash(71, r.id), ROOF_BACK + 0.4, 6, 1.1);
-      else if (d < 0.72 && len > 14) deco(playBoards, 'billboard', r.x0 + 3 + (len - 6) * hash(73, r.id), ROOF_BACK + 0.3, 7, 0.9);
       if (hash(47, r.id) < 0.5 && len > 10) deco(playProps, 'props', r.x0 + 2 + (len - 4) * hash(53, r.id), ROOF_BACK + 2.2, 1.5, 1.1);
     }
     let ai = 0;
@@ -560,11 +564,16 @@ export function createScene(canvas, world, runner) {
       m.position.set(h.x, h.y + Math.sin(time * 2.4) * 0.1, 0.25); m.scale.set(k, k, 1);
     }
     foes.begin();
+    let fg = 0;
     for (const f of world.foes) {
       if (f.x < a || f.x > b) continue;
       if (!f.alive) continue;                          // slashed: gone (the particles are spawned by onKO)
       const h = ENEMY.DRAW_H, bob = 1 + Math.sin(f.t * 5) * 0.02;
       const m = put(foes, 'foot', f.x, f.y, 0.1, h, true);    // art faces right; he must face the turtle (left) m.scale.y = h * bob;
+      { // a hot red-orange aura behind every enemy: the playable thing in a dark city
+        let g = foeGlows[fg]; if (!g) { g = foeGlows[fg] = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), foeGlowMat); g.renderOrder = 1; scene.add(g); }
+        fg++; g.visible = true; g.position.set(f.x, f.y + 0.85, 0.05); g.scale.setScalar(4.6 + Math.sin(time * 5 + f.x) * 0.35);
+      }
       if (f.alive) m.rotation.z = 0;
       else { const k = f.ko; m.position.set(f.x + k * 9, f.y + k * 7 - k * k * 9, 0.1 + k * 3); m.rotation.z = -k * 9; }
       if (f.shield) {                                 // the shield rides with him, held out toward the turtle
@@ -573,6 +582,7 @@ export function createScene(canvas, world, runner) {
         sh.rotation.z = m.rotation.z;
       }
     }
+    for (let k = fg; k < foeGlows.length; k++) foeGlows[k].visible = false;
     foes.end(); crates.end(); signs.end(); lifts.end(); shields.end(); pads.end(); hearts.end();
     // pizza: a soft hover and breathing, nothing that turns it edge-on
     pizzas.begin();

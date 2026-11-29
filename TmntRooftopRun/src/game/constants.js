@@ -24,7 +24,7 @@ export const GEN = {
   ROOF_LEN: [12, 30],        // a building's roof length, m
   GAP_AIR: [0.30, 0.55],     // a gap is this fraction of a full jump's length
   STEP: [-2.6, 2.2],         // roof height change between buildings, m
-  Y_RANGE: [-9, 9],          // roof heights stay inside this band
+  Y_RANGE: [-16, 16],          // roof heights stay inside this band
   FOOT_GAP_S: 1.45,          // seconds of running between two hazards, min (a jump is 1.0 s of air)
   FOOT_CHANCE: 0.8,          // a roof long enough gets a Foot soldier this often
   PIZZA_ARC: 0.5,            // chance a gap has a pizza arc over it
@@ -47,7 +47,7 @@ export const HAZARD = {
   PAD_DROP_CLEAR: 10,     // metres of hazard-free roof where he lands after walking off the last pad
   // distance (m) from the start where each kind first appears, so a new one turns up every ~15 s
   UNLOCK: { barrier: 70, overhead: 170, shield: 300, stairs: 120, chain: 150, lift: 220, gauntlet: 330, pads: 90, skyway: 200,
-    climb: 60, drop: 60, zigzag: 80, lanes: 100, dojo: 70 },     // the new sections: early, so they can be compared
+    climb: 30, drop: 60, zigzag: 80, lanes: 100, dojo: 70 },     // the new sections: early, so they can be compared
   HEART_EVERY: [170, 290],     // metres between hearts; they only ever sit on the HIGHEST pads
 };
 
