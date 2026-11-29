@@ -121,7 +121,8 @@ export function createWorld(seed = 1) {
 
   function place(kind, x, y) {
     if (kind === 'foe' || kind === 'shield') {
-      w.foes.push({ x, y, alive: true, ko: -1, t: rnd() * 10, shield: kind === 'shield' });
+      const n = kind === 'shield' ? 1 : 1 + (rnd() < 0.6) + (rnd() < 0.3);       // a pack of 1-3, close together: chain slashes
+      for (let k = 0; k < n; k++) w.foes.push({ x: x + k * ENEMY.PACK_GAP, y, alive: true, ko: -1, t: rnd() * 10, shield: false });
     } else if (kind === 'barrier') {
       w.barriers.push({ x, y });
       for (const [dx, h] of [[-0.9, 2.1], [0, 2.6], [0.9, 2.1]]) w.pizzas.push({ x: x + dx, y: y + h, taken: false });

@@ -1,15 +1,15 @@
 // The 3D turtle: the same Raphael model the other games use (Mixamo rig), with
 // every red on his texture -- mask, ribbons, wrist and knee wraps -- turned
-// purple, which makes him Donatello. Faces +X, the run direction.
+// blue, which makes him Leonardo, with a katana in each fist. Faces +X, the run direction.
 //
 // ANIMATION: clips.json holds three.js AnimationClips for this rig. A clip
 // named `run` is used when present (CC0 Quaternius clips retargeted by ShellSiege
 // tools/make-rival.mjs: run, jog, roll, jump_*); otherwise a sped-up walk stands in.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { PLAYER } from '../game/constants.js';
+import { PLAYER, ENEMY } from '../game/constants.js';
 
-const PURPLE_HUE = 272 / 360;
+const PURPLE_HUE = 214 / 360;               // (name kept) the new hue: blue = Leonardo
 
 /** Every saturated red pixel -> the same lightness and saturation, purple hue. */
 function recolorRedToPurple(image) {
@@ -73,6 +73,7 @@ export class Turtle {
     });
     this.body.add(holder);
     this.model = model;
+    this.addSwords(model);
 
     const clips = await (await fetch(clipsUrl)).json();
     this.mixer = new THREE.AnimationMixer(model);
@@ -86,11 +87,40 @@ export class Turtle {
     // CC0 clips retargeted onto this rig (Quaternius, via ShellSiege's make-rival)
     this.idleA = act('idle2');
     this.rollA = act('roll');
+    this.slashA = act('throw_slash');
     this.airA = act('jump_loop');
-    for (const a of [this.rollA, this.airA, this.idleA]) if (a) { a.enabled = true; a.setEffectiveWeight(0); a.play(); }
-    if (this.rollA) { this.rollA.setLoop(THREE.LoopOnce); this.rollA.clampWhenFinished = true; }
+    for (const a of [this.rollA, this.airA, this.idleA, this.slashA]) if (a) { a.enabled = true; a.setEffectiveWeight(0); a.play(); }
+    for (const a of [this.rollA, this.slashA]) if (a) { a.setLoop(THREE.LoopOnce); a.clampWhenFinished = true; }
     this.run.play();
     this.cur = this.run;
+  }
+
+  /** A katana in each hand: narrow primitives (blade, guard, grip) on the hand bones. */
+  addSwords(model) {
+    model.updateMatrixWorld(true);
+    const blade = new THREE.MeshStandardMaterial({ color: 0xdfe8ff, metalness: 0.9, roughness: 0.22, emissive: 0x335577, emissiveIntensity: 0.6 });
+    const gold = new THREE.MeshStandardMaterial({ color: 0xd9a432, metalness: 0.7, roughness: 0.4 });
+    const grip = new THREE.MeshStandardMaterial({ color: 0x1b2a6b, roughness: 0.8 });
+    this.swords = [];
+    model.traverse((o) => {
+      if (!o.isBone || !/(Left|Right)Hand$/.test(o.name)) return;
+      const ws = new THREE.Vector3(); o.getWorldScale(ws);
+      const g = new THREE.Group();
+      const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.frustumCulled = false; g.add(m); return m; };
+      add(new THREE.BoxGeometry(0.05, 0.22, 0.05), grip, 0, 0.02, 0);                    // grip, in the fist
+      add(new THREE.BoxGeometry(0.2, 0.035, 0.07), gold, 0, 0.15, 0);                    // guard
+      const b = add(new THREE.BoxGeometry(0.075, 0.8, 0.022), blade, 0, 0.57, 0);       // blade (narrow)
+      add(new THREE.BoxGeometry(0.075, 0.07, 0.022), blade, 0, 0.99, 0).rotation.z = 0.5; // tip
+      b.userData.blade = true;
+      g.scale.setScalar(1 / ws.x);                          // metres -> this bone's local units
+      // aim the blade (local +Y) at "forward and a little up" as seen in the model's own frame in the
+      // bind pose (Mixamo models face +Z); it then follows the hand through every animation
+      const rel = model.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(o.getWorldQuaternion(new THREE.Quaternion()));
+      const dir = new THREE.Vector3(0, 0.3, 1).normalize().applyQuaternion(rel.invert());
+      g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+      g.position.set(0, 0.06 / ws.x, 0).applyQuaternion(g.quaternion.clone());
+      o.add(g); this.swords.push(g);
+    });
   }
 
   /** Cross-fade to one action (the others fade out). */
@@ -108,14 +138,19 @@ export class Turtle {
     // the run cycle follows ground speed; slow-mo in the air
     const rolling = false;                                        // (no roll any more)
     if (p.still && this.idleA) this.fade(this.idleA, 0.2);       // standing in place: no running
-    else if (rolling && this.rollA) {
+    else if (this.slashA && p.slashT < ENEMY.SLASH_S) {                // a quick slash on the run
+      if (this.cur !== this.slashA || p.slashT < this.lastSlashT) {
+        this.slashA.reset(); this.slashA.timeScale = this.slashA.getClip().duration / ENEMY.SLASH_S;
+        this.fade(this.slashA, 0.05);
+      }
+    } else if (rolling && this.rollA) {
       if (this.cur !== this.rollA || p.rollT < this.lastRollT) {        // (re)start the roll
         this.rollA.reset(); this.rollA.timeScale = this.rollA.getClip().duration / PLAYER.ROLL_S;
         this.fade(this.rollA, 0.06);
       }
     } else if (!p.grounded && this.airA && p.airT > 0.08) this.fade(this.airA, 0.15);
     else this.fade(this.run, this.cur === this.rollA ? 0.12 : 0.1);
-    this.lastRollT = p.rollT;
+    this.lastRollT = p.rollT; this.lastSlashT = p.slashT;
     const rate = p.still ? 1 : !this.placeholder ? (p.speed / 11) : p.grounded ? this.runRate * (p.speed / 10) : 0.25;
     this.run.timeScale += (rate - this.run.timeScale) * Math.min(1, dt * 12);
     this.mixer.update(dt);
@@ -128,7 +163,6 @@ export class Turtle {
     const rollK = -1;
     const pivot = rollK >= 0 ? PLAYER.H * 0.32 : PLAYER.H / 2;
     this.spin = rollK >= 0 ? -Math.PI * 2 * (1 - (1 - rollK) * (1 - rollK))
-      : p.stompT < 0.45 ? -Math.PI * 2 * (p.stompT / 0.45)
       : p.doubleT < 0.5 ? -Math.PI * 2 * (1 - (1 - p.doubleT / 0.5) ** 2) : 0;   // double jump: a front flip
     this.body.position.y = this.spin ? pivot : 0;
     this.body.children[0].position.y = this.spin ? this.holderY - pivot : this.holderY;

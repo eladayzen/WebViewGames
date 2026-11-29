@@ -562,7 +562,7 @@ export function createScene(canvas, world, runner) {
     foes.begin();
     for (const f of world.foes) {
       if (f.x < a || f.x > b) continue;
-      if (!f.alive && (f.ko < 0 || f.ko > 1.2)) continue;
+      if (!f.alive) continue;                          // slashed: gone (the particles are spawned by onKO)
       const h = ENEMY.DRAW_H, bob = 1 + Math.sin(f.t * 5) * 0.02;
       const m = put(foes, 'foot', f.x, f.y, 0.1, h, true);    // art faces right; he must face the turtle (left) m.scale.y = h * bob;
       if (f.alive) m.rotation.z = 0;

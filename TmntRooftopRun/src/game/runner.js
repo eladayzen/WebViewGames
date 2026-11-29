@@ -18,7 +18,7 @@ export function createRunner(world, hooks = {}) {
       x: 0, y: 0, vy: 0, grounded: true, roofY: 0,
       speed: SPEED.START, t: 0, buffer: 0, coyote: 0, invuln: 0, freeze: 0,
       dist: 0, pizzas: 0, hearts: 0, kos: 0, jumps: 0, falls: 0, hits: 0,
-      airJumps: 0, wall: false, off: false, airT: 0, landT: 9, doubleT: 9, hurtT: 9, stompT: 9, still: true, onPad: false, rollT: 9, rolls: 0,
+      airJumps: 0, wall: false, off: false, airT: 0, landT: 9, doubleT: 9, hurtT: 9, slashT: 9, still: true, onPad: false, rollT: 9, rolls: 0,
     });
   }
 
@@ -62,7 +62,7 @@ export function createRunner(world, hooks = {}) {
     if (action) action = 'jump';                    // any tap, left or right, is a jump
     p.still = !live || p.freeze > 0;      // standing in place: countdown, respawn freeze, game over
     p.invuln = Math.max(0, p.invuln - dt);
-    p.landT += dt; p.doubleT += dt; p.hurtT += dt; p.stompT += dt;
+    p.landT += dt; p.doubleT += dt; p.hurtT += dt; p.slashT += dt;
     for (const f of world.foes) { f.t += dt; if (f.ko >= 0) f.ko += dt; }
     if (!live) return;
     world.ensure(p.x + 160, p.x - 60);
@@ -125,15 +125,15 @@ export function createRunner(world, hooks = {}) {
       }
     }
 
-    // Foot soldiers: stomp them from above (or jump over), else get hurt
+    // Foot soldiers are GOOD to meet: get within sword reach (at about his height) and he
+    // slashes them -- they vanish in particles and score. Jump over them and you miss out.
     for (const f of world.foes) {
       if (!f.alive) continue;
-      if (Math.abs(f.x - p.x) > (PLAYER.W + ENEMY.W) / 2) continue;
-      if (p.y > f.y + ENEMY.H || p.y + PLAYER.H < f.y) continue;
-      if (!p.grounded && p.vy < 0 && p.y > f.y + ENEMY.H * 0.4) {
-        f.alive = false; f.ko = 0; p.kos++; p.vy = PLAYER.JUMP_V * 0.55; p.stompT = 0;
-        hooks.onKO && hooks.onKO(f);
-      } else hurt();
+      const dx = f.x - p.x;
+      if (dx > ENEMY.SLASH_REACH || dx < -(PLAYER.W + ENEMY.W) / 2) continue;
+      if (p.y > f.y + ENEMY.H + 0.5 || p.y + PLAYER.H < f.y - 0.2) continue;
+      f.alive = false; f.ko = 0; p.kos++; p.slashT = 0;
+      hooks.onKO && hooks.onKO(f);
     }
     // crates: jump them.
     const H = PLAYER.H;
@@ -192,7 +192,7 @@ export function botWantsTap(runner, world, high = false) {
     return null;
   }
   // (only climb if no ground hazard is in the way of the jump)
-  const hazardWithin = (d) => [world.foes, world.barriers, world.overheads].some((arr) => arr.some((o) => (o.alive === undefined || o.alive) && o.x > p.x - 0.5 && o.x < p.x + d));
+  const hazardWithin = (d) => [world.barriers, world.overheads].some((arr) => arr.some((o) => (o.alive === undefined || o.alive) && o.x > p.x - 0.5 && o.x < p.x + d));
   if (high && padAhead() === 'up' && !hazardWithin(v * 0.75)) return 'jump';
 
   // the ground: a gap takes off at the roof's edge
@@ -200,7 +200,6 @@ export function botWantsTap(runner, world, high = false) {
   // the nearest hazard ahead decides the move
   let best = null, bd = 1e9;
   const see = (o, kind) => { const d = o.x - p.x; if (d >= -0.3 && d < bd) { bd = d; best = kind; } };
-  for (const q of world.foes) if (q.alive) see(q, 'jump');
   for (const o of world.barriers) see(o, 'jump');
   if (best === 'jump') return bd < v * (PLAYER.JUMP_V / PLAYER.G) * 0.95 + 0.1 ? 'jump' : null;       // apex over the crate / the ninja
   return null;

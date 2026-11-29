@@ -38,7 +38,11 @@ function boot() {
       if (lives === 0) pendingDeath = true;
     },
     onRespawn() { renderer.resetCamera(); },
-    onKO(f) { renderer.burst(f.x, f.y + 1.2, 0xffd400, 16, 7); },
+    onKO(f) {                                   // slashed to bits
+      renderer.burst(f.x, f.y + 1.0, 0x8a4dff, 26, 9);
+      renderer.burst(f.x, f.y + 1.2, 0xffffff, 12, 11);
+      renderer.burst(f.x, f.y + 0.8, 0xffd400, 14, 6);
+    },
     onHeart(h) {
       renderer.burst(h.x, h.y, 0xff3d5e, 14, 5);
       if (lives < RUN.LIVES) { lives++; hud.setLives(lives); }          // a lost shell comes back

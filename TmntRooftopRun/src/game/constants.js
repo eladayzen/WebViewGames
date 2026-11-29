@@ -54,7 +54,7 @@ export const HAZARD = {
 // small on purpose: a pizza hanging at jump height must be jumped for.
 export const PICKUP = { RX: 0.9, RY: 0.7 };
 
-export const ENEMY = { W: 0.9, H: 1.45, DRAW_H: 1.65 };
+export const ENEMY = { W: 0.9, H: 1.45, DRAW_H: 1.65, SLASH_REACH: 1.8, SLASH_S: 0.36, PACK_GAP: 1.5 };   // enemies are GOOD: get close and he slashes them to bits
 
 export const CAMERA = {
   FOV: 28,                   // narrow lens: flat, side-on, still real depth
