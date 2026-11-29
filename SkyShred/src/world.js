@@ -2,6 +2,7 @@
 // boost rings.  Clouds are a separate persistent field (Clouds) so they survive the deck-to-deck re-base.
 import * as THREE from 'three';
 import { DECK_LEN, DECK_BACK, DECK_W, LAND_Z, LAT_MAX, TUBE_R } from './path.js';
+import { Skate } from './skate.js';
 import { mulberry32, clamp, smoothstep } from './util.js';
 
 export function makeSkyTexture(stops = ['#6f78dc', '#b894dc', '#f0b0cf', '#f8d3c8', '#fbe4cf']) {
@@ -200,6 +201,7 @@ export class LegWorld {
     if (!leg.air) { this.ship = adoptShip || buildHoverDeck({ pad: false }); this.group.add(this.ship); this.thrusters.push(...this.ship.userData.thrusters); }
     if (new URLSearchParams(location.search).get('ground') === '1') this._ground();
     this._structs(); this._rings(); this._orbs(); this._tube();
+    this.skate = leg.sections.some((x) => x.skate) ? new Skate(leg, this.group, leg.index + 1) : null;
   }
 
   dispose() {
@@ -273,8 +275,8 @@ export class LegWorld {
     const leg = this.leg, tmp = {};
     const mk = (dash) => new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
-      uniforms: { uS: { value: 0 }, uEdge: { value: 0 }, uBase: { value: dash ? 0.5 : 0.3 }, uDash: { value: dash ? 1 : 0 } },
-      vertexShader: 'attribute float aS; varying float vA; varying float vS; uniform float uS, uEdge, uBase; void main(){ float ds = aS - uS; vS = aS; vA = (1.0 - smoothstep(30.0, 360.0, ds)) * smoothstep(-25.0, 5.0, ds) * (uBase * 0.4 + uEdge * 0.75); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      uniforms: { uK: { value: 1 }, uS: { value: 0 }, uEdge: { value: 0 }, uBase: { value: dash ? 0.5 : 0.3 }, uDash: { value: dash ? 1 : 0 } },
+      vertexShader: 'attribute float aS; varying float vA; varying float vS; uniform float uS, uEdge, uBase, uK; void main(){ float ds = aS - uS; vS = aS; vA = (1.0 - smoothstep(30.0, 360.0, ds)) * smoothstep(-25.0, 5.0, ds) * (uBase * 0.4 + uEdge * 0.75) * uK; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: 'varying float vA; varying float vS; uniform float uDash; void main(){ float d = mix(1.0, step(0.4, fract(vS / 7.0)), uDash); gl_FragColor = vec4(0.45, 0.95, 1.0, vA * d); }',
     });
     // rails: one dashed strip per side
@@ -338,8 +340,8 @@ export class LegWorld {
       const g = new THREE.Group(), R = 11;
       g.add(new THREE.Mesh(new THREE.TorusGeometry(R, 0.9, 10, 44), new THREE.MeshBasicMaterial({ color: 0xffb04a })));
       const r2 = new THREE.Mesh(new THREE.TorusGeometry(R * 0.82, 0.38, 8, 44), new THREE.MeshBasicMaterial({ color: 0xff4fd8 })); g.add(r2);
-      g.add(new THREE.Mesh(new THREE.CircleGeometry(R * 0.8, 36), new THREE.MeshBasicMaterial({ color: 0xff8be8, transparent: true, opacity: 0.22, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false })));
-      const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW, color: 0xffa8e8, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.8 })); halo.scale.set(R * 6, R * 6, 1); g.add(halo);
+      g.add(new THREE.Mesh(new THREE.CircleGeometry(R * 0.8, 36), new THREE.MeshBasicMaterial({ color: 0xff8be8, transparent: true, opacity: 0.1, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false })));
+      const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW, color: 0xffa8e8, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.28 })); halo.scale.set(R * 4, R * 4, 1); g.add(halo);
       leg.at(gp.s, 0, _t); g.position.set(_t.x, leg.pathYAt(gp.s) + leg.tubeY(0) + 0.2, _t.z); g.rotation.y = -leg.hdgAt(gp.s);
       this.group.add(g); this.gates.push({ s: gp.s, mesh: g, spin: r2, R, got: false });
     }
@@ -364,7 +366,7 @@ export class LegWorld {
   }
 
   update(dt, t, s = 0, edge = 0) {
-    if (this.tubeMats) for (const m of this.tubeMats) { m.uniforms.uS.value = s; m.uniforms.uEdge.value = edge; }
+    if (this.tubeMats) for (const m of this.tubeMats) { m.uniforms.uS.value = s; m.uniforms.uEdge.value = edge; m.uniforms.uK.value = this.tubeK === undefined ? 1 : this.tubeK; }
     for (const th of this.thrusters) { const k = 1 + Math.sin(t * 17 + th.position.z * 0.7 + th.position.x) * 0.07; th.material.opacity = 0.85 + (k - 1) * 1.5; }
     for (const gt of this.gates || []) { gt.spin.rotation.z += dt * 1.6; gt.mesh.children[0].rotation.z -= dt * 0.5; }
     for (let i = 0; i < this.rotors.length; i++) this.rotors[i].rotation.y += dt * 11;
