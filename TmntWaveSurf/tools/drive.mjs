@@ -1,5 +1,5 @@
 // Headless check of the BUILT game (dist/), with no GoBalance present.
-// usage: [PRELOAD=mock.js] [VW=.. VH=..] node tools/drive.mjs <steps.json> [query]   (from TmntWaveSurf/, after npm run build)
+// usage: [PRELOAD=mock.js] [VW=.. VH=.. DPR=..] node tools/drive.mjs <steps.json> [query]   (from TmntWaveSurf/, after npm run build)
 // steps: [{wait:ms} | {eval:"js"} | {shot:"name"} | {key:"Space", up?:bool} | {click:"#selector"} |
 //         {press:[x,y], up?:bool} | {log:"js"}]  -- screenshots land in shots/<name>.png
 // Chrome runs headless and MUTED, and is killed when the script ends.
@@ -11,7 +11,7 @@ const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..')
 const dist = path.join(root, 'dist');
 const [stepsFile, query = ''] = process.argv.slice(2);
 const steps = JSON.parse(fs.readFileSync(stepsFile, 'utf8'));
-const VW = +(process.env.VW || 1280), VH = +(process.env.VH || 720);
+const VW = +(process.env.VW || 1280), VH = +(process.env.VH || 720), DPR = +(process.env.DPR || 1);
 const MIME = { '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css', '.webp': 'image/webp' };
 const requests = [];
 const server = http.createServer((req, res) => {
@@ -45,7 +45,7 @@ try {
   const send = (method, params = {}) => new Promise(r => { const i = ++id; pend.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
   const evaluate = async (expr) => { const r = await send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true }); return r.result?.result?.value ?? r.result?.exceptionDetails?.text; };
   await send('Runtime.enable');
-  await send('Emulation.setDeviceMetricsOverride', { width: VW, height: VH, deviceScaleFactor: 1, mobile: false });
+  await send('Emulation.setDeviceMetricsOverride', { width: VW, height: VH, deviceScaleFactor: DPR, mobile: DPR > 1 });
   // PRELOAD=<file.js>: runs before the page's own scripts (e.g. a GoBalance mock).
   if (process.env.PRELOAD) { await send('Page.enable'); await send('Page.addScriptToEvaluateOnNewDocument', { source: fs.readFileSync(process.env.PRELOAD, 'utf8') }); }
   await send('Page.navigate', { url: `http://127.0.0.1:${port}/index.html${query}` });

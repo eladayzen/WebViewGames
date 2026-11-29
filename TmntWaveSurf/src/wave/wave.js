@@ -67,13 +67,13 @@ float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<4;i++){s+=a*vn(p);p*=2.03;a*=.5;
 
 const POST_FRAG = (ooze) => `
     ${ooze ? '#define OOZE' : ''}
-    uniform sampler2D tC,tD,tN; uniform vec2 uRes; uniform float uTime,uScroll,near,far,uDay; varying vec2 vUv; ${NOISE} ${ARCH}
+    uniform sampler2D tC,tD,tN; uniform vec2 uRes; uniform float uPx,uTime,uScroll,near,far,uDay; varying vec2 vUv; ${NOISE} ${ARCH}
     float lin(float d){ float z=d*2.-1.; return 2.*near*far/(far+near-z*(far-near)); }
     float halftone(vec2 fc, float amt, float cell){ vec2 g=fc/cell; vec2 c=fract(vec2(g.x+0.5*mod(floor(g.y),2.),g.y))-0.5; return step(length(c), 0.62*sqrt(clamp(amt,0.,1.))); }
     vec3 oozeWater(vec3 c){   // cyan/blue/white water -> ooze greens / lime foam
       return vec3(c.r*0.85, max(c.g,c.b), c.b*0.18 + 0.5*min(c.r,c.b)); }
     vec3 skyOoze(vec2 uv){
-      vec2 fc=gl_FragCoord.xy;
+      vec2 fc=gl_FragCoord.xy/uPx;
       vec3 c=mix(vec3(0.10,0.05,0.20),vec3(0.40,0.18,0.57),smoothstep(1.0,0.4,uv.y));
       c=mix(c, vec3(0.91,0.0,0.65), halftone(fc, 0.12+0.50*smoothstep(0.30,1.0,uv.y), 16.));
       float fx2=floor(uv.x*22.+uScroll*0.24); float fh=0.58+0.16*h21(vec2(fx2,5.));
@@ -156,7 +156,7 @@ const POST_FRAG = (ooze) => `
         if(bf > 0.) col = mix(vec3(0.98,0.99,1.0), vec3(0.75,0.92,0.97), step(0.6, vn(vec2(vUv.x*28. + uTime*0.9, yf*30.))));
         float lum=dot(col,vec3(0.3,0.59,0.11));
         // cross-hatch in dark tones
-        vec2 fc=gl_FragCoord.xy;
+        vec2 fc=gl_FragCoord.xy/uPx;
         float h1=step(0.7,fract((fc.x+fc.y)/7.)), h2=step(0.7,fract((fc.x-fc.y)/7.));
         float hn=vn(fc/14.+boil);
 #ifdef OOZE
@@ -207,7 +207,7 @@ const POST_FRAG = (ooze) => `
       }
       col=mix(col,vec3(0.07,0.04,0.12),ink);
       // paper grain
-      float g=h21(gl_FragCoord.xy+boil)*0.08+vn(gl_FragCoord.xy/3.)*0.06;
+      vec2 gc=gl_FragCoord.xy/uPx; float g=h21(gc+boil)*0.08+vn(gc/3.)*0.06;
       col*=0.93+g;
       gl_FragColor=vec4(col,1.);
     }`;
@@ -373,7 +373,7 @@ export function createWave(canvas) {
   let rtColor = null, rtNormal = null;
   const normalMat = new THREE.MeshNormalMaterial({ side: THREE.DoubleSide });
   const postUniforms = { tC: { value: null }, tD: { value: null }, tN: { value: null },
-    uRes: { value: new THREE.Vector2(1, 1) }, uTime: { value: 0 }, uDay: { value: 0 }, uScroll: uniforms.uScroll, uApex: uniforms.uApex, uBase: uniforms.uBase, uShoulder: uniforms.uShoulder, uAsp: uniforms.uAsp, near: { value: camera.near }, far: { value: camera.far } };
+    uRes: { value: new THREE.Vector2(1, 1) }, uPx: { value: 1 }, uTime: { value: 0 }, uDay: { value: 0 }, uScroll: uniforms.uScroll, uApex: uniforms.uApex, uBase: uniforms.uBase, uShoulder: uniforms.uShoulder, uAsp: uniforms.uAsp, near: { value: camera.near }, far: { value: camera.far } };
   const postVert = `varying vec2 vUv; void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}`;
   const postMats = {
     toon: new THREE.ShaderMaterial({ uniforms: postUniforms, vertexShader: postVert, fragmentShader: POST_FRAG(false), depthTest: false, depthWrite: false }),
@@ -429,18 +429,26 @@ export function createWave(canvas) {
   let W = 0, H = 0;
   /** Size everything to the viewport. The camera and the column fit both depend
    *  on the aspect ratio, so they are re-run here rather than once at load. */
-  function layout(w, h) {
-    W = Math.max(1, Math.round(w)); H = Math.max(1, Math.round(h));
+  //  RESOLUTION (2026-11-29, "the resolution looks really low on my phone"): W/H stay CSS
+  //  pixels -- every screen position this module hands out is in CSS px -- but the drawing
+  //  buffer and render targets are W*px x H*px (px = render scale, ~devicePixelRatio). The
+  //  post shader gets uRes in CSS px and uPx separately, so ink width, hatch spacing and
+  //  grain keep their CSS size and only get sharper.
+  let PX = 1;
+  function layout(w, h, px = 1) {
+    W = Math.max(1, Math.round(w)); H = Math.max(1, Math.round(h)); PX = px;
+    renderer.setPixelRatio(PX);
     renderer.setSize(W, H);
     camera.aspect = W / H; camera.updateProjectionMatrix();
     // The prototype fitted once at load, with the wave clock at 0; buildProfile
     // and heightAt both read the clock, so pin it to 0 for a refit too.
     const keepT = _T; _T = 0; fitCamera(); fitColumns(); _T = keepT;
     if (rtColor) { rtColor.depthTexture.dispose(); rtColor.dispose(); rtNormal.dispose(); }
-    rtColor = new THREE.WebGLRenderTarget(W, H, { depthTexture: new THREE.DepthTexture(W, H) });
-    rtNormal = new THREE.WebGLRenderTarget(W, H);
+    const bw = Math.round(W * PX), bh = Math.round(H * PX);
+    rtColor = new THREE.WebGLRenderTarget(bw, bh, { depthTexture: new THREE.DepthTexture(bw, bh) });
+    rtNormal = new THREE.WebGLRenderTarget(bw, bh);
     postUniforms.tC.value = rtColor.texture; postUniforms.tD.value = rtColor.depthTexture; postUniforms.tN.value = rtNormal.texture;
-    postUniforms.uRes.value.set(W, H); uniforms.uScreen.value.set(W, H); uniforms.uAsp.value = W / H;
+    postUniforms.uRes.value.set(W, H); postUniforms.uPx.value = PX; uniforms.uScreen.value.set(bw, bh); uniforms.uAsp.value = W / H;
   }
 
   const project = (v) => { pv.copy(v).project(camera); return { x: (pv.x + 1) / 2 * W, y: (1 - pv.y) / 2 * H }; };

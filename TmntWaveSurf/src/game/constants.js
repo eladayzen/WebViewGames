@@ -57,7 +57,7 @@ export const GAME = {
   BOSS_POS: { x: [0.65, 0.85], y: 0.13 },   // hover zone (screen fractions)
   BOSS_SHOTS: [2, 4],       // projectiles per visit
   WINDUP: 0.6,              // s telegraph before each shot
-  PROJ_TIME: [1.2, 1.6],    // s for a projectile to reach where the rider was when it fired
+  PROJ_TIME: [1.41, 1.88], // s for a projectile to reach where the rider was when it fired (2026-11-25: 15% slower, was 1.2-1.6)
   PROJ_R: 0.026,            // projectile radius (fraction of screen height)
   INVULN: 0.9,              // s of invulnerability after a hit
   KNOCK_V: 0.55,            // physics: downward knock on hit (rail/s)

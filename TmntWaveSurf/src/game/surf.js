@@ -15,8 +15,7 @@
 //     are now methods on the returned object, reached only through the dev tools.
 import { PHYS, GAME, WAKE, RUN, DIRECT_RATE } from './constants.js';
 import mikeyUrl from '../assets/mikey_surf.webp';
-import obstAUrl from '../assets/obstacle_a.webp';
-import obstBUrl from '../assets/obstacle_b.webp';
+import { makeObstacleArt, OBSTACLE_TYPES } from './obstacleArt.js';
 import bossUrl from '../assets/boss.webp';
 import projUrl from '../assets/projectile.webp';
 import jetUrl from '../assets/jetski_boss.webp';
@@ -34,22 +33,9 @@ function slot(url, makePlaceholder) {
   const o = { img: null, ph: makePlaceholder() }; const im = new Image();
   im.onload = () => { if (im.naturalWidth > 0) o.img = im; }; im.src = url; return o;
 }
+// How much deeper than its art waterline each obstacle sits in its foam ring (fraction of height).
+const OBST_SINK = 0.12;
 const canvasOf = (w, h, fn) => { const c = document.createElement('canvas'); c.width = w; c.height = h; fn(c.getContext('2d')); return c; };
-function blobPH(body, hair, band) {
-  return canvasOf(300, 320, g => {
-    g.lineCap = 'round'; g.lineJoin = 'round';
-    const tent = [[150, 95, 70, 40], [150, 90, 120, 20], [150, 90, 185, 25], [155, 95, 240, 50], [140, 100, 45, 110], [165, 100, 262, 120], [150, 90, 150, 10]];
-    for (const [x0, y0, x1, y1] of tent) { g.strokeStyle = INK; g.lineWidth = 40; g.beginPath(); g.moveTo(x0, y0); g.quadraticCurveTo((x0 + x1) / 2 + 20, (y0 + y1) / 2 - 25, x1, y1); g.stroke(); }
-    for (const [x0, y0, x1, y1] of tent) { g.strokeStyle = hair; g.lineWidth = 28; g.beginPath(); g.moveTo(x0, y0); g.quadraticCurveTo((x0 + x1) / 2 + 20, (y0 + y1) / 2 - 25, x1, y1); g.stroke(); }
-    g.fillStyle = body; g.strokeStyle = INK; g.lineWidth = 9;
-    g.beginPath(); g.ellipse(150, 210, 98, 112, 0, 0, Math.PI * 2); g.fill(); g.stroke();
-    g.fillStyle = 'rgba(0,0,0,0.18)'; g.beginPath(); g.ellipse(185, 230, 55, 85, 0, 0, Math.PI * 2); g.fill();
-    if (band) { g.fillStyle = band; g.strokeStyle = INK; g.lineWidth = 6; g.fillRect(85, 112, 130, 20); g.strokeRect(85, 112, 130, 20); }
-    for (const ex of [115, 185]) { g.fillStyle = '#fff6d8'; g.beginPath(); g.ellipse(ex, 180, 26, 22, 0, 0, Math.PI * 2); g.fill(); g.lineWidth = 6; g.stroke();
-      g.lineWidth = 7; g.beginPath(); g.moveTo(ex - 10, 170); g.lineTo(ex + 10, 190); g.moveTo(ex + 10, 170); g.lineTo(ex - 10, 190); g.stroke(); }
-    g.lineWidth = 7; g.beginPath(); g.arc(150, 265, 30, Math.PI * 1.15, Math.PI * 1.85); g.stroke();
-  });
-}
 const bossPH = () => canvasOf(300, 380, g => {
   g.lineJoin = 'round'; g.lineCap = 'round'; g.strokeStyle = INK; g.lineWidth = 9;
   g.fillStyle = '#1b1c22'; g.beginPath(); g.moveTo(105, 225); g.lineTo(195, 225); g.lineTo(210, 300); g.lineTo(90, 300); g.closePath(); g.fill(); g.stroke();
@@ -77,8 +63,8 @@ const bossPH = () => canvasOf(300, 380, g => {
  */
 export function createSurf({ canvas, wave, control, takeBurst, inputMode, directKeys, hooks }) {
   const ctx = canvas.getContext('2d');
+  const OART = makeObstacleArt();
   const SPR = {
-    a: slot(obstAUrl, () => blobPH('#b5643c', '#f0a640', null)), b: slot(obstBUrl, () => blobPH('#c9c24a', '#9fd9b0', '#c8323c')),
     boss: slot(bossUrl, bossPH), proj: slot(projUrl, () => canvasOf(120, 120, g => { g.fillStyle = '#00ff1e'; g.strokeStyle = INK; g.lineWidth = 9;
       g.beginPath(); g.arc(60, 60, 48, 0, 7); g.fill(); g.stroke(); g.fillStyle = '#c8ffb0'; g.beginPath(); g.arc(45, 45, 14, 0, 7); g.fill(); })),
     jet: slot(jetUrl, bossPH), yacht: slot(yachtUrl, bossPH),
@@ -88,6 +74,7 @@ export function createSurf({ canvas, wave, control, takeBurst, inputMode, direct
 
   // ---------- run state ----------
   let game, mode = 'Physics', noSpawn = false, lastW = 1280;
+  let pxScale = 1;
   let bossKind = 'fly';   // 'yacht' (mission 1, at water level) or 'fly' (mission 2, in the air)
   let h, sPos, sVel, air, airT, airH, airV, airG, tilt, lastY, vyScreen, holdT, airTilt0, airTp, railNow, directT;
   const wake = []; let trailPrev = null;
@@ -119,7 +106,7 @@ export function createSurf({ canvas, wave, control, takeBurst, inputMode, direct
       for (let i = 0; i < n; i++) game.picks.push({ air: false, h: Math.min(0.92, Math.max(0.06, h0 + slope * i + 0.04 * Math.sin(i * 0.9))), x: x0 + i * GAME.PICK_SPACING * W, type: special && i === n - 1 ? 'special' : 'star', ph: Math.random() * 6 });
     }
   }
-  const spawnObstacle = (hh, xFrac) => { game.obst.push({ x: (xFrac ?? 1.1) * lastW, h: hh, type: Math.random() < 0.5 ? 'a' : 'b', ph: Math.random() * 6.3, hit: false, passed: false }); };
+  const spawnObstacle = (hh, xFrac) => { game.obst.push({ x: (xFrac ?? 1.1) * lastW, h: hh, type: OBSTACLE_TYPES[Math.floor(Math.random() * OBSTACLE_TYPES.length)], rock: (Math.random() - 0.5) * 0.3, ph: Math.random() * 6.3, hit: false, passed: false }); };
   const summonBoss = () => { if (game.boss.state === 'away' && game.jet.state === 'away') game.boss.next = 0; };
   const summonJet = () => { if (GAME.JET_ENABLED && game.boss.state === 'away' && game.jet.state === 'away') game.jet.next = 0; };
   const peakBodyY = H => PHYS.AIR_PEAK_Y * H - 0.45 * (H / 1080 * 205);   // rider body centre at the top of a (locked) jump
@@ -427,25 +414,51 @@ export function createSurf({ canvas, wave, control, takeBurst, inputMode, direct
   }
   function drawObstacles() {
     for (const o of game.obst) {
-      const sp = SPR[o.type], im = sprImg(sp), hgt = o.size, wdt = hgt * im.width / im.height;
-      if (!o.hit) {   // read as ENEMY: a pulsing red danger glow behind, and a red warning badge over the head
-        const pu = 0.5 + 0.5 * Math.sin(game.clock * 7 + o.ph), cy = o.y - 0.45 * hgt;
-        const g = ctx.createRadialGradient(o.x, cy, hgt * 0.15, o.x, cy, hgt * (0.75 + 0.08 * pu));
-        g.addColorStop(0, 'rgba(255,30,40,0.55)'); g.addColorStop(1, 'rgba(255,30,40,0)');
-        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(o.x, cy, hgt * (0.75 + 0.08 * pu), 0, 7); ctx.fill();
-        const by = o.y - hgt * 1.12 - pu * hgt * 0.05, bs = hgt * 0.17;
-        ctx.save(); ctx.lineJoin = 'round'; ctx.fillStyle = '#ff2030'; ctx.strokeStyle = '#1a0f2e'; ctx.lineWidth = Math.max(2, bs * 0.22);
-        ctx.beginPath(); ctx.moveTo(o.x, by - bs); ctx.lineTo(o.x + bs * 1.05, by + bs * 0.75); ctx.lineTo(o.x - bs * 1.05, by + bs * 0.75); ctx.closePath(); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = '#fff'; ctx.fillRect(o.x - bs * 0.11, by - bs * 0.45, bs * 0.22, bs * 0.65); ctx.beginPath(); ctx.arc(o.x, by + bs * 0.45, bs * 0.12, 0, 7); ctx.fill(); ctx.restore();
+      const art = OART[o.type] || OART.barrel, im = art.img, hgt = o.size, wdt = hgt * im.width / im.height;
+      const rot = o.rock + Math.sin(game.clock * 1.9 + o.ph) * 0.12;   // bobbing objects rock on the swell
+      if (art.glow && !o.hit) {   // toxic drum: a breathing green glow
+        const pu = 0.5 + 0.5 * Math.sin(game.clock * 4 + o.ph), cy = o.y - 0.5 * hgt;
+        const g = ctx.createRadialGradient(o.x, cy, hgt * 0.1, o.x, cy, hgt * (0.7 + 0.1 * pu));
+        g.addColorStop(0, `rgba(0,255,30,${0.35 + 0.2 * pu})`); g.addColorStop(1, 'rgba(0,255,30,0)');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(o.x, cy, hgt * (0.7 + 0.1 * pu), 0, 7); ctx.fill();
       }
-      // waterline inside the image: obstacle_a has its foam ring baked in (~88% down), obstacle_b is cut flat at the bottom
-      const wl = sp.img ? (o.type === 'a' ? 0.88 : 1.0) : 0.92;
-      if (sp.img && o.type === 'a') { ctx.drawImage(im, o.x - wdt / 2, o.y - hgt * wl, wdt, hgt); continue; }
-      ctx.save(); ctx.beginPath(); ctx.rect(o.x - wdt, 0, wdt * 2, o.y + 3); ctx.clip();    // cut at the waterline: poking out of the water
-      ctx.drawImage(im, o.x - wdt / 2, o.y - hgt * wl, wdt, hgt); ctx.restore();
-      ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.ellipse(o.x, o.y + 2, wdt * 0.62, hgt * 0.07, 0, 0, Math.PI * 2); ctx.fill();   // foam ring
-      ctx.fillStyle = '#d9f5fc'; ctx.beginPath(); ctx.ellipse(o.x + wdt * 0.25, o.y + 4, wdt * 0.28, hgt * 0.045, 0, 0, Math.PI * 2); ctx.fill();
-      for (let k = 0; k < 4; k++) { const a = game.clock * 3 + o.ph + k * 1.6; ctx.beginPath(); ctx.arc(o.x + Math.cos(a) * wdt * 0.55, o.y - Math.abs(Math.sin(a)) * hgt * 0.12, hgt * 0.025, 0, 7); ctx.fill(); }   // splash flecks
+      // FOAM RING WITH A HOLE (2026-11-29, Elad: "two masks... the obstacle going into that circle,
+      // into the middle of it"). The ring is an annulus seen in perspective: its BACK half is drawn
+      // behind the object, its FRONT half over it, and the object is cut along the front rim of the
+      // hole (not a flat line), so it reads as sitting down inside the ring.
+      const rxO = wdt * 0.74, rxI = wdt * 0.5, ryO = rxO * 0.24, ryI = rxI * 0.24, cyR = o.y + 1;
+      const annulus = () => { ctx.beginPath(); ctx.ellipse(o.x, cyR, rxO, ryO, 0, 0, Math.PI * 2); ctx.ellipse(o.x, cyR, rxI, ryI, 0, 0, Math.PI * 2); };
+      const half = (front) => { ctx.beginPath(); ctx.rect(o.x - rxO - 4, front ? cyR : cyR - ryO - 4, 2 * rxO + 8, ryO + 4); ctx.clip(); };
+      // 1. the hole: darker water going down
+      { const g = ctx.createLinearGradient(0, cyR - ryI, 0, cyR + ryI); g.addColorStop(0, 'rgba(8,52,84,0.75)'); g.addColorStop(1, 'rgba(20,110,150,0.35)');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(o.x, cyR, rxI, ryI, 0, 0, Math.PI * 2); ctx.fill(); }
+      // 2. back half of the ring
+      ctx.save(); half(false); annulus(); ctx.fillStyle = '#e8f8fd'; ctx.fill('evenodd'); ctx.restore();
+      // 3. the object, cut along the hole's front rim: visible = above the ring's centre line, or inside the hole
+      ctx.save(); ctx.globalAlpha = o.hit ? 0.55 : 1;
+      ctx.beginPath(); ctx.rect(o.x - wdt * 1.5, 0, wdt * 3, cyR); ctx.ellipse(o.x, cyR, rxI, ryI, 0, 0, Math.PI * 2); ctx.clip('nonzero');
+      ctx.translate(o.x, o.y); ctx.rotate(rot);
+      ctx.drawImage(im, -wdt / 2, -hgt * (art.wl - OBST_SINK), wdt, hgt);
+      if (art.light && !o.hit) {   // sea mine: blinking red warning light
+        const on = Math.sin(game.clock * 9 + o.ph) > 0, lx = (art.light[0] - 0.5) * wdt, ly = (art.light[1] - art.wl + OBST_SINK) * hgt, lr = hgt * 0.05;
+        if (on) { const g = ctx.createRadialGradient(lx, ly, 0, lx, ly, lr * 5); g.addColorStop(0, 'rgba(255,60,40,0.9)'); g.addColorStop(1, 'rgba(255,60,40,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(lx, ly, lr * 5, 0, 7); ctx.fill(); }
+        ctx.fillStyle = on ? '#ff4030' : '#7a1d18'; ctx.strokeStyle = '#1a0f2e'; ctx.lineWidth = Math.max(1.5, lr * 0.35);
+        ctx.beginPath(); ctx.arc(lx, ly, lr, Math.PI, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+      }
+      ctx.restore();
+      // 4. the submerged part darkens toward the rim (water over it)
+      ctx.save(); ctx.beginPath(); ctx.ellipse(o.x, cyR, rxI, ryI, 0, 0, Math.PI * 2); ctx.clip(); ctx.globalCompositeOperation = 'source-atop';
+      { const g = ctx.createLinearGradient(0, cyR - ryI * 0.6, 0, cyR + ryI); g.addColorStop(0, 'rgba(10,70,105,0)'); g.addColorStop(1, 'rgba(10,70,105,0.6)');
+        ctx.fillStyle = g; ctx.fillRect(o.x - rxI, cyR - ryI, 2 * rxI, 2 * ryI); }
+      ctx.restore();
+      // 5. front half of the ring, over the object's cut edge
+      ctx.save(); half(true); annulus(); ctx.fillStyle = '#ffffff'; ctx.fill('evenodd');
+      ctx.strokeStyle = 'rgba(26,15,46,0.35)'; ctx.lineWidth = Math.max(1, hgt * 0.012); ctx.beginPath(); ctx.ellipse(o.x, cyR, rxI, ryI, 0, 0, Math.PI); ctx.stroke();   // the hole's front lip
+      { const g = ctx.createLinearGradient(0, cyR, 0, cyR + ryO); g.addColorStop(0, 'rgba(160,215,235,0)'); g.addColorStop(1, 'rgba(160,215,235,0.55)'); ctx.fillStyle = g; annulus(); ctx.fill('evenodd'); }   // soft shade on the near foam's outer edge
+      ctx.restore();
+      ctx.fillStyle = '#ffffff';
+      for (let k = 0; k < 5; k++) { const a = game.clock * 1.3 + o.ph + k * 1.26, hop = Math.abs(Math.sin(game.clock * 4 + k * 2.1 + o.ph)); if (Math.sin(a) < 0.15) continue;   // splash flecks: on the NEAR foam only, hopping a little
+        ctx.beginPath(); ctx.arc(o.x + Math.cos(a) * rxO * 0.88, cyR + Math.sin(a) * ryO * 0.75 - hop * hgt * 0.06, hgt * 0.02, 0, 7); ctx.fill(); }
     }
   }
   // where the boss's ooze balls come from: his hand, or the yacht's bow cannon (sprite 760x324, muzzle ~(0.03, 0.47))
@@ -534,14 +547,29 @@ export function createSurf({ canvas, wave, control, takeBurst, inputMode, direct
   function drawProjectiles(H) {
     const r = GAME.PROJ_R * H;
     for (const p of game.proj) {
+      // pop in (scale overshoot), then a steady pulse; a glow that flickers green <-> hot yellow
+      const age = game.clock - p.t0, u = Math.min(1, age / 0.28);
+      const pop = u < 1 ? 1 + 2.70158 * Math.pow(u - 1, 3) + 1.70158 * Math.pow(u - 1, 2) : 1;   // easeOutBack 0 -> 1
+      const sc = Math.max(0.05, pop) * (1 + 0.16 * Math.sin(game.clock * 16 + p.t0 * 7));
+      const hot = 0.5 + 0.5 * Math.sin(game.clock * 11 + p.t0 * 5);
+      const cr = Math.round(255 * hot), cg = Math.round(255 - 35 * hot), cb = Math.round(30 * (1 - hot));   // green <-> hot yellow
+      const gr = r * (2.4 + 0.7 * hot) * sc, g = ctx.createRadialGradient(p.x, p.y, r * 0.5 * sc, p.x, p.y, gr);
+      g.addColorStop(0, `rgba(${cr},${cg},${cb},0.85)`); g.addColorStop(0.5, `rgba(${cr},${cg},${cb},0.35)`); g.addColorStop(1, `rgba(${cr},${cg},${cb},0)`);
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p.x, p.y, gr, 0, 7); ctx.fill();
+      const ring = ((game.clock - p.t0) * 2.2) % 1;   // a warning ring pulses out of it twice a second
+      ctx.strokeStyle = `rgba(255,40,40,${0.85 * (1 - ring)})`; ctx.lineWidth = Math.max(2, r * 0.22);
+      ctx.beginPath(); ctx.arc(p.x, p.y, r * sc * (1.1 + 1.6 * ring), 0, 7); ctx.stroke();
       if (SPR.proj.img) {   // projectile art: ball at ~(0.33, 0.5) of the image, radius ~0.25 of its width, tail pointing right
-        const im = SPR.proj.img, k = r / (0.25 * im.width);
+        const im = SPR.proj.img, k = r * sc / (0.25 * im.width);
         ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(Math.atan2(p.vy, p.vx) - Math.PI); ctx.scale(k, k);
-        ctx.drawImage(im, -0.33 * im.width, -0.5 * im.height); ctx.restore(); continue;
+        ctx.drawImage(im, -0.33 * im.width, -0.5 * im.height); ctx.restore();
+      } else {
+        const sp = Math.hypot(p.vx, p.vy) || 1, rr = r * sc;
+        ctx.strokeStyle = 'rgba(0,255,30,0.45)'; ctx.lineWidth = rr; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x - p.vx / sp * rr * 4, p.y - p.vy / sp * rr * 4); ctx.stroke();
+        ctx.drawImage(SPR.proj.ph, p.x - rr, p.y - rr, rr * 2, rr * 2);
       }
-      const sp = Math.hypot(p.vx, p.vy) || 1;
-      ctx.strokeStyle = 'rgba(0,255,30,0.45)'; ctx.lineWidth = r; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x - p.vx / sp * r * 4, p.y - p.vy / sp * r * 4); ctx.stroke();
-      ctx.drawImage(SPR.proj.ph, p.x - r, p.y - r, r * 2, r * 2);
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = `rgba(255,255,210,${0.15 + 0.35 * hot})`;   // hot core flash
+      ctx.beginPath(); ctx.arc(p.x, p.y, r * 0.55 * sc, 0, 7); ctx.fill(); ctx.restore();
     }
   }
 
@@ -623,6 +651,9 @@ export function createSurf({ canvas, wave, control, takeBurst, inputMode, direct
     lastW = W;
     stepPhysics(dt, W, H);
     const { riderScreen: rs, rail, curtain, crestLine } = wave.update(waveT, h);
+    // W/H are CSS px; the backing store is W*pxScale (see main.js RENDER SCALE).
+    ctx.setTransform(pxScale, 0, 0, pxScale, 0, 0);
+    ctx.imageSmoothingQuality = 'high';
     ctx.clearRect(0, 0, W, H);
     // occlusion: wake, speed lines and shadow live BEHIND the falling curtain -> clip to the region right of it
     ctx.save(); clipBehindCurtain(curtain, W, H);
@@ -709,6 +740,8 @@ export function createSurf({ canvas, wave, control, takeBurst, inputMode, direct
   return {
     frame,
     reset,
+    /** Backing-store pixels per CSS pixel (main.js sizes the canvas). */
+    setPixelScale(p) { pxScale = p; },
     get game() { return game; },
     get debugText() { return debugText; },
     get mode() { return mode; },

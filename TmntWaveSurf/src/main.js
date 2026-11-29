@@ -44,16 +44,38 @@ function boot() {
     hud.setCountdown('This device cannot show the wave');
     return;
   }
-  let W = 0, H = 0;
+  // RENDER SCALE (2026-11-29): both canvases used to draw at CSS-pixel size, which on a
+  // phone (devicePixelRatio ~3, CSS viewport ~780x360) is a third of the screen's real
+  // resolution, stretched -- blocky wave, skyline and sprites. Now: draw at the device
+  // ratio, capped by a pixel budget (the wave is two scene passes + an edge-detect post
+  // pass per pixel), and step down once if the phone cannot hold the frame rate.
+  // ?scale=N forces a scale (N = 1 reproduces the old look).
+  const MAX_PIXELS = 2.6e6;      // 2340x1080 fits; 4K desktops get capped
+  const forced = Number(new URLSearchParams(location.search).get('scale')) || 0;
+  let scaleCap = forced || 3;
+  let W = 0, H = 0, PX = 0;
+  const wantPx = (w, h) => {
+    if (forced) return forced;
+    const dpr = Math.max(1, window.devicePixelRatio || 1);
+    return Math.max(1, Math.min(dpr, scaleCap, Math.sqrt(MAX_PIXELS / (w * h))));
+  };
   function fitViewport() {
     const w = Math.max(1, window.innerWidth), h = Math.max(1, window.innerHeight);
-    if (w === W && h === H) return;
-    W = w; H = h;
-    wave.layout(W, H);
-    fx.width = W; fx.height = H;
+    const px = wantPx(w, h);
+    if (w === W && h === H && Math.abs(px - PX) < 0.01) return;
+    W = w; H = h; PX = px;
+    wave.layout(W, H, PX);
+    fx.width = Math.round(W * PX); fx.height = Math.round(H * PX);
+    surf.setPixelScale(PX);
   }
-  fitViewport();
-  wave.precompile();
+  // Frame-rate guard: if a running stretch averages under ~45 fps, drop the scale 20%.
+  let slowT = 0, fpsEma = 1 / 60;
+  function guardFps(dt, running) {
+    if (forced || !running || dt <= 0) { slowT = 0; return; }
+    fpsEma += (dt - fpsEma) * 0.05;
+    slowT = fpsEma > 1 / 45 ? slowT + dt : 0;
+    if (slowT > 2 && PX > 1.01) { scaleCap = Math.max(1, PX * 0.8); slowT = 0; fpsEma = 1 / 60; }
+  }
 
   // ---------------------------------------------------------------- run state
   let state = State.BRIEF;
@@ -88,6 +110,8 @@ function boot() {
       },
     },
   });
+  fitViewport();
+  wave.precompile();
   installInput(fx);
 
   const runScore = () => Math.floor(surf.game.score);
@@ -313,6 +337,7 @@ function boot() {
     });
     // Scripted access for headless checks -- exists only once unlocked.
     window.__tws = {
+      get renderScale() { return PX; },
       state: () => state, setAxis, getAxis, setInputMode, control, holding, lives: () => lives, score: runScore, paused: () => paused,
       rider: surf.dev.rider, spawnObstacle: surf.dev.spawnObstacle, spawnPicks: surf.dev.spawnPicks,
       summonBoss: surf.dev.summonBoss, koBoss: surf.dev.koBoss, game: () => surf.game, setNoSpawn: surf.dev.setNoSpawn, setTheme: devApi.setTheme, thresholds,
@@ -336,6 +361,7 @@ function boot() {
   function tick(now) {
     requestAnimationFrame(tick);   // first, so a throw below cannot end the loop
     const dt = Math.min(0.05, Math.max(0, (now - prev) / 1000)); prev = now;
+    guardFps(dt, !paused && state === State.RUNNING);
     fitViewport();
     pollBoard();
     pauseBtn.classList.toggle('idle', !(state === State.COUNTDOWN || state === State.RUNNING));
