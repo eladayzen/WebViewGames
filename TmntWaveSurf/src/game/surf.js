@@ -64,6 +64,15 @@ const bossPH = () => canvasOf(300, 380, g => {
 export function createSurf({ canvas, wave, control, takeBurst, inputMode, directKeys, hooks }) {
   const ctx = canvas.getContext('2d');
   const OART = makeObstacleArt();
+  // How wide each object is where it meets the water (after OBST_SINK), as a fraction of its
+  // sprite width: the contiguous opaque run through the centre of that row (so the mine's
+  // horns don't count). The foam ring closes down to this -- no gap between object and foam.
+  for (const a of Object.values(OART)) {
+    const c = a.img, y = Math.round((a.wl - OBST_SINK) * c.height), row = c.getContext('2d').getImageData(0, y, c.width, 1).data;
+    const op = (x) => row[x * 4 + 3] > 40, mid = c.width >> 1;
+    let l = mid, r = mid; while (l > 0 && op(l - 1)) l--; while (r < c.width - 1 && op(r + 1)) r++;
+    a.span = op(mid) ? (r - l + 1) / c.width : 0.6;
+  }
   const SPR = {
     boss: slot(bossUrl, bossPH), proj: slot(projUrl, () => canvasOf(120, 120, g => { g.fillStyle = '#00ff1e'; g.strokeStyle = INK; g.lineWidth = 9;
       g.beginPath(); g.arc(60, 60, 48, 0, 7); g.fill(); g.stroke(); g.fillStyle = '#c8ffb0'; g.beginPath(); g.arc(45, 45, 14, 0, 7); g.fill(); })),
@@ -426,7 +435,7 @@ export function createSurf({ canvas, wave, control, takeBurst, inputMode, direct
       // into the middle of it"). The ring is an annulus seen in perspective: its BACK half is drawn
       // behind the object, its FRONT half over it, and the object is cut along the front rim of the
       // hole (not a flat line), so it reads as sitting down inside the ring.
-      const rxO = wdt * 0.74, rxI = wdt * 0.5, ryO = rxO * 0.24, ryI = rxI * 0.24, cyR = o.y + 1;
+      const rxI = wdt * art.span * 0.5 * 0.94, rxO = rxI + wdt * 0.2, ryO = rxO * 0.24, ryI = rxI * 0.24, cyR = o.y + 1;   // inner edge hugs the object (a hair inside, so the foam laps over its sides)
       const annulus = () => { ctx.beginPath(); ctx.ellipse(o.x, cyR, rxO, ryO, 0, 0, Math.PI * 2); ctx.ellipse(o.x, cyR, rxI, ryI, 0, 0, Math.PI * 2); };
       const half = (front) => { ctx.beginPath(); ctx.rect(o.x - rxO - 4, front ? cyR : cyR - ryO - 4, 2 * rxO + 8, ryO + 4); ctx.clip(); };
       // 1. the hole: darker water going down
