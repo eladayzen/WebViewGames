@@ -89,7 +89,7 @@ export class Leg {
     // the hand-over point: the next leg starts here, in mid-air (no landing); heading is 0 there, so a plain shift is enough
     const e = this.at(this.L, 0, {});
     this.O = { x: e.x, y: this.pathYAt(this.L), z: e.z + DECK_LEN };
-    this.air = index > 0; this.jink = 0.5; this.burst = 5; this.wideA = 1.2;
+    this.air = true; this.jink = 0.5; this.burst = 5; this.wideA = 1.2;
     this._planRings();
     this._planStructs();
     this._planChase();

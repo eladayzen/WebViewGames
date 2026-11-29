@@ -32,6 +32,7 @@ scene.fog = new THREE.Fog(0xe9c3d8, 170, 980);
 const camera = new THREE.PerspectiveCamera(66, 1, 0.3, 1600);
 const clouds = new Clouds(scene); clouds.noSea = true;     // there is ground under the path now
 const hemi = new THREE.HemisphereLight(0xfff0e8, 0x8a6a7a, 1.05); scene.add(hemi);
+const FLY_START = true;   // the game starts in the air; the old run-up on a deck is retired (see git history, branch claude/skyshred-tube)
 const OPEN = Q.get('open') === '1';   // path legs (run -> dive -> glide -> land) are the default on this branch; ?open=1 is the open-sky mode
 const sun = new THREE.DirectionalLight(0xffe2c0, 1.25); sun.position.set(-0.45, 0.9, 0.6); scene.add(sun);
 const fx = $('fx'), fxc = fx.getContext('2d');
@@ -120,6 +121,11 @@ function startLeg(index, rb = null) {
   combat.reset(); enemy.reset(); registerRaid();
   G.secKind = ''; G.loopOn = false;
   if (rb) { G.s = 0; G.lat = G.pos.x; G.phase = 'glide'; banner('LEG ' + (index + 1), '#ffd24a'); return; }
+  if (index === 0 && FLY_START) {        // the game starts in the air: no run deck, he is already gliding at the start of the path
+    G.leg.pointAt(0, 0, _p); G.pos.copy(_p); G.pp.copy(_p); G.y = _p.y; G.s = 0; G.lat = 0; G.latV = 0; G.v = 26; G.nudge = 0; G.h = 99;
+    G.phase = 'glide'; G.hold = true; G.camInit = false; G.camMix = 1; G.pz = -DECK_LEN; clouds.reset(G.pos);
+    rider.setMode('glide'); rider.deploy = 1; return;
+  }
   G.phase = 'run'; G.runT = 0; G.deckY = 0; G.pz = -30; G.px = 0; G.lean = 0; G.landOff = 0;
   rider.setMode('run'); rider.prone = 0; rider.deploy = 0;
   rider.root.position.set(G.px, G.deckY, G.pz);
@@ -624,6 +630,9 @@ function frame(now) {
   let dt = Math.min(0.05, (now - last) / 1000); last = now;
   if (!G.leg && !G.open) return;
   if (G.phase === 'title') { dt = Math.min(dt, 0.033); }
+  if (G.hold && !G.paused) {      // title screen over a frozen first frame of the flight
+    G.t += dt; rider.update(dt, G.t, { yaw: G.yaw, pitch: 0, roll: 0 }, 1); updateCamera(dt); G.world.update(dt, G.t, 0, 0); renderer.render(scene, camera); return;
+  }
   if (!G.paused) {
     G.t += dt;
     const lean = G.phase === 'title' ? 0 : (G.auto ? autoLean() : input.read(dt));
@@ -655,15 +664,15 @@ function frame(now) {
 
 async function boot() {
   await rider.load('/models/raphael.glb', '/models/clips.json', '/models/clips_run.json', '/models/attacks.json');
-  if (OPEN) startOpen(); else { startLeg(G.legIdx); G.phase = 'title'; }
+  if (OPEN) startOpen(); else { startLeg(G.legIdx); if (!G.hold) G.phase = 'title'; }
   window.__game = { G, rider, combat, T, input, get leg() { return G.leg; }, camera, scene, renderer, startGlide, handover, nextLeg, enemy, startLoop, setAuto, setMode, ow, startDrop };
-  const begin = () => { if (G.phase !== 'title') return; $('title').hidden = true; if (G.open) { G.phase = 'open'; banner('LEAN LEFT / RIGHT TO STEER', '#9fe8ff'); return; } G.phase = 'run'; G.runT = 0; banner('RUN!', '#9fe8ff'); };
+  const begin = () => { if (G.hold) { G.hold = false; $('title').hidden = true; banner('LEAN TO STEER', '#9fe8ff'); return; } if (G.phase !== 'title') return; $('title').hidden = true; if (G.open) { G.phase = 'open'; banner('LEAN LEFT / RIGHT TO STEER', '#9fe8ff'); return; } G.phase = 'run'; G.runT = 0; banner('RUN!', '#9fe8ff'); };
   window.__begin = begin;
   $('go').addEventListener('click', begin);
   if (Q.get('start') === '1' || G.auto) begin();
   // dev: jump straight into the glide at a given distance (?s=300)
-  if (Q.get('s') && !OPEN) { begin(); startGlide(); G.s = Number(Q.get('s')); }
-  const tick = () => { if (G.phase === 'title' && input.consumePress()) begin(); setTimeout(tick, 50); };
+  if (Q.get('s') && !OPEN) { begin(); if (!FLY_START) startGlide(); G.s = Number(Q.get('s')); }
+  const tick = () => { if ((G.phase === 'title' || G.hold) && input.consumePress()) begin(); setTimeout(tick, 50); };
   tick();
   requestAnimationFrame(frame);
 }
