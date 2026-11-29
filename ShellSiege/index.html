@@ -45,6 +45,14 @@
     </script>
     <title>Loading</title>
     <link rel="stylesheet" href="/src/style.css" />
+    <!-- the comic-night look (docs/STYLE_DNA.md): a pure reskin, delete this one line to get the old look back -->
+    <link rel="stylesheet" href="/src/look.css" />
+    <!-- sprite test: the pick screen on cut-out art; delete this line to go back to CSS-only -->
+    <link rel="stylesheet" href="/src/look-sprites.css" />
+    <!-- the in-game HUD in the comic look (Layout pass board, row 2); delete this line for the old HUD -->
+    <link rel="stylesheet" href="/src/look-hud.css" />
+    <!-- the HUD on cut-out sprites (29 Nov); delete this line to go back to the CSS-only HUD -->
+    <link rel="stylesheet" href="/src/look-hud-sprites.css" />
   </head>
   <body>
     <!-- The X is the only way out of a game on the board, and it carries
@@ -79,6 +87,7 @@
       </div>
       <div id="kills"><span id="hud-kills">0</span><small>down</small></div>
       <div id="room-info">
+        <span id="room-label"></span>
         <div id="room-pips"></div>
         <span id="enemies-left"></span>
       </div>
@@ -193,8 +202,8 @@
       // the same reasoning as the inline fallback on the quit button.
       (function () {
         var hud = document.getElementById('hud');
-        // OPEN BY DEFAULT while we are playtesting (Elad, 25 Nov); ?dev=0 closes it, the button toggles it.
-        if (!/[?&]dev=0/.test(location.search)) hud.classList.remove('hidden');
+        // HIDDEN BY DEFAULT (Elad, 26 Nov, HUD pass): ?dev=1 shows the readout and its button.
+        if (/[?&]dev=1/.test(location.search)) { hud.classList.remove('hidden'); document.documentElement.classList.add('dev'); }
         document.getElementById('dev-button').addEventListener('click', function () {
           hud.classList.toggle('hidden');
         });

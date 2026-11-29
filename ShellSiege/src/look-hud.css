@@ -1,0 +1,47 @@
+/* THE IN-GAME HUD in the comic look (Layout pass board, row "In-game HUD", approved 26 Nov).
+   Top-left: portrait + health. Top-centre: ROOM n / m plate with enemies left. Top-right: kills plate + pause + close.
+   Bottom: ability plates, Donnie as a short strip above them. The dev readout is hidden unless ?dev=1.
+   Loaded last; delete its <link> in index.html to get the old HUD back. Sizes come from the height so a short phone fits. */
+html body #vitals, html body #abilities, html body #upgrades, html body #chrome { zoom: 1; }
+html body #hud { display: none; } html body #hud:not(.hidden) { display: flex; }
+html body #dev-button { display: none; } html.dev body #dev-button { display: flex; }
+
+/* top-left: the round portrait with the health bar */
+html body #vitals { position: fixed; left: max(8px, env(safe-area-inset-left)); right: auto; top: 1.6vh; transform: none; margin: 0; width: auto; max-width: none; display: block; }
+html body #hp-wrap { padding-left: 4.6vh; min-height: min(9.4vh, 46px); }
+html body #hp-badge { width: 9.4vh; height: 9.4vh; max-width: 46px; max-height: 46px; left: 0; top: 50%; transform: translateY(-50%); }
+html body #hp-bar { height: 5.4vh; min-height: 18px; width: 28vw; max-width: 260px; min-width: 110px; padding: 0; border-width: 3px; border-radius: 4px; margin-left: 0; }
+html body #hp-bar::before { inset: 3px 3px 3px 16%; }
+html body #hp-fill { margin-left: 16%; height: 100%; }
+
+/* top-right: kills plate to the left of the two small slanted buttons */
+html body #kills { position: fixed; right: calc(max(8px, env(safe-area-inset-right)) + 2 * 11vh + 12px); top: 1.6vh; display: flex; align-items: baseline; gap: .5em; min-width: 0;
+  padding: .5vh 2vw .6vh 2.4vw; font: italic 900 clamp(14px, 6.2vh, 24px) var(--comic); text-transform: uppercase; color: #fff; -webkit-text-stroke: 3px var(--navy); paint-order: stroke fill;
+  background: linear-gradient(180deg, var(--azure-hi), var(--azure-lo)); border: 3px solid var(--navy); border-radius: 4px; transform: skewX(var(--slant)); box-shadow: 0 3px 0 rgba(4,8,30,.6); }
+html body #kills > * { transform: skewX(calc(var(--slant) * -1)); }
+html body #kills small { font: italic 900 clamp(9px, 3.2vh, 12px) var(--comic); opacity: .9; margin: 0; -webkit-text-stroke: 2px var(--navy); }
+html body #chrome { top: 1.6vh; right: max(8px, env(safe-area-inset-right)); gap: 6px; }
+html body #chrome button { width: 11vh; max-width: 46px; height: 7.6vh; min-height: 28px; max-height: 34px; border: 3px solid var(--navy); border-radius: 4px; transform: skewX(var(--slant));
+  background: linear-gradient(180deg, var(--azure-hi), var(--azure-lo)); color: #fff; font-size: clamp(11px, 3.6vh, 15px); box-shadow: 0 3px 0 rgba(4,8,30,.6), inset 0 0 0 2px rgba(111,224,255,.5); }
+html body #chrome #pause-button { background: linear-gradient(180deg, var(--hot-hi), var(--hot-lo)); box-shadow: 0 3px 0 rgba(4,8,30,.6), inset 0 0 0 2px rgba(255,240,170,.6); }
+
+/* top-centre: ROOM n / m with the enemies left under it. The door pips are hidden: the label says the same in words. */
+html body #room-info { position: fixed; left: 50%; top: 1.6vh; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: .6vh; z-index: 20; filter: none; pointer-events: none; }
+html body #room-pips { display: none; }
+html body #room-label { padding: .5vh 3vw .7vh 3vw; font: italic 900 clamp(13px, 5.6vh, 22px) var(--comic); color: var(--win-hi); -webkit-text-stroke: 3px var(--navy); paint-order: stroke fill; letter-spacing: .05em;
+  background: linear-gradient(100deg, var(--violet-hi), #4a22b0); border: 3px solid var(--navy); clip-path: polygon(0 12%, 4% 0, 36% 8%, 70% 0, 100% 14%, 96% 58%, 100% 94%, 66% 100%, 32% 92%, 3% 100%); }
+html body #enemies-left, html body #enemies-left:empty { position: static; zoom: 1; flex-direction: row; gap: 6px; align-items: center; padding: 0 1.4vw 0 .8vw; min-width: 0; height: 5.4vh; min-height: 20px;
+  background: linear-gradient(180deg, var(--azure-hi), var(--azure-lo)); border: 3px solid var(--navy); border-radius: 4px; transform: skewX(var(--slant)); box-shadow: 0 3px 0 rgba(4,8,30,.6); }
+html body #enemies-left:empty { display: none; }
+html body #enemies-left > * { transform: skewX(calc(var(--slant) * -1)); }
+html body #enemies-left .bad { width: 4.4vh; height: 4.4vh; max-width: 22px; max-height: 22px; }
+html body #enemies-left b { font: italic 900 clamp(12px, 4.6vh, 18px) var(--comic); color: #fff; -webkit-text-stroke: 3px var(--navy); }
+
+/* bottom: Donnie as a short strip above the abilities (not a big cream bubble) */
+html body #donnie-pop { left: 50%; right: auto; transform: translateX(-50%); bottom: calc(max(14px, env(safe-area-inset-bottom)) + 12.5vh); max-width: min(56vw, 440px); padding: .5vh 1.6vw .5vh .6vw; gap: 8px;
+  background: linear-gradient(180deg, var(--azure-hi), var(--azure-lo)); border: 3px solid var(--navy); border-radius: 4px; box-shadow: 0 3px 0 rgba(4,8,30,.6), inset 0 0 0 2px rgba(111,224,255,.45); }
+html body #donnie-pop .face { width: 7vh; height: 7vh; max-width: 34px; max-height: 34px; border-color: var(--navy); }
+html body #donnie-pop b { color: var(--win-hi); font-size: clamp(9px, 3vh, 12px); -webkit-text-stroke: 2px var(--navy); paint-order: stroke fill; font-style: italic; }
+html body #donnie-pop span { color: #fff; font-size: clamp(10px, 3.6vh, 14px); text-shadow: 0 1px 0 var(--navy); }
+html body #donnie-pop.show { animation-name: donPop; } @keyframes donPop { 0% { transform: translateX(-50%) translateY(20px) scale(.8); opacity: 0; } 100% { transform: translateX(-50%); opacity: 1; } }
+html body #abilities { bottom: max(10px, env(safe-area-inset-bottom)); }

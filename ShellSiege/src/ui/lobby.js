@@ -60,7 +60,7 @@ export function showSlots({ slots, onDelete = () => {}, midGame = false }) {
         return `<div class="sl-card" data-i="${i}" role="button" tabindex="0" style="--hue:${tier(l).hue}">` +
           `<button type="button" class="sl-del" data-i="${i}" aria-label="delete this game">&times;</button>` +
           `<div class="sl-art" style="background-image:url(${floorOf(l, 0)})"><div class="sl-lvl"><small>LEVEL</small><b>${l}</b></div></div>` +
-          `<div class="sl-name">${tierName(l)}</div><div class="sl-where">${s.run ? MASK : ''}${where}</div>` +
+          `<div class="sl-where">${s.run ? MASK : ''}${where}</div>` +
           `<div class="sl-skills" title="permanent skills">${skills}</div></div>`;
       }).join('');
       root.innerHTML =

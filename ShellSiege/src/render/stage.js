@@ -177,7 +177,9 @@ export function createStage(scene, tex) {
   // 4 to put them back.
   const LIT = num('brazlit', 2);
   let litCount = 0;
-  for (const [dx, dz] of [[-D, -D], [D, -D], [-D, D], [D, D]]) {
+  // HIDDEN BY DEFAULT (Elad, 29 Nov, HUD look pass): no lamp stands inside the board. ?props=1 puts them back.
+  const INSIDE_PROPS = num('props', 0) === 1;
+  for (const [dx, dz] of (INSIDE_PROPS ? [[-D, -D], [D, -D], [-D, D], [D, D]] : [])) {
     const b = new THREE.Group();
     b.position.set(CX + dx, 0, CZ + dz);
     const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.2, 1.15, 8), bowlMat);

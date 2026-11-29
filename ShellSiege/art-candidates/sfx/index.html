@@ -1,0 +1,14 @@
+<!doctype html><meta charset="utf-8"><title>ShellSiege SFX pilot</title>
+<style>body{font:16px system-ui;background:#14122b;color:#fff;max-width:760px;margin:24px auto;padding:0 16px}h2{margin:28px 0 8px;color:#ffd84a}
+button{font:700 15px system-ui;padding:12px 18px;margin:6px 8px 6px 0;border:0;border-radius:10px;background:#2a8bff;color:#fff;cursor:pointer}button:active{background:#ff9a1a}
+.old button{background:#6b5aa8}small{opacity:.7;display:block;margin:2px 0 8px}</style>
+<h1>ShellSiege SFX: pilot (new, made for this game)</h1>
+<small>Click to play. New clips are Kolbo "ElevenLabs SFX v3", about 1 credit each.</small>
+<div id="new"></div>
+<h2>Existing clips from other games, for comparison</h2><div class="old" id="old"></div>
+<script>
+const NEW=[['throw','Ninja star throw'],['hit','Hit on a foe'],['defeated','Foe defeated'],['hurt','Raphael hurt'],['room-clear','Room clear sting'],['button-tap','Button tap']];
+const OLD=[['sfx_ui_tap','Skate Slice: ui tap'],['sfx_bomb_hit','Skate Slice: bomb hit'],['sfx_shield_block','Skate Slice: shield block'],['sfx_wave_clear','Skate Slice: wave clear'],['sfx_hit','Half Shell Hustle: hit'],['sfx_enemy_kill','Half Shell Hustle: enemy kill']];
+const mk=(id,list,dir)=>{const h=document.getElementById(id);list.forEach(([f,l])=>{const b=document.createElement('button');b.textContent=l;b.onclick=()=>{const a=new Audio(dir+f+'.mp3');a.play()};h.appendChild(b)})};
+mk('new',NEW,'pilot/');mk('old',OLD,'existing/');
+</script>

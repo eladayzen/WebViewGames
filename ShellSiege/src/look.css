@@ -1,0 +1,175 @@
+/* THE COMIC-NIGHT LOOK (docs/STYLE_DNA.md, concept frames in Figma "ShellSiege UI look: style test", method C).
+   A reskin ONLY: no layout, logic or DOM changes, no generated art. Everything is tokens + gradients + skew, so removing this one
+   <link> in index.html restores the old look exactly.
+   Rules of the look: slanted azure slabs with a dark navy outline and a thin cyan inner line; orange primary buttons; italic comic
+   capitals with a dark stroke; diamond-ish dark icon plates; violet-indigo world. */
+:root {
+  --navy: #0a1442; --navy-2: #12236b;
+  --azure-hi: #3aa9f6; --azure-lo: #1757bd;
+  --cyan: #6fe0ff; --violet: #2b1763; --violet-hi: #7a3fe0;
+  --hot-hi: #ffc21a; --hot-lo: #ff8a00;
+  --win-hi: #ffd23a; --win-lo: #f59a00;
+  --ledger-green: #0c4c5a;
+  --slant: -6deg;
+  --comic: 'Arial Black', Impact, 'Trebuchet MS', sans-serif;
+}
+
+/* ---------- reusable: the azure slab ---------- */
+.card, .choice-card, #over-panels section, #clear-stats .cs-card, #quit-confirm .card {
+  background:
+    radial-gradient(circle at 20% 15%, rgba(255,255,255,.10) 0 1.2px, transparent 1.6px) 0 0 / 7px 7px,
+    linear-gradient(180deg, var(--azure-hi) 0%, #2a86e0 38%, var(--azure-lo) 100%);
+  border: 4px solid var(--navy);
+  box-shadow: inset 0 0 0 2px var(--cyan), 0 6px 0 rgba(4, 8, 30, .55), 0 0 26px rgba(80, 190, 255, .35);
+  color: #fff;
+}
+
+/* ---------- screens: the world behind ---------- */
+#gameover-overlay, #paused-overlay, #quit-confirm {
+  background: radial-gradient(ellipse at 50% 40%, rgba(43, 23, 99, .72), rgba(6, 4, 24, .92) 75%);
+}
+#roll-overlay.over-black { background: radial-gradient(ellipse at 50% 45%, #231255 0%, #0a0624 70%, #000 100%); }
+
+/* ---------- titles: heavy italic comic capitals, dark stroke ---------- */
+.card-title, .roll-title, .lb-best, #banner, #lt-title {
+  font-family: var(--comic); font-style: italic; font-weight: 900; text-transform: uppercase;
+  color: #fff; -webkit-text-stroke: 5px var(--navy); paint-order: stroke fill; text-shadow: 0 3px 0 rgba(4, 8, 30, .55);
+}
+.card-title { color: var(--hot-hi); letter-spacing: .04em; }
+
+/* ---------- the primary button: an orange slab ---------- */
+.card button, #restart-button, .lb-buttons button, #quit-stay, #resume-button {
+  font-family: var(--comic); font-style: italic; font-weight: 900; letter-spacing: .04em; text-transform: uppercase;
+  color: #2a1200; background: linear-gradient(180deg, var(--hot-hi), var(--hot-lo));
+  border: 4px solid var(--navy); border-radius: 6px; transform: skewX(var(--slant));
+  box-shadow: inset 0 0 0 2px rgba(255, 245, 190, .75), 0 5px 0 rgba(4, 8, 30, .6), 0 0 22px rgba(255, 150, 20, .45);
+  -webkit-text-stroke: 0; text-shadow: 0 1px 0 rgba(255, 240, 180, .6);
+}
+.card button:active, #restart-button:active, .lb-buttons button:active { transform: skewX(var(--slant)) translateY(3px); box-shadow: inset 0 0 0 2px rgba(255,245,190,.75), 0 2px 0 rgba(4,8,30,.6); }
+.card button.alt, #quit-leave, .lb-buttons button.off {
+  background: linear-gradient(180deg, #55c8ff, #1d79d8); color: #06143a; box-shadow: inset 0 0 0 2px rgba(200, 245, 255, .7), 0 5px 0 rgba(4, 8, 30, .6);
+}
+.lb-buttons button.off { filter: grayscale(.8) brightness(.8); }
+
+/* ---------- the banner: a brush-stroke ribbon ---------- */
+#banner::before { background: var(--navy); clip-path: polygon(0 18%, 4% 0, 30% 8%, 62% 0, 100% 10%, 97% 56%, 100% 92%, 64% 100%, 30% 92%, 3% 100%); }
+#banner::after  { background: linear-gradient(180deg, var(--win-hi), var(--win-lo)); clip-path: polygon(1% 22%, 5% 5%, 30% 12%, 62% 4%, 99% 14%, 96% 56%, 99% 88%, 64% 96%, 30% 88%, 4% 96%); }
+#banner { color: #fff; -webkit-text-stroke: 0; text-shadow: 0 3px 0 var(--navy), 0 0 14px rgba(0,0,0,.4); }
+#banner small { color: var(--navy); }
+
+/* ---------- vitals: a slanted azure plate, hearts-style bar ---------- */
+#hp-bar { background: linear-gradient(180deg, var(--azure-hi), var(--azure-lo)); border-color: var(--navy); border-radius: 6px; transform: skewX(var(--slant)); box-shadow: inset 0 0 0 2px var(--cyan), 0 4px 0 rgba(4,8,30,.55); }
+#hp-bar::before { background: var(--navy); border-radius: 4px; }
+#hp-fill { background: linear-gradient(180deg, #ff6b6b, #d6242c); border-radius: 3px; }
+#hp-badge { filter: drop-shadow(0 0 6px var(--cyan)) drop-shadow(0 3px 0 rgba(4,8,30,.55)); }
+#kills, #enemies-left {
+  font-family: var(--comic); font-style: italic; font-weight: 900; color: #fff; -webkit-text-stroke: 4px var(--navy); paint-order: stroke fill;
+}
+#room-info { filter: none; }
+#room-pips i { border-color: var(--navy); }
+
+/* ---------- ability icons: dark navy plates with a cyan rim ---------- */
+.slot {
+  background: radial-gradient(circle at 50% 35%, #1d3a8a, var(--navy) 75%); border: 3px solid var(--cyan); border-radius: 12px;
+  box-shadow: 0 0 10px rgba(111, 224, 255, .45), 0 4px 0 rgba(4, 8, 30, .6);
+}
+.slot.temp { border-color: var(--hot-hi); box-shadow: 0 0 10px rgba(255, 194, 26, .45), 0 4px 0 rgba(4, 8, 30, .6); }
+.slot.perm { border-color: #8cf08a; }
+.slot.empty { background: rgba(10, 20, 66, .55); border-color: rgba(111, 224, 255, .3); box-shadow: none; }
+.slot b { font-family: var(--comic); font-style: italic; -webkit-text-stroke: 3px var(--navy); paint-order: stroke fill; color: #fff; }
+
+/* ---------- THE PICK: two azure slabs, a tab on each, a glowing ? ---------- */
+.choice-card { border-radius: 8px; transform: skewX(var(--slant)); animation-fill-mode: backwards; }   /* backwards: the entrance must not pin its own transform and cancel the slant */
+.choice-card.hover { transform: skewX(var(--slant)) translateY(-6px) scale(1.05); }
+.choice-card.chosen { animation-fill-mode: none; transform: skewX(var(--slant)) scale(1.12); }
+.choice-card > * { transform: skewX(calc(var(--slant) * -1)); }
+.choice-card b { font-family: var(--comic); font-style: italic; text-transform: uppercase; color: #fff; -webkit-text-stroke: 4px var(--navy); paint-order: stroke fill; text-shadow: 0 2px 0 rgba(4,8,30,.5); }
+.choice-card em { color: #e8f6ff; font-weight: 700; }
+.choice-icon { filter: drop-shadow(0 0 10px rgba(111, 224, 255, .8)); }
+.choice-rib { background: linear-gradient(180deg, var(--hot-hi), var(--hot-lo)); color: #2a1200; border: 3px solid var(--navy); border-radius: 4px; font-family: var(--comic); font-style: italic; }
+.choice-card.perm { border-color: var(--navy); }
+.choice-card.perm .choice-rib { background: linear-gradient(180deg, #a8f38a, #3fb64a); color: #06260b; }
+.choice-dwell { background: rgba(4, 8, 30, .55); }
+.choice-dwell::after { background: linear-gradient(90deg, var(--hot-hi), var(--hot-lo)); }
+.choice-card.hover { box-shadow: inset 0 0 0 3px #fff3a0, 0 12px 0 rgba(4,8,30,.5), 0 0 40px rgba(255, 220, 90, .65); }
+.choice-card.chosen { box-shadow: inset 0 0 0 3px #fff3a0, 0 10px 0 rgba(4,8,30,.5), 0 0 44px rgba(255, 220, 90, .75); }
+.choice-mid b { background: radial-gradient(circle, #b27cff, var(--violet)); border-color: var(--navy); color: #fff; box-shadow: 0 .6vh 0 rgba(4,8,30,.5), 0 0 3vh rgba(160, 110, 255, .8); }
+.choice-mid .arr { color: var(--cyan); }
+
+/* the result card of the wheel */
+.roll-card, .rr-label, .rr-blurb { font-family: var(--comic); }
+.roll-card { background: linear-gradient(180deg, var(--azure-hi), var(--azure-lo)); border: 4px solid var(--navy); box-shadow: inset 0 0 0 2px var(--cyan), 0 6px 0 rgba(4,8,30,.55); color: #fff; }
+.roll-icon { background: linear-gradient(#1d3a8a, var(--navy)); border-bottom-color: var(--navy); color: var(--cyan); }
+.roll-blurb { color: #e8f6ff; }
+
+/* ---------- the run summary / level-clear ledger ---------- */
+#over-panels section { border-radius: 8px; }
+#over-panels h3 { font-family: var(--comic); font-style: italic; text-transform: uppercase; color: #fff !important; -webkit-text-stroke: 4px var(--navy); paint-order: stroke fill; }
+#over-panels section.kept h3 { color: #a8f38a !important; }
+#over-panels .slots em { color: #cfeaff; }
+#over-panels .slot.spent { border-color: rgba(255,255,255,.35); }
+#over-panels p { color: #fff; }
+.card-score { color: #fff; font-family: var(--comic); font-style: italic; }
+#clear-stats { font-family: var(--comic); }
+#clear-stats * { font-family: var(--comic); font-style: italic; }
+#clear-stats > * { background: linear-gradient(180deg, #0f6b7a, var(--ledger-green)); border: 4px solid var(--navy); box-shadow: inset 0 0 0 2px var(--cyan), 0 6px 0 rgba(4,8,30,.55); color: #fff; }
+.loss-title { color: var(--win-hi); -webkit-text-stroke: 5px var(--navy); paint-order: stroke fill; font-style: italic; }
+
+/* ---------- the lobby: slots and the flythrough ---------- */
+.lb-bg { filter: saturate(1.1) brightness(.45) hue-rotate(10deg); }
+.lb::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 45%, transparent 35%, rgba(6, 4, 24, .85) 100%); }
+.lb-top .lb-best { color: #fff; }
+.lb-hint { font-family: var(--comic); font-style: italic; color: #cfeaff; }
+.sl-card {
+  background: linear-gradient(180deg, var(--azure-hi), var(--azure-lo)); border: 4px solid var(--navy); border-radius: 8px; transform: skewX(var(--slant));
+  box-shadow: inset 0 0 0 2px var(--cyan), 0 6px 0 rgba(4,8,30,.55), 0 0 24px rgba(80,190,255,.35);
+}
+.sl-card > * { transform: skewX(calc(var(--slant) * -1)); }
+.sl-card .sl-art { border-color: var(--navy); box-shadow: inset 0 0 18px rgba(4, 8, 30, .6); }
+.sl-card .sl-lvl, .sl-card .sl-name, .sl-card .sl-where { font-family: var(--comic); font-style: italic; text-transform: uppercase; color: #fff; -webkit-text-stroke: 3px var(--navy); paint-order: stroke fill; }
+.sl-card .sl-name { color: var(--hue, #fff); }
+.sl-card .sl-del { background: radial-gradient(circle, #ff6a5a, #c4161c); border: 3px solid var(--navy); color: #fff; font-family: var(--comic); box-shadow: 0 3px 0 rgba(4,8,30,.6); }
+.sl-card .sl-del.sure { background: linear-gradient(180deg, var(--hot-hi), var(--hot-lo)); color: #2a1200; }
+.lt-isle .lt-art { border-color: var(--navy); box-shadow: 0 0 0 3px var(--cyan), 0 6px 0 rgba(4,8,30,.55); }
+.lt-isle.on .lt-art { box-shadow: 0 0 0 4px var(--hot-hi), 0 0 30px rgba(255, 194, 26, .7), 0 6px 0 rgba(4,8,30,.55); }
+.lt-lbl, .lt-name { font-family: var(--comic); font-style: italic; color: #fff; -webkit-text-stroke: 3px var(--navy); paint-order: stroke fill; }
+
+/* ---------- pick screen polish (concept frame C): icon plate, violet world, title ribbon ---------- */
+#roll-overlay.over-black { background: radial-gradient(ellipse at 50% 55%, #2c1670 0%, #120a38 55%, #05031a 100%) !important; }
+.choice-icon { display: grid; place-items: center; padding: .6vh; border: 3px solid var(--cyan); border-radius: 14px; background: radial-gradient(circle at 50% 35%, #254aa8, var(--navy) 78%); box-shadow: 0 0 14px rgba(111, 224, 255, .55), 0 4px 0 rgba(4, 8, 30, .6); }
+.choice-card.perm .choice-icon { border-color: #8cf08a; box-shadow: 0 0 14px rgba(140, 240, 138, .55), 0 4px 0 rgba(4, 8, 30, .6); }
+/* the headline above the cards (a real element in #roll-choice, so it flows with the cards and cannot overlap them) and the one-line hint below */
+#roll-choice { flex-wrap: wrap; align-content: center; row-gap: 1.2vh; }
+.choice-head, .choice-hint { flex: 0 0 100%; margin: 0; text-align: center; }
+.choice-head > span {
+  display: inline-block; padding: .5vh 3.4vw .7vh 3vw;
+  font: italic 900 clamp(14px, 6.2vh, 30px) var(--comic); color: var(--win-hi); -webkit-text-stroke: 4px var(--navy); paint-order: stroke fill; letter-spacing: .04em; text-transform: uppercase;
+  background: linear-gradient(100deg, var(--violet-hi), #4a22b0); border: 3px solid var(--navy);
+  clip-path: polygon(0 12%, 4% 0, 36% 8%, 70% 0, 100% 14%, 96% 58%, 100% 94%, 66% 100%, 32% 92%, 3% 100%);
+}
+.choice-hint { font: italic 800 clamp(10px, 3.6vh, 15px) var(--comic); color: #dff6ff; -webkit-text-stroke: 3px var(--navy); paint-order: stroke fill; letter-spacing: .06em; text-transform: uppercase; }
+#roll-choice.after .choice-head, #roll-choice.after .choice-hint { display: none; }
+
+/* lobby / flythrough titles ride on the same violet brush ribbon as PICK ONE */
+.lb-best {
+  display: inline-block; padding: .6vh 3vw .8vh 2.4vw; font-size: clamp(14px, 6vh, 28px); color: var(--win-hi); letter-spacing: .05em;
+  background: linear-gradient(100deg, var(--violet-hi), #4a22b0); border: 3px solid var(--navy); -webkit-text-stroke: 4px var(--navy);
+  clip-path: polygon(0 12%, 4% 0, 36% 8%, 70% 0, 100% 14%, 96% 58%, 100% 94%, 66% 100%, 32% 92%, 3% 100%);
+}
+
+/* ---------- Raphael's sheet: the cream paper becomes a navy ledger inside the azure card ---------- */
+.sheet { background: linear-gradient(180deg, #14286f, var(--navy)); border: 4px solid var(--navy); border-radius: 8px; box-shadow: inset 0 0 0 2px var(--cyan), 0 5px 0 rgba(4, 8, 30, .55); color: #fff; }
+.sheet::before, .sheet::after { background: radial-gradient(circle at 35% 35%, #fff, var(--cyan) 70%); border-color: var(--navy); }
+.sheet-title span { background: linear-gradient(180deg, var(--hot-hi), var(--hot-lo)); color: #2a1200; border: 3px solid var(--navy); border-radius: 4px; font-family: var(--comic); font-style: italic; }
+.sheet-portrait span { color: var(--hot-hi); font-family: var(--comic); font-style: italic; }
+.sheet-portrait .ring { border-color: var(--navy); box-shadow: 0 0 0 4px var(--cyan), 0 0 0 7px var(--navy), 0 6px 0 7px rgba(4, 8, 30, .4); }
+.sheet-portrait .lv { background: linear-gradient(180deg, var(--hot-hi), var(--hot-lo)); border-color: var(--navy); font-style: italic; }
+.sheet-slots .slot { background: radial-gradient(circle at 50% 35%, #1d3a8a, var(--navy) 78%); box-shadow: 0 0 8px rgba(111, 224, 255, .4), 0 4px 0 rgba(4, 8, 30, .6); color: #cfeaff; }
+.sheet-slots .slot.none { border-color: rgba(111, 224, 255, .35); }
+.sheet-slots .slot.banked { border-color: var(--hot-hi); }
+.sheet-cap { color: var(--cyan); font-family: var(--comic); font-style: italic; }
+.sheet-cap::before, .sheet-cap::after { border-top-color: rgba(111, 224, 255, .5); }
+.sheet-stats { border-left-color: rgba(111, 224, 255, .4); }
+.sheet-stats i { color: #9fc8ff; }
+.sheet-stats b { color: #fff; }
+#gameover-overlay.sheetmode { background: radial-gradient(ellipse at 50% 45%, rgba(43, 23, 99, .78), rgba(6, 4, 24, .96) 72%); }

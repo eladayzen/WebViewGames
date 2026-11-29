@@ -31,6 +31,7 @@ import { createStage } from './render/stage.js';
 import { createFx } from './render/fx.js';
 import { createHeld } from './render/held.js';
 import { FLOORS } from './render/floors.js';
+import { play as sfx } from './audio.js';
 import { THEMES, layoutObstacles, usedFloors } from './core/looks.js';
 import { createFoes, loadEnemies } from './render/foes.js';
 import { createDebris, loadDebris } from './render/debris.js';
@@ -178,7 +179,8 @@ async function boot() {
    */
   function applyLook(look) {
     const theme = THEMES[look.theme];
-    w.obstacles = layoutObstacles(look.layout);
+    // NO WALLS OR PILLARS INSIDE THE BOARD for now (Elad, 29 Nov); ?props=1 restores the layouts.
+    w.obstacles = /[?&]props=1/.test(location.search) ? layoutObstacles(look.layout) : [];
     stage.setTheme(theme);
     stage.setObstacles(w.obstacles, theme);
   }
@@ -256,7 +258,7 @@ async function boot() {
       // banner with the count, and then (from core/transition.js, driven by the
       // run's own clock) the iris closes on the turtle.
       slowT = e.last ? TRANS.slowS * 2.5 : TRANS.slowS;
-      hud.flash();
+      hud.flash(); sfx('roomClear');
       hud.say(e.last ? 'LEVEL CLEAR' : 'ROOM CLEAR', `${kills} down`);
       if (e.last) hud.celebrate();            // confetti over the field: a level is a bigger moment than a room
     }
@@ -523,9 +525,12 @@ async function boot() {
         muzzleY = m.y;
       }
 
+      const nBefore = w.bullets.length;
       updateFiring(w, st, dt);
+      if (w.bullets.length > nBefore) sfx('throw');
       updateBullets(w, dt, (t) => {
         hits++;
+        sfx(t.kind === 'foe' && !t.alive ? 'defeated' : 'hit');
         if (t.kind === 'foe') chainArc(w, t, st.damage, allyHooksRef);      // CHAIN LIGHTNING
         if (t.kind === 'foe' && !t.alive) {
           kills++; tot.kills++; noteKill(w);
@@ -542,8 +547,8 @@ async function boot() {
       // so what they kill this frame is dead before the room is asked if it is cleared.
       // A kill by an ally counts exactly like one of the player's: the counter and the burst.
       const allyHooks = {
-        onKill: (f) => { kills++; tot.kills++; noteKill(w); debrisFx.burst(f.x, f.y, Math.min(2, (f.radius || 44) / 44)); },
-        onHit: (f) => fx.spark(f.x, f.y, 0.5),
+        onKill: (f) => { sfx('defeated'); kills++; tot.kills++; noteKill(w); debrisFx.burst(f.x, f.y, Math.min(2, (f.radius || 44) / 44)); },
+        onHit: (f) => { sfx('hit'); fx.spark(f.x, f.y, 0.5); },
         onPizza: (z) => { fx.spark(z.x, z.y, 1.2); hud.flash(); },
       };
       allyHooksRef = allyHooks;
@@ -555,8 +560,8 @@ async function boot() {
       // and the strike is committed inside updateFoes, on the release frame of
       // its own windup.
       for (const e of stepRun(run, w, dt)) onRunEvent(e);
-      updateFoes(w, dt, () => fx.spark(w.player.x, w.player.y, 0.9));
-      updateFoeShots(w, dt, () => fx.spark(w.player.x, w.player.y, 0.9));
+      updateFoes(w, dt, () => { sfx('hurt'); fx.spark(w.player.x, w.player.y, 0.9); });
+      updateFoeShots(w, dt, () => { sfx('hurt'); fx.spark(w.player.x, w.player.y, 0.9); });
 
       if (w.dead && overlay?.classList.contains('hidden')) showEnd('dead');
 

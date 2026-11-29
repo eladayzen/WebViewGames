@@ -91,12 +91,15 @@ export function createRollUi() {
 
   const cardHtml = (k, i) => {
     const a = ABILITIES[k];
-    return `<button type="button" class="choice-card ${a.kind}" data-i="${i}"><span class="choice-icon">${iconFor(k)}</span>` +
+    return `<button type="button" class="choice-card ${a.kind}" data-i="${i}" data-key="${k}"><span class="choice-icon">${iconFor(k)}</span>` +
       `<b>${a.label}</b><em>${a.blurb}</em><i class="choice-rib">${a.kind === 'perm' ? 'PERMANENT' : 'THIS LEVEL'}</i><u class="choice-dwell"></u></button>`;
   };
-  // BETWEEN THE TWO CARDS: a ? with a left and a right arrow (lean that way, or tap a card)
+  // BETWEEN THE TWO CARDS: a left and a right arrow only (lean that way, or tap a card) -- Elad, 26 Nov: no "?"
+  // ABOVE AND BELOW: a headline that says what is being picked, and one line that says how
   const ARROW = (dir) => `<svg class="arr ${dir}" viewBox="0 0 32 32" aria-hidden="true"><path d="${dir === 'l' ? 'M24 4 8 16l16 12z' : 'M8 4l16 12L8 28z'}" fill="currentColor" stroke="#14210f" stroke-width="3" stroke-linejoin="round"/></svg>`;
-  const MID = `<div class="choice-mid">${ARROW('l')}<b>?</b>${ARROW('r')}</div>`;
+  const MID = `<div class="choice-mid">${ARROW('l')}${ARROW('r')}</div>`;
+  const headFor = (roll) => ABILITIES[roll.choices[0]]?.kind === 'perm' ? 'Select a permanent skill' : 'Select a weapon ability';
+  const HINT = '<p class="choice-hint">Tilt right or left to select</p>';
 
   function pick(i) {
     if (!cur || cur.key) return;
@@ -121,7 +124,7 @@ export function createRollUi() {
     choiceEl?.classList.remove('after');
     if (roll.choices && !roll.key) {
       cur = roll; hover = -1; dwell = 0; armedAt = performance.now() + 450;       // not tappable for a moment: no accidental pick
-      if (choiceEl) { choiceEl.innerHTML = cardHtml(roll.choices[0], 0) + MID + cardHtml(roll.choices[1], 1); choiceEl.hidden = false; }
+      if (choiceEl) { choiceEl.innerHTML = `<h2 class="choice-head"><span>${headFor(roll)}</span></h2>` + cardHtml(roll.choices[0], 0) + MID + cardHtml(roll.choices[1], 1) + HINT; choiceEl.hidden = false; }
       if (invEl) { invEl.innerHTML = ''; invEl.classList.remove('on'); }
       root.dataset.phase = 'choose';
       root.classList.remove('hidden');

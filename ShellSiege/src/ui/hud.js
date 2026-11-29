@@ -29,6 +29,8 @@ export function createHud() {
     const key = `${room}/${rooms}/${cleared ? 1 : 0}`;
     if (!pips || key === pipKey) return;
     pipKey = key;
+    const lab = document.getElementById('room-label');
+    if (lab) lab.textContent = `ROOM ${Math.min(room + 1, rooms)} / ${rooms}`;
     let html = '';
     for (let i = 0; i < rooms; i++) {
       const done = i < room || (i === room && cleared);
