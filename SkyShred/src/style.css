@@ -66,3 +66,10 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1c1a33; fon
 #reticle::before, #reticle::after { content: ''; position: absolute; pointer-events: none; filter: drop-shadow(0 0 2px rgba(16,18,20,.7)); }
 #reticle::before { left: -45%; right: -45%; top: calc(50% - 1.5px); height: 3px; background: linear-gradient(90deg, var(--rc) 0 17%, transparent 17% 83%, var(--rc) 83% 100%); }
 #reticle::after { top: -45%; bottom: -45%; left: calc(50% - 1.5px); width: 3px; background: linear-gradient(180deg, var(--rc) 0 17%, transparent 17% 83%, var(--rc) 83% 100%); }
+
+/* appear / vanish: the ring shrinks away while the sight lines spin, and unfold the same way */
+#reticle { scale: 1; transition: border-color .12s, transform .12s, opacity .38s ease, scale .38s cubic-bezier(.5,0,.3,1); }
+#reticle:not(.on) { scale: .35; }
+#reticle::before, #reticle::after { rotate: 0deg; transition: rotate .45s cubic-bezier(.5,0,.3,1), left .45s, right .45s, top .45s, bottom .45s; }
+#reticle:not(.on)::before { rotate: 180deg; left: -5%; right: -5%; }
+#reticle:not(.on)::after { rotate: -180deg; top: -5%; bottom: -5%; }
