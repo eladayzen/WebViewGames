@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { PLAYER, ENEMY } from '../game/constants.js';
 
+const RED_FLASH = new THREE.Color(0xff2a1a);
 const SHOW_SWORDS = false;                  // Elad: they don't look good with the current animation yet
 const PURPLE_HUE = 214 / 360;               // (name kept) the new hue: blue = Leonardo
 
@@ -173,7 +174,7 @@ export class Turtle {
     const hk = p.hurtT < 0.45 ? 1 - p.hurtT / 0.45 : 0;
     this.body.rotation.z = this.pitch + this.spin + hk * 0.55;
     if (hk) this.body.position.y += Math.sin(Math.min(1, p.hurtT / 0.3) * Math.PI) * 0.45;
-    if (this.mats) for (const m of this.mats) m.emissive.setRGB(0.29 + 0.7 * hk, 0.2 * (1 - hk), 0.13 * (1 - hk));
+    if (this.mats) for (const m of this.mats) m.emissive.setHex(0x4a3222).lerp(RED_FLASH, hk);      // setHex: the colour is sRGB (setRGB made him white)
     const tuck = rollK >= 0 ? 0.38 * Math.sin(Math.min(1, rollK * 1.15) * Math.PI) : 0;
     const sq = (p.landT < 0.12 ? 1 - 0.18 * Math.sin((p.landT / 0.12) * Math.PI) : 1) * (1 - tuck);
     this.body.scale.set(1 + (1 - sq) * 0.5, sq, 1 + (1 - sq) * 0.5);

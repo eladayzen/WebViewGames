@@ -19,7 +19,7 @@
 // (never a looping strip), so nothing repeats in step and nothing is stored.
 // Fog does the aerial perspective; a CSS light grade (#grade) fuses it all.
 import * as THREE from 'three';
-import { CAMERA, ENEMY, HAZARD } from '../game/constants.js';
+import { CAMERA, ENEMY, HAZARD, PLAYER } from '../game/constants.js';
 import { airTime } from '../game/world.js';
 import { Turtle } from './turtle.js';
 
@@ -686,6 +686,9 @@ export function createScene(canvas, world, runner) {
     // higher still so it looks slightly down onto the roofs.
     const gy = p.roofY + cam.dist * CAMERA.ROOF_FRAME;
     cam.y += (gy - cam.y) * Math.min(1, dt * CAMERA.FOLLOW_Y);
+    // strict framing: whatever the smoothing is doing, he stays on screen -- the lower third is his place
+    cam.y = Math.min(cam.y, p.y + cam.dist * CAMERA.LOW_LIMIT);
+    cam.y = Math.max(cam.y, p.y + PLAYER.H - cam.dist * CAMERA.TOP_LIMIT);
     camera.position.set(cam.x, cam.y + cam.dist * CAMERA.LOOK_DOWN, cam.dist);
     camera.lookAt(cam.x, cam.y, 0);
     if (shakeT > 0) {                                  // a hit jolts the picture
@@ -713,5 +716,10 @@ export function createScene(canvas, world, runner) {
   }
   const ready = turtle.load('/models/raphael.glb', '/models/clips.json');
 
-  return { resize, frame, burst, smash, shake, resetCamera, ready, turtle, cam, renderer };
+  /** Dev: where his feet and head are on screen (0 = top, 1 = bottom). */
+  function screenOf(p) {
+    const f = new THREE.Vector3(p.x, p.y, 0).project(camera), h = new THREE.Vector3(p.x, p.y + PLAYER.H, 0).project(camera);
+    return { feet: (1 - f.y) / 2, head: (1 - h.y) / 2 };
+  }
+  return { resize, frame, burst, smash, shake, screenOf, resetCamera, ready, turtle, cam, renderer };
 }

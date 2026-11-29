@@ -59,12 +59,14 @@ export const ENEMY = { W: 0.9, H: 1.45, DRAW_H: 1.65, SLASH_REACH: 1.8, SLASH_S:
 
 export const CAMERA = {
   FOV: 28,                   // narrow lens: flat, side-on, still real depth
-  DIST: { in: 18, mid: 27, out: 38 },      // dolly distances (Elad: "much more pulled out")
+  DIST: { in: 22, mid: 27, out: 38 },      // dolly distances (Elad: "much more pulled out")
   DOLLY_EASE: 1.2,           // how fast the dolly moves (per second)
   LEAD_X: 3.2,               // look ahead of the turtle
   ROOF_FRAME: 0.16,          // screen centre this x dist above the roof -> roof in the lower third
   LOOK_DOWN: 0.10,           // camera this x dist above its aim point: a slight look down
-  FOLLOW_Y: 3,
+  FOLLOW_Y: 6.5,            // how fast the camera chases the roof height (was 3: he dropped out of the bottom of the screen)
+  LOW_LIMIT: 0.17,          // HARD limit: his feet are never lower than this x dist below the screen centre
+  TOP_LIMIT: 0.19,          // ... and his head never higher than this above it
 };
 
 export const RUN = {

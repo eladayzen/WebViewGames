@@ -219,6 +219,7 @@ function boot() {
       state: () => state, lives: () => lives, score: runScore, p: runner.p, track,
       setAutopilot: (v) => { autopilot = !!v; }, setHighRoad: (v) => { highRoad = !!v; }, setInvincible: (v) => { invincible = !!v; },
       skipCountdown: () => { countdownT = 0; }, thresholds,
+      screen: () => renderer.screenOf(runner.p),
       warp: (x) => {                                  // dev: jump ahead to test late-game content
         track.ensure(x + 160, -Infinity);
         const r = track.roofAt(x) || track.nextRoof(x); const q = runner.p;
