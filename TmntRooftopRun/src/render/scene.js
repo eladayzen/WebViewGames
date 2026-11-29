@@ -27,8 +27,9 @@ const URL_OF = import.meta.glob('../assets/*.webp', { eager: true, query: '?url'
 const url = (n) => URL_OF[`../assets/${n}.webp`];
 
 // sampled from the concept: warm apricot overhead, gold at the horizon
-const SKY = [[0, '#e9925a'], [0.35, '#f2a967'], [0.7, '#f8c785'], [1, '#fbdca6']];
-const FOG = 0xf6c88e;
+// NIGHT: deep indigo overhead, a hot magenta glow at the horizon
+const SKY = [[0, '#070618'], [0.35, '#160c45'], [0.7, '#3d1666'], [1, '#c02a6e']];
+const FOG = 0x30164f;
 
 function hash(a, b) {
   let h = Math.imul(a ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(b + 0x632be5ab, 0xc2b2ae35);
@@ -55,9 +56,9 @@ export function createScene(canvas, world, runner) {
   scene.add(camera);
 
   // light: warm low sun from the front-left, a warm fill, a hot rim from behind
-  scene.add(new THREE.HemisphereLight(0xfff0dc, 0x8a6a5a, 2.3));
-  const sun = new THREE.DirectionalLight(0xffd29a, 2.8); sun.position.set(-5, 6, 12); scene.add(sun);
-  const rim = new THREE.DirectionalLight(0xffa860, 3.2); rim.position.set(9, 4, -10); scene.add(rim);
+  scene.add(new THREE.HemisphereLight(0x7080ff, 0x2a0e44, 1.9));
+  const sun = new THREE.DirectionalLight(0x5fe4ff, 2.6); sun.position.set(-5, 6, 12); scene.add(sun);
+  const rim = new THREE.DirectionalLight(0xff2f9c, 4.0); rim.position.set(9, 4, -10); scene.add(rim);
 
   // ---------------------------------------------------------------- textures
   const loader = new THREE.TextureLoader();
@@ -125,8 +126,8 @@ export function createScene(canvas, world, runner) {
   const glowTex = (() => {
     const c = document.createElement('canvas'); c.width = c.height = 256;
     const g = c.getContext('2d'); const gr = g.createRadialGradient(128, 128, 0, 128, 128, 128);
-    gr.addColorStop(0, 'rgba(255,246,214,0.95)'); gr.addColorStop(0.18, 'rgba(255,226,160,0.6)');
-    gr.addColorStop(0.5, 'rgba(255,196,120,0.18)'); gr.addColorStop(1, 'rgba(255,180,110,0)');
+    gr.addColorStop(0, 'rgba(255,200,240,0.95)'); gr.addColorStop(0.18, 'rgba(255,90,190,0.6)');
+    gr.addColorStop(0.5, 'rgba(160,60,230,0.2)'); gr.addColorStop(1, 'rgba(90,40,200,0)');
     g.fillStyle = gr; g.fillRect(0, 0, 256, 256);
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
   })();
@@ -135,18 +136,55 @@ export function createScene(canvas, world, runner) {
   glow.renderOrder = -10;
   camera.add(glow);
 
+  // NEON SPOTS: soft additive pools of cyan / magenta / amber light on the mid-distance city,
+  // placed by hash on a slot grid per depth (so they scroll with real parallax). They do not
+  // need a source -- they are there for the mood. Some flicker.
+  const neonTex = (() => {
+    const c = document.createElement('canvas'); c.width = c.height = 128;
+    const g = c.getContext('2d'), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+    gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.2, 'rgba(255,255,255,0.55)'); gr.addColorStop(0.55, 'rgba(255,255,255,0.12)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  })();
+  const NEON_COL = [0x19e6ff, 0xff2fa8, 0xffb23a, 0x9a5cff, 0x2cff9a];
+  const neonMats = NEON_COL.map((col) => new THREE.MeshBasicMaterial({ map: neonTex, color: col, transparent: true, opacity: 0.9, depthWrite: false, fog: false, blending: THREE.AdditiveBlending }));
+  const neonPool = [];
+  let neonUsed = 0;
+  function neonPut(x, y, z, size, ci, a) {
+    let m = neonPool[neonUsed];
+    if (!m) { m = neonPool[neonUsed] = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), neonMats[0]); m.renderOrder = -2; scene.add(m); }
+    neonUsed++;
+    m.material = neonMats[ci]; m.visible = true; m.position.set(x, y, z); m.scale.set(size, size * 0.8, 1);
+    m.userData.a = a;
+  }
+  // two sweeping searchlight beams, riding with the camera
+  const beamTex = (() => {
+    const c = document.createElement('canvas'); c.width = 64; c.height = 256;
+    const g = c.getContext('2d'), gr = g.createLinearGradient(0, 256, 0, 0);
+    gr.addColorStop(0, 'rgba(255,255,255,0.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.beginPath(); g.moveTo(26, 256); g.lineTo(38, 256); g.lineTo(64, 0); g.lineTo(0, 0); g.closePath(); g.fill();
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  })();
+  const beams = [0x19e6ff, 0xff2fa8].map((col, i) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0),
+      new THREE.MeshBasicMaterial({ map: beamTex, color: col, transparent: true, opacity: 0.22, depthWrite: false, depthTest: false, fog: false, blending: THREE.AdditiveBlending }));
+    m.renderOrder = -9; camera.add(m); m.userData.i = i; return m;
+  });
+  // a violet-magenta spot that rides with the turtle so he always pops
+  const heroLight = new THREE.PointLight(0xb58cff, 55, 16, 1.5); scene.add(heroLight);
+
   // ---------------------------------------------------------------- distant layers
   // name pools are per layer so each layer can carry its own haze tint
   const LAYERS = [
-    { id: 1, z: -520, kind: 'cloud', slot: 130, tint: 0xffffff },
-    { id: 2, z: -380, kind: 'sky', slot: 120, h: [100, 140], base: -45, tint: 0xf7dcc4, noFog: true },
-    { id: 3, z: -300, kind: 'bridge', slot: 700, h: [38, 38], base: -14, tint: 0xf2d2b6, noFog: true },
-    { id: 4, z: -240, kind: 'sky', slot: 110, h: [70, 95], base: -32, tint: 0xffffff, noFog: true },
+    { id: 1, z: -520, kind: 'cloud', slot: 130, tint: 0x9a7ae0 },
+    { id: 2, z: -380, kind: 'sky', slot: 120, h: [100, 140], base: -45, tint: 0x8a6ad8, noFog: true },
+    { id: 3, z: -300, kind: 'bridge', slot: 700, h: [38, 38], base: -14, tint: 0x7a5ac4, noFog: true },
+    { id: 4, z: -240, kind: 'sky', slot: 110, h: [70, 95], base: -32, tint: 0x6a60d8, noFog: true },
     // mid buildings sit BELOW the skyline band, as in the concept: their roofs
     // land around the play roof line, so the skyline stays the horizon
-    { id: 5, z: -120, kind: 'bld', slot: 25, h: [26, 36], base: -30, tint: 0xf3d3b8 },
-    { id: 7, z: -85, kind: 'bld', slot: 24, h: [22, 31], base: -27, tint: 0xeccaa9 },
-    { id: 6, z: -55, kind: 'bld', slot: 21, h: [18, 26], base: -24, tint: 0xe6b894 },
+    { id: 5, z: -120, kind: 'bld', slot: 25, h: [26, 36], base: -30, tint: 0x5a66e0 },
+    { id: 7, z: -85, kind: 'bld', slot: 24, h: [22, 31], base: -27, tint: 0x4c58d0 },
+    { id: 6, z: -55, kind: 'bld', slot: 21, h: [18, 26], base: -24, tint: 0x404ac0 },
   ];
   for (const L of LAYERS) {
     const mk = (n, o) => pool(spriteMat(tex[n], { color: L.tint, depthWrite: L.kind === 'bld', fog: !L.noFog, ...o }));
@@ -182,7 +220,7 @@ export function createScene(canvas, world, runner) {
     const g = fillTex.image.getContext('2d'), gr = g.createLinearGradient(0, 0, 0, 256);
     const t = LAYERS[1].tint, tr = ((t >> 16) & 255) / 255, tg = ((t >> 8) & 255) / 255, tb = (t & 255) / 255;
     const c0 = [HAZE.r * tr, HAZE.g * tg, HAZE.b * tb];
-    const mix = (k) => `rgb(${c0.map((v, i) => Math.round(v * (1 - k) + [96, 52, 42][i] * k)).join(',')})`;
+    const mix = (k) => `rgb(${c0.map((v, i) => Math.round(v * (1 - k) + [18, 8, 46][i] * k)).join(',')})`;
     gr.addColorStop(0, mix(0)); gr.addColorStop(0.25, mix(0.18)); gr.addColorStop(0.6, mix(0.55)); gr.addColorStop(1, mix(0.8));
     g.fillStyle = gr; g.fillRect(0, 0, 4, 256); fillTex.needsUpdate = true; fillPainted = true;
   }
@@ -195,8 +233,8 @@ export function createScene(canvas, world, runner) {
   // mid buildings (it is camera-fixed but depth-tested, so it only darkens what is behind them).
   const shadeTex = (() => {
     const t = canvasTex2(4, 256), g = t.image.getContext('2d'), gr = g.createLinearGradient(0, 0, 0, 256);
-    gr.addColorStop(0, 'rgba(120,66,48,0)'); gr.addColorStop(0.42, 'rgba(120,66,48,0)');
-    gr.addColorStop(0.62, 'rgba(112,60,46,0.42)'); gr.addColorStop(1, 'rgba(84,42,36,0.78)');
+    gr.addColorStop(0, 'rgba(40,16,84,0)'); gr.addColorStop(0.42, 'rgba(40,16,84,0)');
+    gr.addColorStop(0.62, 'rgba(34,14,76,0.5)'); gr.addColorStop(1, 'rgba(14,6,40,0.85)');
     g.fillStyle = gr; g.fillRect(0, 0, 4, 256); t.needsUpdate = true; return t;
   })();
   const canyonShade = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: shadeTex, transparent: true, fog: false, depthWrite: false }));
@@ -208,7 +246,29 @@ export function createScene(canvas, world, runner) {
     { const dd = 190, hh = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * dd;
       canyonShade.position.set(0, 0, -dd); canyonShade.scale.set(hh * camera.aspect * 1.05, hh * 1.05, 1); }
     cityFill.position.set(camera.position.x, -62, -396); cityFill.scale.set(1600, 120, 1);
-    // the sun glow, in camera space: far, a little right, low over the skyline
+    { // neon spots on three depths + the searchlights
+      neonUsed = 0;
+      for (const [z, slot, id] of [[-120, 17, 31], [-85, 13, 32], [-55, 11, 33]]) {
+        const [a, b] = visibleX(z, 1.3);
+        for (let i = Math.floor(a / slot) - 1; i <= Math.ceil(b / slot) + 1; i++) {
+          const r = (k) => hash(id * 131 + k, i);
+          if (r(1) < 0.35) continue;
+          const flick = r(5) < 0.3 ? 0.55 + 0.45 * Math.sin(time * (3 + r(6) * 5) + r(7) * 6) : 1;
+          neonPut(i * slot + (r(2) - 0.5) * slot, -6 + r(3) * 34, z + 3, 10 + r(4) * 16, Math.floor(r(8) * NEON_COL.length), flick);
+        }
+      }
+      for (let k = neonUsed; k < neonPool.length; k++) neonPool[k].visible = false;
+      for (let k = 0; k < neonUsed; k++) neonPool[k].material.opacity = 0.9 * neonPool[k].userData.a;
+      const bh = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * 200;
+      for (const m of beams) {
+        const i = m.userData.i;
+        m.position.set(bh * camera.aspect * (i ? 0.55 : -0.5), -bh * 0.6, -200);
+        m.rotation.z = (i ? 1 : -1) * 0.35 + Math.sin(time * 0.35 + i * 2.1) * 0.5;
+        m.scale.set(bh * 0.55, bh * 2.1, 1);
+      }
+      const hp = runner.p; heroLight.position.set(hp.x + 1.5, hp.y + 2.6, 4.5);
+    }
+    // the moon glow, in camera space: far, a little right, low over the skyline
     const vh = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * 100;
     glow.position.set(vh * camera.aspect * 0.18, vh * 0.05, -100); glow.scale.setScalar(vh * 1.9);
 
@@ -274,20 +334,20 @@ export function createScene(canvas, world, runner) {
   }
 
   const ROOF_FRONT = 1.6, ROOF_BACK = -4.5;            // roof slab depth (z)
-  const playFacade = facadePool(new THREE.MeshLambertMaterial({ map: tex.facade, color: 0xf2dccb }));
+  const playFacade = facadePool(new THREE.MeshLambertMaterial({ map: tex.facade, color: 0xa0a8ff }));
   const playCornice = facadePool(new THREE.MeshLambertMaterial({ map: tex.cornice, transparent: true, alphaTest: 0.1 }));
   // the roof top: warm tan tar, lit by the low sun, a soft darker band at the back
   const roofTex = (() => {
     const c = document.createElement('canvas'); c.width = 8; c.height = 64;
     const g = c.getContext('2d'); const gr = g.createLinearGradient(0, 0, 0, 64);
-    gr.addColorStop(0, '#6e4636'); gr.addColorStop(0.4, '#94664f'); gr.addColorStop(1, '#ad7d60');
+    gr.addColorStop(0, '#1a1240'); gr.addColorStop(0.4, '#34246a'); gr.addColorStop(1, '#5a3c96');
     g.fillStyle = gr; g.fillRect(0, 0, 8, 64);
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
   })();
   const roofTopGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0.5, 0, 0.5);
   const roofTopMat = new THREE.MeshBasicMaterial({ map: roofTex });
   const roofTops = [];
-  const sideMat = new THREE.MeshLambertMaterial({ color: 0x6a3a2c, side: THREE.DoubleSide });
+  const sideMat = new THREE.MeshLambertMaterial({ color: 0x1c1448, side: THREE.DoubleSide });
   const sideGeo = new THREE.PlaneGeometry(1, 1).rotateY(Math.PI / 2).translate(0, -0.5, 0.5);
   const roofSides = [];
   const playTowers = pool(spriteMat(tex.tower));
@@ -339,7 +399,7 @@ export function createScene(canvas, world, runner) {
     g.strokeStyle = '#3a1010'; g.lineWidth = 3; g.beginPath(); g.arc(64, 64, 60, 0, 7); g.stroke();
   });
   const litMat = (map, extra = {}) => new THREE.MeshLambertMaterial({ map, emissive: 0x5a3a28, ...extra });
-  const metalMat = new THREE.MeshLambertMaterial({ color: 0x4a3a34, emissive: 0x2a1a14 });
+  const metalMat = new THREE.MeshLambertMaterial({ color: 0x2c2650, emissive: 0x120c30 });
   function objPool(make) {
     const items = []; let used = 0;
     return {
@@ -417,7 +477,7 @@ export function createScene(canvas, world, runner) {
   const alleyTex = (() => {
     const c = document.createElement('canvas'); c.width = 4; c.height = 128;
     const g = c.getContext('2d'); const gr = g.createLinearGradient(0, 0, 0, 128);
-    gr.addColorStop(0, 'rgba(150,86,64,0.78)'); gr.addColorStop(0.12, 'rgba(104,54,44,0.95)'); gr.addColorStop(1, 'rgba(34,15,16,1)');
+    gr.addColorStop(0, 'rgba(120,40,150,0.8)'); gr.addColorStop(0.12, 'rgba(50,20,100,0.95)'); gr.addColorStop(1, 'rgba(8,4,24,1)');
     g.fillStyle = gr; g.fillRect(0, 0, 4, 128);
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
   })();
