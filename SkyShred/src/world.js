@@ -333,6 +333,16 @@ export class LegWorld {
   _rings() {
     const leg = this.leg;
     const mat = new THREE.MeshBasicMaterial({ color: 0x66ffe6, transparent: true, opacity: 0.9 });
+    this.gates = [];
+    for (const gp of leg.gatePlan || []) {            // the skate ring: a big magenta / gold portal
+      const g = new THREE.Group(), R = 11;
+      g.add(new THREE.Mesh(new THREE.TorusGeometry(R, 0.9, 10, 44), new THREE.MeshBasicMaterial({ color: 0xffb04a })));
+      const r2 = new THREE.Mesh(new THREE.TorusGeometry(R * 0.82, 0.38, 8, 44), new THREE.MeshBasicMaterial({ color: 0xff4fd8 })); g.add(r2);
+      g.add(new THREE.Mesh(new THREE.CircleGeometry(R * 0.8, 36), new THREE.MeshBasicMaterial({ color: 0xff8be8, transparent: true, opacity: 0.22, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false })));
+      const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW, color: 0xffa8e8, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.8 })); halo.scale.set(R * 6, R * 6, 1); g.add(halo);
+      leg.at(gp.s, 0, _t); g.position.set(_t.x, leg.pathYAt(gp.s) + leg.tubeY(0) + 0.2, _t.z); g.rotation.y = -leg.hdgAt(gp.s);
+      this.group.add(g); this.gates.push({ s: gp.s, mesh: g, spin: r2, R, got: false });
+    }
     for (const rp of leg.ringPlan) {
       const r = new THREE.Mesh(new THREE.TorusGeometry(rp.r, 0.34, 6, 30), mat);
       leg.at(rp.s, rp.lat, _t); r.position.set(_t.x, leg.pathYAt(rp.s) + leg.tubeY(rp.lat) + 0.2 + rp.dy, _t.z); r.rotation.y = -leg.hdgAt(rp.s);
@@ -356,6 +366,7 @@ export class LegWorld {
   update(dt, t, s = 0, edge = 0) {
     if (this.tubeMats) for (const m of this.tubeMats) { m.uniforms.uS.value = s; m.uniforms.uEdge.value = edge; }
     for (const th of this.thrusters) { const k = 1 + Math.sin(t * 17 + th.position.z * 0.7 + th.position.x) * 0.07; th.material.opacity = 0.85 + (k - 1) * 1.5; }
+    for (const gt of this.gates || []) { gt.spin.rotation.z += dt * 1.6; gt.mesh.children[0].rotation.z -= dt * 0.5; }
     for (let i = 0; i < this.rotors.length; i++) this.rotors[i].rotation.y += dt * 11;
     for (const o of this.orbs) if (!o.got) { o.g.rotation.y += dt * 2.4; o.g.rotation.z += dt * 1.1; }
     for (let i = this.falling.length - 1; i >= 0; i--) {

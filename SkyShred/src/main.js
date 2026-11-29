@@ -8,6 +8,7 @@ import { OpenWorld, THEMES, PORTAL_R, wrapPi } from './open.js';
 import { Combat, GUN } from './combat.js';
 import { EnemyFire } from './enemy.js';
 import { Input } from './input.js';
+import { SkateWorld, SK } from './skate.js';
 import { clamp, lerp, damp, smoothstep, easeInOut, mulberry32 } from './util.js';
 
 const Q = new URLSearchParams(location.search);
@@ -174,7 +175,72 @@ function emitTrail(dt) {
     combat.particles.emit(_tp, _tv.set((Math.random() - 0.5) * 0.8, (Math.random() - 0.5) * 0.8, 0), [0.93, 0.95, 1], 1.3, 0.38 + Math.random() * 0.2, 0, 0.2);
   }
 }
+// ── SKATE mode (see skate.js) ──
+let skateW = null;
+function beginSkate(gate) {
+  G.skate = { state: 'in', t: 0, gate, vy: 0 }; G.skCombo = 0; G.skCount = (G.skCount || 0) + 1;
+  rider.setMode('skate'); banner('SKATE!', '#ff8be8'); G.fovKick = Math.max(G.fovKick, 10); G.shake = Math.max(G.shake, 0.4);
+  award(500, G.pos.clone(), 'SKATE RING +500');
+}
+function enterSkate() {
+  const S = G.skate;
+  skateW = new SkateWorld(scene, G.legIdx * 5 + G.skCount);
+  G.world.group.visible = false; if (G.prevWorld) G.prevWorld.group.visible = false;
+  for (const d of combat.drones) d.g.visible = false;
+  S.state = 'ride'; S.t = 0; G.phase = 'skate';
+  G.px = 0; G.pz = 14; G.deckY = 0; G.v = SK.SPEED; G.latV = 0; G.skWallUp = false; G.skWall = 1;
+  rider.setMode('skate'); rider.root.position.set(0, 0, G.pz); G.camInit = false; G.camMix = 0; clouds.reset(new THREE.Vector3(0, 0, G.pz));
+  banner('SMASH THE GOLD - DODGE THE RED', '#ffd24a');
+}
+function leaveSkate() {
+  const S = G.skate;
+  skateW.dispose(); skateW = null;
+  G.world.group.visible = true; if (G.prevWorld) G.prevWorld.group.visible = true;
+  for (const d of combat.drones) d.g.visible = true;
+  G.phase = 'glide'; G.s = S.gate.s + 30; G.lat = 0; G.latV = 0; G.nudge = 0; G.v = 34; G.skate = null; G.skWallUp = false;
+  G.camInit = false; G.camMix = 1; G.pp.copy(G.pos); rider.setMode('glide'); rider.root.rotation.z = 0;
+  banner('BACK IN THE SKY!', '#9fe8ff');
+}
+const _ep = new THREE.Vector3(); let _smT = 0;
+function updateSkate(dt, lean) {
+  const S = G.skate; S.t += dt;
+  const W2 = SK.W / 2 - 2.4;
+  let lv = lean * 24;
+  const e = smoothstep(W2 * 0.72, W2, Math.abs(G.px)); if (lv * G.px > 0) lv *= Math.pow(1 - e, 1.5);
+  G.latV = damp(G.latV, lv, 7, dt);
+  G.px = clamp(G.px + G.latV * dt, -W2, W2);
+  G.v = damp(G.v, SK.SPEED, 1.2, dt); G.pz -= G.v * dt;
+  const z0 = -SK.LEN + 26;
+  if (S.state === 'ride') {
+    if (G.pz < z0) G.deckY = 4.6 * clamp((z0 - G.pz) / 26, 0, 1);
+    if (G.pz < -SK.LEN + 1) { S.state = 'launch'; S.t = 0; S.vy = 17; rider.setMode('glide'); banner('LAUNCH!', '#ffd24a'); G.fovKick = Math.max(G.fovKick, 10); }
+    skateW.update(dt, G.px, G.pz, (it) => {
+      if (it.kind === 'bad') {
+        G.skCombo = 0; G.v = Math.max(20, G.v - 6); G.shake = Math.max(G.shake, 0.7);
+        award(0, it.g.position.clone().add(new THREE.Vector3(0, 2.5, 0)), 'BUMP - COMBO LOST'); combat.particles.burst(it.g.position, 22, 16, [1, 0.3, 0.25], 0.5, 1.6);
+      } else {
+        G.skCombo++; const m = 1 + Math.min(G.skCombo, 24) * 0.1, pts = Math.round(it.pts * m);
+        award(pts, it.g.position.clone().add(new THREE.Vector3(0, 2, 0)), it.kind === 'orb' ? '+' + pts : (it.kind === 'bot' ? 'BOT +' : 'SMASH +') + pts + (G.skCombo > 3 ? ' x' + G.skCombo : ''));
+        combat.particles.burst(it.g.position, it.kind === 'orb' ? 10 : 34, it.kind === 'orb' ? 8 : 20, it.kind === 'bot' ? [0.4, 0.95, 1] : [1, 0.8, 0.3], 0.5, it.kind === 'orb' ? 1.2 : 2);
+        G.v = Math.min(46, G.v + (it.kind === 'orb' ? 0.6 : 2)); if (it.kind !== 'orb') { G.shake = Math.max(G.shake, 0.35); G.fovKick = Math.max(G.fovKick, 4); }
+      }
+    });
+  } else if (S.state === 'launch') {
+    S.vy -= 26 * dt; G.deckY += S.vy * dt; G.skWallUp = S.t > 0.85;
+    if (S.t > 1.45) { leaveSkate(); return; }
+  }
+  if (S.state === 'ride') G.skWallUp = false;
+  const bank = clamp(-G.latV * 0.02, -0.4, 0.4);
+  rider.root.position.set(G.px, G.deckY, G.pz);
+  rider.update(dt, G.t, { yaw: 0, pitch: 0, roll: 0 }, 1);
+  rider.root.rotation.z = bank; rider.root.rotation.x = S.state === 'launch' ? clamp(S.vy * 0.02, -0.3, 0.4) : 0;
+  // hoverboard smoke from the twin engines
+  _smT += dt;
+  if (rider.boardT > 0.6 && _smT > 0.012) { _smT = 0; for (const n of rider.engines) { n.getWorldPosition(_ep); combat.particles.emit(_ep, _tv.set((Math.random() - 0.5) * 0.7, 0.2 + Math.random() * 0.4, 0), [0.93, 0.95, 1], 1.1, 0.34 + Math.random() * 0.16, 0, 0.22); } }
+  combat.updateEffects(dt);
+}
 function autoUp() {
+  { const gt = G.world.gates && G.world.gates.find((q) => !q.got && q.s > G.s + 2 && q.s < G.s + 200); if (gt && !combat.lockTarget) return clamp((gt.mesh.position.y - G.y) * 0.12, -1, 1); }
   const t = combat.lockTarget || combat.drones.filter((d) => d.alive && d.on && d.dist < 200 && !d.static).sort((a, b) => a.dist - b.dist)[0];
   let ty = null;
   if (t) ty = t.g.position.y; else { const r = G.world.rings.find((q) => !q.got && q.s > G.s + 4); if (r) ty = r.mesh.position.y; }
@@ -198,8 +264,15 @@ function autoLean() {
     for (const f of combat.foes) if (f.alive && f.z < G.pz - 1 && f.z > bz) { bz = f.z; best = f; }
     return best ? clamp((best.x - G.px) * 0.5, -1, 1) : 0;
   }
+  if (G.phase === 'skate' && skateW) {
+    let best = null; for (const it of skateW.items) if (it.alive && it.kind !== 'bad' && it.z < G.pz - 2 && it.z > G.pz - 70 && (!best || it.z > best.z)) best = it;
+    let tx = best ? best.x : 0;
+    for (const it of skateW.items) if (it.alive && it.kind === 'bad' && it.z < G.pz - 2 && it.z > G.pz - 32 && Math.abs(tx - it.x) < it.hw + 3) tx = it.x + (tx >= it.x ? 1 : -1) * (it.hw + 3.5);
+    return clamp((tx - G.px) * 0.5, -1, 1);
+  }
   if (G.phase === 'glide') {
     if (G.loopOn) return 0;
+    { const gt = G.world.gates && G.world.gates.find((q) => !q.got && q.s > G.s + 2 && q.s < G.s + 200); if (gt && !combat.lockTarget) return clamp(-G.lat * 0.25, -1, 1); }
     let aim = null;
     const t = combat.lockTarget || combat.drones.filter((d) => d.alive && d.on && d.dist < 260).sort((a, b) => a.dist - b.dist)[0];
     const orb = G.world.orbs.find((o) => !o.got && o.s > G.s + 2 && o.s < G.s + 150);
@@ -311,6 +384,15 @@ function updateGlide(dt, lean) {
     }
   }
   for (const r of G.world.rings) if (r.mesh.visible && G.s > r.s + 5) r.mesh.visible = false;
+  // the skate ring
+  if (!G.skate) for (const gt of G.world.gates || []) {
+    if (gt.got || !(prev < gt.s && G.s >= gt.s)) continue;
+    if (Math.abs(G.lat) < gt.R - 1.5 && Math.abs(G.y - gt.mesh.position.y) < gt.R - 1.5) { gt.got = true; beginSkate(gt); }
+  }
+  if (G.skate && G.skate.state === 'in') {
+    const S = G.skate; S.t += dt; G.skWallUp = S.t > 0.75;
+    if (S.t > 1.3) enterSkate();
+  }
   // loop power-ups
   for (const o of G.world.orbs) if (!o.got && prev < o.s && G.s >= o.s && Math.abs(G.lat - o.lat) < 5.6) {
     o.got = true; o.g.visible = false; combat.particles.burst(o.g.position, 30, 18, [1, 0.85, 0.4], 0.6, 1.8);
@@ -498,8 +580,8 @@ function updateCamera(dt) {
   const k = easeInOut(G.camMix);
   // run rig follows the rider wherever he is (also mid-dive, so we see him leave the ledge)
   const rx = gl ? G.pos.x : G.px, ry = gl ? G.pos.y - HIP : G.deckY, rz = gl ? G.pos.z : G.pz;
-  runTgt.set(rx * 0.85, ry + 3.5, rz + 8.6);
-  runLook.set(rx * 0.85, ry + 1.5, rz - 15);
+  if (G.phase === 'skate') { runTgt.set(rx * 0.8, ry + 3.5, rz + 8.0); runLook.set(rx * 0.8, ry + 1.3, rz - 24); }
+  else { runTgt.set(rx * 0.85, ry + 3.5, rz + 8.6); runLook.set(rx * 0.85, ry + 1.5, rz - 15); }
   // flight rig
   let fovG = 72;
   if (gl) {
@@ -553,13 +635,13 @@ function L_surf(cp) {
 function updateHud(dt) {
   $('score').textContent = Math.floor(G.score).toLocaleString();
   const gl = flying();
-  $('speed').textContent = Math.round((gl ? G.v : T.runSpeed) * 3.6) + ' KM/H';
+  $('speed').textContent = Math.round((gl || G.phase === 'skate' ? G.v : T.runSpeed) * 3.6) + ' KM/H';
   $('progress').style.visibility = G.leg || G.open ? 'visible' : 'hidden';
   if (G.open) { $('prog-dive').textContent = 'SKY ' + (G.level + 1); $('prog-land').textContent = 'PORTAL'; }
   else if (G.leg) { $('prog-dive').textContent = 'LEG ' + (G.legIdx + 1); $('prog-land').textContent = 'NEXT'; }
   hpEl.style.display = gl && !G.open && CHASE_FEATURE ? 'block' : 'none'; hpEl.firstChild.style.width = clamp(G.hp, 0, 100) + '%';
   hurtEl.style.opacity = String(clamp(G.hurtT, 0, 1) * 0.85);
-  const frac = G.open ? clamp(G.lvDist / ow.portalDist(), 0, 1) : G.phase !== 'glide' ? clamp(-G.pz / DECK_LEN, 0, 1) * 0.12 * (G.phase === 'title' ? 0 : 1) : gl ? 0.12 + 0.88 * clamp(G.s / G.leg.L, 0, 1) : 1;
+  const frac = G.phase === 'skate' ? clamp(-G.pz / SK.LEN, 0, 1) * 0.5 + 0.25 : G.open ? clamp(G.lvDist / ow.portalDist(), 0, 1) : G.phase !== 'glide' ? clamp(-G.pz / DECK_LEN, 0, 1) * 0.12 * (G.phase === 'title' ? 0 : 1) : gl ? 0.12 + 0.88 * clamp(G.s / G.leg.L, 0, 1) : 1;
   $('prog-fill').style.width = (frac * 100) + '%';
   const ret = $('reticle');
   ret.classList.toggle('on', gl && (!!combat.anyTarget || !!combat.candidate));
@@ -596,7 +678,7 @@ function updateHud(dt) {
       if (G.s > G.leg.L - 90) w = smoothstep(G.leg.L - 90, G.leg.L - 14, G.s);
       else if (G.legIdx > 0 && G.s < 70) w = 1 - smoothstep(12, 70, G.s);
     }
-    $('cloudwall').style.opacity = String(w); }
+    $('cloudwall').style.opacity = String(Math.max(w, G.skWall || 0)); }
   const sk = $('skim');
   const low = gl && G.h < T.skimH - 3;
   sk.classList.toggle('on', low);
@@ -640,8 +722,10 @@ function frame(now) {
     if (G.open && G.phase === 'title') updateOpen(dt, 0);
     else if (G.phase === 'run' || G.phase === 'title') updateRun(dt, lean);
     else if (G.phase === 'glide') updateGlide(dt, lean);
+    else if (G.phase === 'skate') updateSkate(dt, lean);
     else if (G.phase === 'open') updateOpen(dt, lean);
     else if (G.phase === 'drop') updateDrop(dt, lean);
+    G.skWall = G.skWallUp ? Math.min(1, (G.skWall || 0) + dt / 0.5) : Math.max(0, (G.skWall || 0) - dt / 0.7);
     updateCamera(dt);
     if (G.world) G.world.update(dt, G.t, G.s, G.phase === 'glide' ? (G.edgeF || 0) : 0);
     clouds.update(flying() ? G.pos : _cp.set(G.px, G.deckY, G.pz), camera.position);

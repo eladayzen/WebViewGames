@@ -14,7 +14,7 @@ export const DECK_BACK = 9;
 export const DECK_W = 15;
 export const LAND_Z = 8;           // the touchdown point sits this far in front of the landing deck's rear section
 export const TUBE_R = 46;            // the lane is a tube: sliding sideways rides up its wall (a circle of this radius)
-const CLEAR = { dive: 90, rings: 62, fight: 48, drop: 26, raid: 44, skim: 46, chase: 48, plunge: 52, diveout: 50, pullup: 38 };   // how far under the tube's bottom the ground is
+const CLEAR = { dive: 90, rings: 62, fight: 48, drop: 26, raid: 44, skim: 46, chase: 48, gate: 46, plunge: 52, diveout: 50, pullup: 38 };   // how far under the tube's bottom the ground is
 export const CHASE_FEATURE = false;   // pilots on your tail + the loop power-up: paused for now (code kept)
 export const DS = 2;               // table step, metres
 export const LAT_MAX = 30;         // how far either side of the centreline the glider may go (a soft edge, see main.js)
@@ -28,12 +28,14 @@ const DROP = { kind: 'drop', slope: -0.33, scen: 'sparse', rings: { gap: 62, amp
 // coming out of the cloud bank: keep diving for about two seconds, then a long pull-up that levels out -- a moment to adjust
 const DIVEOUT = { kind: 'diveout', len: 130, slope: -0.95, scen: 'sparse' };
 const PULLUP = { kind: 'pullup', len: 150, slope: 0.04, scen: 'sparse' };
+const GATE = { kind: 'gate', len: 240, slope: -0.14, scen: 'sparse', gate: true, hint: 'SKATE RING - FLY THROUGH IT!' };
 const PLUNGE = { kind: 'plunge', len: 160, slope: -1.25, scen: 'sparse' };
 const LEG0 = [
   { kind: 'dive',  len: 170, slope: -0.17, scen: 'sparse', hint: 'LEAN TO STEER' },
   { kind: 'rings', len: 620, slope: -0.11, scen: 'sparse', rings: { gap: 100, amp: 8, r: 7.2 }, turn: 0.5, hint: 'FLY THROUGH THE RINGS' },
   { ...DROP, len: 150, hint: 'DROP!' },
   { kind: 'fight', len: 300, slope: -0.09, scen: 'sparse', cap: 1, one: true, turn: -0.5, hint: 'ENEMY AHEAD - AIM!' },
+  GATE,
   { ...DROP, len: 140, hint: 'DROP!' },
   { kind: 'raid',  len: 300, slope: -0.08, scen: 'sparse', ships: 1, turn: 0.9, hint: 'ENEMY SHIP - SHOOT ITS TARGETS' },
   { ...DROP, len: 140, hint: 'DROP!' },
@@ -44,6 +46,7 @@ const LEG0 = [
 const LEG_A = [
   DIVEOUT, PULLUP,
   { kind: 'skim',  len: 170, slope: -0.12, scen: 'sparse', hint: 'SKIM THE DECK - SHOOT THE CARGO' },
+  GATE,
   { kind: 'fight', len: 320, slope: -0.09, scen: 'sparse', turn: 0.8, rings: { gap: 110, amp: 10, r: 6.4 } },
   { kind: 'raid',  len: 440, slope: -0.08, scen: 'sparse', ships: 3, turn: -1.6, hint: 'RAID THE BASE' },
   { kind: 'fight', len: 380, slope: -0.10, scen: 'sparse', cap: 2, turn: 0.8 },
@@ -52,6 +55,7 @@ const LEG_A = [
 const LEG_B = [
   DIVEOUT, PULLUP,
   { kind: 'raid',  len: 460, slope: -0.08, scen: 'sparse', ships: 4, turn: 2.4, hint: 'RAID THE FLEET' },
+  GATE,
   { kind: 'fight', len: 300, slope: -0.09, scen: 'sparse', turn: -1.2, rings: { gap: 110, amp: 10, r: 6.4 } },
   { kind: 'fight', len: 380, slope: -0.10, scen: 'sparse', cap: 2, turn: -1.2 },
   { ...DROP, len: 150 },
@@ -90,6 +94,7 @@ export class Leg {
     const e = this.at(this.L, 0, {});
     this.O = { x: e.x, y: this.pathYAt(this.L), z: e.z + DECK_LEN };
     this.air = true; this.jink = 0.5; this.burst = 5; this.wideA = 1.2;
+    this.gatePlan = this.sections.filter((x) => x.gate).map((x) => ({ s: x.s0 + 120, got: false }));
     this._planRings();
     this._planStructs();
     this._planChase();

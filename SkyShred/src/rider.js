@@ -80,6 +80,7 @@ export class Rider {
 
     this._buildPack(model, k);
     this._buildStaff(k);
+    this._buildBoard();
   }
 
   _buildPack(model, k) {
@@ -167,6 +168,31 @@ export class Rider {
     this.staff = holder; this.staffInner = staff;
   }
 
+  // ── the hoverboard: pops out under his feet when he rides (mode 'skate'), twin engines at the back ──
+  _buildBoard() {
+    const lit = (c, e = 0) => new THREE.MeshLambertMaterial({ color: c, emissive: e, flatShading: true });
+    const board = new THREE.Group();
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.1, 2.1), lit(0x39426a, 0x12183a)); board.add(deck);
+    const trim = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.05, 2.14), lit(0x66f0ff, 0x2a8a9a)); trim.position.y = -0.07; board.add(trim);
+    for (const z of [-1, 1]) { const nose = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.1, 0.34), lit(0x59628a, 0x1a2040)); nose.position.set(0, 0.07, z * 1.1); nose.rotation.x = z * 0.4; board.add(nose); }
+    this.engines = [];
+    for (const sx of [-1, 1]) {
+      const e = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.2, 0.5, 8), lit(0x2a3150, 0x0a0e1c)); e.rotation.x = Math.PI / 2; e.position.set(sx * 0.2, -0.04, 1.2); board.add(e);
+      const n = new THREE.Object3D(); n.position.set(sx * 0.2, -0.04, 1.5); board.add(n); this.engines.push(n);
+    }
+    const under = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW, color: 0x66e6ff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.8 }));
+    under.scale.set(2.6, 2.6, 1); under.position.y = -0.25; board.add(under); this.boardGlow = under;
+    board.visible = false; this.root.add(board); this.board = board; this.boardT = 0;
+  }
+  _boardAt(t, time) {
+    const b = this.board; if (!b) return;
+    b.visible = t > 0.01;
+    const e = easeOutBack(clamp(t, 0, 1));
+    b.scale.setScalar(Math.max(0.01, e)); b.position.y = 0.16 - (1 - e) * 1.1 + Math.sin(time * 9) * 0.015 * t;
+    b.rotation.y = (1 - clamp(t, 0, 1)) * 2.4;
+    this.boardGlow.material.opacity = 0.6 + Math.sin(time * 15) * 0.12;
+  }
+
   // the wings unfold out of the pack and lock; d in 0..1
   _wingsAt(d, time) {
     const w = this.wings;
@@ -227,7 +253,7 @@ export class Rider {
   setMode(mode) {
     this.mode = mode;
     this.deployTarget = mode === 'glide' ? 1 : 0;
-    this.staff.visible = mode !== 'glide';
+    this.staff.visible = mode === 'run';
   }
 
   /** pose: { yaw, pitch, roll } */
@@ -239,6 +265,7 @@ export class Rider {
     if (this.deployTarget === 0 && this.deploy < 0.01) this.deploy = 0;
     this.flutter = this.deploy;
     this._wingsAt(this.deploy, time);
+    this.boardT = damp(this.boardT, this.mode === 'skate' ? 1 : 0, this.mode === 'skate' ? 5 : 9, dt); this._boardAt(this.boardT, time);
     const p = this.prone;
     this.root.rotation.y = pose.yaw;
     this.pivot.rotation.set(0, 0, 0);
@@ -247,6 +274,7 @@ export class Rider {
     // animation: glide uses the air pose, run uses the run cycle (unless an attack / roll is playing)
     if (!this.attackOn) {
       if (this.mode === 'glide') this.fade(this.actions.air, 0.2);
+      else if (this.mode === 'skate') this.fade(this.actions.ride, 0.2);
       else if (this.rolling) { /* roll plays itself, handed back below */ }
       else this.fade(this.actions.run, 0.12);
     }
