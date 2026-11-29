@@ -182,7 +182,7 @@ export function createWorld(seed = 1) {
     }
     let tail = pads[pads.length - 1].x1;
     // a second tier over one of the earlier pads: the climb
-    if ((heartDue() || forceTier2 || rnd() < 0.5) && pads.length >= 3) {
+    if ((heartDue() || forceTier2 || rnd() < 0.85) && pads.length >= 3) {
       const base = pads[Math.floor(rnd() * (pads.length - 2))];
       const len = rand(8, 10), x0 = base.x0 + 3;
       const top = { x0, x1: Math.min(x0 + len, r.x1 - 15), y: base.y + RISE, pad: true, tier2: true };
@@ -199,10 +199,47 @@ export function createWorld(seed = 1) {
     clearHazards(Math.min(pads[pads.length - 1].x1, tail) - 0.5, tail + HAZARD.PAD_DROP_CLEAR);
   }
 
+  /**
+   * SKYSCAPE: one long roof with 3-5 floating floors stacked above it, one jump apart (PAD_RISE),
+   * each floor a broken line of pads staggered so you can climb from any floor to the next and
+   * step off an end to drop to the one below. Every floor has pizza, enemies to slash and some
+   * pads that ride up and down (moving = true makes most of them).
+   */
+  function stackedFloors(moving) {
+    const RISE = HAZARD.PAD_RISE, T = (moving ? 2 : 3) + Math.floor(rnd() * (moving ? 3 : 3));   // 3-5 (shuttle 2-4)
+    const fallD = expectedSpeed(endX) * Math.sqrt((2 * (RISE * T + 1.5)) / G) + 3;       // walk off the top floor and you land this far on: the roof must still be there
+    const r = addRoof({ len: 34 + T * 15 + fallD, dy: 0 });
+    const xa = r.x0 + 4, xb = r.x1 - fallD;
+    let topPad = null;
+    for (let t = 1; t <= T; t++) {
+      let x = xa + (t - 1) * 8 + rand(0, 3);
+      const y = r.y + RISE * t;
+      while (x + 5 < xb) {
+        const len = Math.min(rand(6.5, 9.5), xb - x);
+        const pad = { x0: x, x1: x + len, y, pad: true };
+        const rides = moving ? rnd() < 0.8 : (t >= 2 && rnd() < 0.3);
+        if (rides) pad.mv = { y0: y, amp: rand(0.7, 1.1), per: rand(3.0, 4.2), ph: rnd() * Math.PI * 2 };
+        w.pads.push(pad);
+        if (!rides) {
+          for (let k = 1; k <= 2; k++) w.pizzas.push({ x: x + (len * k) / 3, y: y + CENTER + 0.1, taken: false });
+          if (t % 2 === 0 && len > 7 && rnd() < 0.55) w.foes.push({ x: x + len * 0.55, y, alive: true, ko: -1, t: rnd() * 10, shield: false });
+        }
+        if (t === T && (!topPad || len > topPad.x1 - topPad.x0) && !rides) topPad = pad;
+        x += len + rand(2.4, 4.2);
+      }
+    }
+    if (topPad && heartDue()) {
+      w.hearts.push({ x: (topPad.x0 + topPad.x1) / 2, y: topPad.y + CENTER + 0.2, taken: false });
+      nextHeartX = endX + rand(HAZARD.HEART_EVERY[0], HAZARD.HEART_EVERY[1]);
+    }
+    populate(r, 0.3);                                 // a little on the ground too (the low road)
+    addRoof({ len: rand(14, 20), dy: 0 });
+  }
+
   // ---------------------------------------------------------------- segments
   const segments = {
     normal() {
-      const route = segCount >= 3 && unlocked('pads') && (heartDue() || rnd() < 0.3);
+      const route = segCount >= 3 && unlocked('pads') && (heartDue() || rnd() < 0.6);
       const len = segCount < 3 ? rand(18, 26) : route ? rand(34, 46) : rand(GEN.ROOF_LEN[0], GEN.ROOF_LEN[1]);
       const r = addRoof({ len });
       if (segCount >= 2) populate(r, Math.min(0.9, 0.55 + endX / 3000));
@@ -210,7 +247,7 @@ export function createWorld(seed = 1) {
       if (route) padRoute(r);
     },
     breather() {
-      const route = unlocked('pads') && (heartDue() || rnd() < 0.5);
+      const route = unlocked('pads') && (heartDue() || rnd() < 0.85);
       const r = addRoof({ len: route ? rand(36, 46) : rand(28, 40), dy: 0 });
       hopTrails(r.x0 + 3, r.x1 - 3, r.y);
       if (route) padRoute(r);
@@ -330,6 +367,8 @@ export function createWorld(seed = 1) {
       }
       addRoof({ len: rand(12, 16), dy: 0 });
     },
+    tiers() { stackedFloors(false); },                // 3-5 floating floors above one long roof
+    shuttle() { stackedFloors(true); },               // the same, but the floors ride up and down
     lift() {                                          // a moving platform in a wide gap
       const v = expectedSpeed(endX);
       const A = HAZARD.LIFT_AMP, mid = endY - 0.3;
@@ -365,6 +404,8 @@ export function createWorld(seed = 1) {
       if (unlocked('drop') && endY > 2) opts.push(['drop', endY > 7 ? 90 : 30]);
       if (unlocked('zigzag') && Math.abs(endY) < 4) opts.push(['zigzag', 14]);
       if (unlocked('lanes')) opts.push(['lanes', 16]);
+      if (unlocked('tiers')) opts.push(['tiers', 44]);
+      if (unlocked('shuttle')) opts.push(['shuttle', 30]);
       if (unlocked('dojo')) opts.push(['dojo', 14]);
     }
     if (w.forced && segments[w.forced]) return w.forced;
@@ -386,6 +427,7 @@ export function createWorld(seed = 1) {
   /** Move the lifts; the runner calls this with its run clock. */
   function tick(t) {
     for (const r of w.roofs) if (r.lift) r.y = r.lift.y0 + r.lift.amp * Math.sin((t * Math.PI * 2) / r.lift.per + r.lift.ph);
+    for (const q of w.pads) if (q.mv) q.y = q.mv.y0 + q.mv.amp * Math.sin((t * Math.PI * 2) / q.mv.per + q.mv.ph);
   }
 
   /** Make sure the level reaches x; drop what is far behind `behind`. */

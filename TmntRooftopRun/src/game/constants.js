@@ -47,7 +47,7 @@ export const HAZARD = {
   PAD_DROP_CLEAR: 10,     // metres of hazard-free roof where he lands after walking off the last pad
   // distance (m) from the start where each kind first appears, so a new one turns up every ~15 s
   UNLOCK: { barrier: 70, overhead: 170, shield: 300, stairs: 120, chain: 150, lift: 220, gauntlet: 330, pads: 90, skyway: 200,
-    climb: 30, drop: 60, zigzag: 80, lanes: 100, dojo: 70 },     // the new sections: early, so they can be compared
+    climb: 30, drop: 60, zigzag: 80, lanes: 100, dojo: 70, tiers: 40, shuttle: 90 },     // the new sections: early, so they can be compared
   HEART_EVERY: [170, 290],     // metres between hearts; they only ever sit on the HIGHEST pads
 };
 

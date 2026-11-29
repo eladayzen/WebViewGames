@@ -21,7 +21,7 @@ import { Audio } from './systems/audio.js';
 import { submitRun, fetchBoard, resultSections } from './systems/scoreboard.js';
 
 const SEG_NAMES = { normal: 'Rooftops', breather: 'Breather', stairs: 'Stairway Down', chain: 'Hop Chain', gauntlet: 'Gauntlet', lift: 'Elevator', skyway: 'Skyway',
-  climb: 'Climb', drop: 'Cascade', zigzag: 'Zigzag', lanes: 'Two Lanes', dojo: 'Dojo' };
+  climb: 'Climb', drop: 'Cascade', zigzag: 'Zigzag', lanes: 'Two Lanes', dojo: 'Dojo', tiers: 'Skyscape', shuttle: 'Shuttles' };
 const State = { COUNTDOWN: 'countdown', RUNNING: 'running', DEAD: 'dead', QUIT: 'quit' };
 
 function boot() {

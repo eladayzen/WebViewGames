@@ -119,7 +119,7 @@ export function createRunner(world, hooks = {}) {
           hooks.onLand && hooks.onLand();
         }
       }
-      if (p.y < p.roofY - PLAYER.FALL_OUT) {
+      if (p.y < p.roofY - PLAYER.FALL_OUT && !world.surfaceBelow(p.x, p.y + 0.3)) {      // (a long drop onto a roof is not a fall)
         p.falls++;
         if (hooks.onFall) hooks.onFall(world.roofAt(p.x) || world.nextRoof(p.x - 6), p);
         hooks.onDamage && hooks.onDamage('fall');
