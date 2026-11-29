@@ -4,7 +4,7 @@ const p = await b.newPage(); await p.setViewport({width:1280,height:720});
 await p.goto('http://127.0.0.1:8141/?auto=1');
 await p.waitForFunction(()=>window.__game&&window.__game.G.phase==='glide',{timeout:60000});
 await p.evaluate(()=>{const g=window.__game;g.G.s=g.G.leg.L-105;});
-await new Promise(r=>setTimeout(r,600));
+await new Promise(r=>setTimeout(r,1300));
 await p.screenshot({path:'/Users/eladayzen/UnityProjects/WebViewGames/.claude/worktrees/skyshred/SkyShred/shots/hud/wall-a.jpg'});
 await p.evaluate(()=>{window.__game.G.s=window.__game.G.leg.L+1;});
 await new Promise(r=>setTimeout(r,1200));

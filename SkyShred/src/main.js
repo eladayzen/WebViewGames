@@ -249,7 +249,7 @@ function updateGlide(dt, lean) {
   let vT = T.V0 + (desc > 0 ? desc * (T.vDive - T.V0) / 0.35 : desc * T.vClimb);
   const skimF = clamp((T.skimH - G.h) / (T.skimH - 2), 0, 1);
   vT += skimF * T.skimBoost;
-  vT = clamp(vT, T.vMin, T.vMax);
+  vT = clamp(vT, T.vMin, T.vMax + 16 * L.plungeK(G.s));
   if (G.loopOn) vT = Math.max(vT, 42);
   G.v = damp(G.v, vT, 1.8, dt);
   // sideways: lean is a steering rate, nothing else
@@ -268,8 +268,10 @@ function updateGlide(dt, lean) {
   const up = G.mode === 'nudge' ? (G.auto ? autoUp() : -input.readPitch()) : 0;
   // vertical is deliberately slower than sideways: a damped chase of the target, capped at nudgeRate m/s
   const nT = up > 0 ? up * T.nudgeUp : up * -T.nudgeDown, nPrev = G.nudge;
-  G.nudge = damp(G.nudge, nT, 2.0, dt);
-  G.nudge = nPrev + clamp(G.nudge - nPrev, -T.nudgeRate * dt, T.nudgeRate * dt);
+  const pk = L.plungeK(G.s);          // in the closing plunge the enemies dive far below the path: you may leave it to follow them
+  G.nudge = damp(G.nudge, up > 0 ? nT : nT * (1 + 1.5 * pk), 2.4, dt);
+  const rt = T.nudgeRate * (1 + 0.9 * pk);
+  G.nudge = nPrev + clamp(G.nudge - nPrev, -rt * dt, rt * dt);
   G.pp.copy(G.pos);
   L.pointAt(G.s, G.lat, _p);
   G.base.copy(_p);
@@ -317,7 +319,7 @@ function updateGlide(dt, lean) {
     const hl = Math.hypot(tx, 1);
     G.hdg = hd; G.pturn = (L.hdgAt(G.s + 6) - L.hdgAt(G.s - 6)) / 12 * G.v;          // how fast the path is turning, rad/s
     G.tilt.set(Math.sin(hd), dyds, -Math.cos(hd)).normalize();
-    const yaw = -(hd + Math.atan(tx)), pitch = clamp(Math.atan2(dyds, hl), -0.7, 0.5);
+    const yaw = -(hd + Math.atan(tx)), pitch = clamp(Math.atan2(dyds, hl), -1.05, 0.5);
     G.yaw = damp(G.yaw, yaw, 8, dt); G.pitch = damp(G.pitch, pitch, 6, dt); G.roll = damp(G.roll, clamp(-G.latV * 0.04 + Math.atan(L.tubeSlope(G.lat)) * 0.8, -0.75, 0.75), 7, dt);
   }
   rider.root.position.set(G.pos.x, G.pos.y - HIP, G.pos.z);
@@ -332,7 +334,7 @@ function updateGlide(dt, lean) {
   if (CHASE_FEATURE && sec.kind === 'raid') enemy.updateTurrets(dt, { s: G.s, pos: G.pos, vel: G.vel, onFire: muzzle });
   enemy.update(dt, G.pos, (b) => hurt(b.dmg));
   // dogfight
-  const fightOpen = sec.kind === 'fight' && G.s < sec.s1 - 40 && !G.loopOn;
+  const fightOpen = (sec.kind === 'fight' && G.s < sec.s1 - 40 || sec.kind === 'plunge' && G.s < sec.s0 + 12 || (L.plungeK(G.s) > 0 && G.s < L.L - 150)) && !G.loopOn;
   if (G.loopOn) combat.updateEffects(dt);
   else combat.glideUpdate(dt, { aimAt, leg: L, s: G.s, lat: G.lat, pos: G.pos, camera, W, H, time: G.t, rnd, fightOpen, cap: sec.cap || 3, speed: G.v, spawnAhead: 90, droneV: G.v * 0.8, fwd: { x: Math.sin(G.hdg), z: -Math.cos(G.hdg) } });
   if (G.prevWorld && G.s > 260) { G.prevWorld.dispose(); G.prevWorld = null; }

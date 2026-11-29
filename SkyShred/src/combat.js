@@ -217,7 +217,7 @@ export class Combat {
       if (!leg.evasive) { d.s += Math.max(0, c.s + 72 - d.s) * Math.min(1, dt * 3); d.s = Math.max(d.s, c.s + 50); }
       d.lat = d.A * Math.sin(tt) + 2.2 * Math.sin(tt * 2.3);
       const sc = clamp(d.s, 0, leg.L + 80);
-      const y = leg.evasive ? d.by + leg.slopeY * (d.s - d.s0) + d.AY * Math.sin(this.t * d.wy + d.py) * (0.6 + 0.4 * Math.sin(this.t * 0.37 + d.pb)) : leg.pathYAt(sc) + 0.6 + (leg.tubeY ? leg.tubeY(d.lat) : 0) + d.yoB + d.yoA * Math.sin(this.t * 0.3 + d.py);   // path mode: always at the height the reticle sees -- they only move left / right, the one axis you control   // evasive: pulls up / pulls down
+      const y = leg.evasive ? d.by + leg.slopeY * (d.s - d.s0) + d.AY * Math.sin(this.t * d.wy + d.py) * (0.6 + 0.4 * Math.sin(this.t * 0.37 + d.pb)) : leg.pathYAt(sc) + 0.6 + (leg.tubeY ? leg.tubeY(d.lat) : 0) + d.yoB + d.yoA * Math.sin(this.t * 0.3 + d.py) + (leg.plungeDrop ? leg.plungeDrop(d.s) : 0);   // path mode: always at the height the reticle sees -- they only move left / right, the one axis you control   // evasive: pulls up / pulls down
       leg.at(sc, d.lat, _q); d.g.position.set(_q.x, y, _q.z);
       d.g.rotation.z = -Math.cos(tt) * d.A * d.w * 0.05;                 // banks into its weave
       d.g.rotation.y = Math.PI - leg.hdgAt(sc);

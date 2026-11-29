@@ -14,7 +14,7 @@ export const DECK_BACK = 9;
 export const DECK_W = 15;
 export const LAND_Z = 8;           // the touchdown point sits this far in front of the landing deck's rear section
 export const TUBE_R = 46;            // the lane is a tube: sliding sideways rides up its wall (a circle of this radius)
-const CLEAR = { dive: 90, rings: 62, fight: 48, drop: 26, raid: 44, skim: 46, chase: 48, plunge: 32 };   // how far under the tube's bottom the ground is
+const CLEAR = { dive: 90, rings: 62, fight: 48, drop: 26, raid: 44, skim: 46, chase: 48, plunge: 52 };   // how far under the tube's bottom the ground is
 export const CHASE_FEATURE = false;   // pilots on your tail + the loop power-up: paused for now (code kept)
 export const DS = 2;               // table step, metres
 export const LAT_MAX = 30;         // how far either side of the centreline the glider may go (a soft edge, see main.js)
@@ -25,7 +25,7 @@ export const LAT_MAX = 30;         // how far either side of the centreline the 
 // raid targets, never as background.
 const DROP = { kind: 'drop', slope: -0.33, scen: 'sparse', rings: { gap: 62, amp: 8, r: 6.6 } };
 // every leg ends in a hard dive down into a cloud bank; the world is swapped while it is solid white
-const PLUNGE = { kind: 'plunge', len: 120, slope: -0.62, scen: 'sparse' };
+const PLUNGE = { kind: 'plunge', len: 160, slope: -1.25, scen: 'sparse' };
 const LEG0 = [
   { kind: 'dive',  len: 170, slope: -0.17, scen: 'sparse', hint: 'LEAN TO STEER' },
   { kind: 'rings', len: 620, slope: -0.11, scen: 'sparse', rings: { gap: 100, amp: 8, r: 7.2 }, turn: 0.5, hint: 'FLY THROUGH THE RINGS' },
@@ -138,6 +138,10 @@ export class Leg {
   center(s) { return this._lerpTab(this.xc, s); }          // the lane's sideways wander (along the path's right-hand normal)
   pathYAt(s) { return this._lerpTab(this.py, s); }
   hdgAt(s) { return this._lerpTab(this.hd, s); }
+  /** 0..1: how deep into the closing plunge the glider is (it ramps in just before the dive) */
+  plungeK(s) { const p = this.sections[this.sections.length - 1]; return p.kind === 'plunge' ? smoothstep(p.s0 - 25, p.s0 + 25, s) : 0; }
+  /** the dive the enemies make at the plunge: they pull down fast, well below the path */
+  plungeDrop(s) { const p = this.sections[this.sections.length - 1]; return p.kind === 'plunge' ? -30 * smoothstep(p.s0 + 5, p.s0 + 75, s) : 0; }
   /** descent per metre along the path, positive = diving */
   descent(s) { return -(this.pathYAt(s + 4) - this.pathYAt(s - 4)) / 8; }
   dxds(s) { return (this.center(s + 4) - this.center(s - 4)) / 8; }
@@ -265,6 +269,17 @@ export class Leg {
       const ty = this.pathYAt(sy) + 25 + rnd() * 70;
       if (this.groundAt(tmp.x, tmp.z) > ty - ext * 1.7 - 4) continue;
       out.push({ kind: 'island', r: ext, x: tmp.x, z: tmp.z, ty0: ty, yaw: 0, kz: 0, seed: Math.floor(rnd() * 1e6), far: true });
+    }
+    // floating islands all around the closing plunge, so the dive reads as speed
+    const pl = this.sections[this.sections.length - 1];
+    if (pl.kind === 'plunge') {
+      for (let s = pl.s0 - 20; s < pl.s1 + 10; s += 13) for (const side of [-1, 1]) {
+        if (rnd() < 0.3) continue;
+        const ext = 9 + rnd() * 9, lat = side * (LAT_MAX + 12 + ext + rnd() * 34);
+        this.at(s, lat, tmp);
+        const ty = this.pathYAt(s) + (rnd() - 0.65) * 34;
+        out.push({ kind: 'island', r: ext, x: tmp.x, z: tmp.z, ty0: ty, yaw: 0, kz: 0, seed: Math.floor(rnd() * 1e6) });
+      }
     }
     this.structs = out;
   }
