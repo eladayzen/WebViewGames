@@ -1,11 +1,10 @@
 // Two things come off the board: a TAP (an action) and BALANCE (keep running).
 //
-// TAP: window.__gbSensor.x is polled once per frame. A tap is EDGE-triggered
-// with hysteresis -- it fires once when |x| crosses PRESS and re-arms only once
-// |x| falls back under RELEASE, plus a cooldown so a wobble cannot double-fire.
-// Lean LEFT or RIGHT = 'jump' (both sides the same). A second tap in the air is
-// the double jump; HOLDING the lean (or a key / press) re-jumps on every landing.
-// Staying in the middle does nothing, and nothing here ever changes his speed.
+// TAP: window.__gbSensor.x is polled once per frame. A tap = the board CROSSES
+// ZERO, in either direction (minus -> plus or plus -> minus), plus a cooldown so a
+// wobble cannot double-fire. Leaning further the same way is NOT a tap. A second
+// tap in the air is the double jump. Holding does nothing, and nothing here ever
+// changes his speed.
 //
 // KEYS (e.code): Left/Right arrows, A/D, Space. Pointer: a press on the canvas.
 // The Unity scene must set forwardSteeringKeys = false, or the host also
@@ -15,7 +14,8 @@ import { INPUT } from '../game/constants.js';
 const JUMP = new Set(INPUT.JUMP_CODES);
 let press = 0.35, release = 0.21;
 let pending = null;                // 'jump' | 'roll' | null -- the latest tap wins
-let armed = true, lastTap = -1e9;
+let lastTap = -1e9;
+const CROSS_DEAD = 0.03;
 const keysDown = new Set();
 
 export function setSensitivity(pct) {
@@ -47,14 +47,16 @@ export function installInput(surface) {
   });
 }
 
-/** Once per frame. The board is absent outside the app. */
+/** Once per frame. The board is absent outside the app.
+ *  A jump = the lean CROSSES ZERO (minus -> plus or plus -> minus). Moving
+ *  further the same way (-1, -100, -8 ...) is not an input. */
+let side = 0;                       // last side the board was on: -1, +1, or 0 = unknown
 export function pollBoard() {
   const s = window.__gbSensor;
   if (s && typeof s.x === 'number' && isFinite(s.x)) {
-    const ax = Math.abs(s.x);
-    if (armed && ax > press) { armed = false; tap('jump'); }
-    else if (!armed && ax < release) armed = true;
-  } else armed = true;
+    const now = s.x > CROSS_DEAD ? 1 : s.x < -CROSS_DEAD ? -1 : 0;   // tiny dead band: sensor noise at 0 is not a cross
+    if (now !== 0) { if (side !== 0 && now !== side) tap('jump'); side = now; }
+  } else side = 0;
 }
 
 /** 'jump' once per tap, else null. */
