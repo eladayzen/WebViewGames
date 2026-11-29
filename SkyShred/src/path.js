@@ -14,7 +14,7 @@ export const DECK_BACK = 9;
 export const DECK_W = 15;
 export const LAND_Z = 8;           // the touchdown point sits this far in front of the landing deck's rear section
 export const TUBE_R = 46;            // the lane is a tube: sliding sideways rides up its wall (a circle of this radius)
-const CLEAR = { dive: 90, rings: 62, fight: 48, drop: 26, raid: 44, skim: 46, chase: 48, plunge: 52 };   // how far under the tube's bottom the ground is
+const CLEAR = { dive: 90, rings: 62, fight: 48, drop: 26, raid: 44, skim: 46, chase: 48, plunge: 52, diveout: 50, pullup: 38 };   // how far under the tube's bottom the ground is
 export const CHASE_FEATURE = false;   // pilots on your tail + the loop power-up: paused for now (code kept)
 export const DS = 2;               // table step, metres
 export const LAT_MAX = 30;         // how far either side of the centreline the glider may go (a soft edge, see main.js)
@@ -25,6 +25,9 @@ export const LAT_MAX = 30;         // how far either side of the centreline the 
 // raid targets, never as background.
 const DROP = { kind: 'drop', slope: -0.33, scen: 'sparse', rings: { gap: 62, amp: 8, r: 6.6 } };
 // every leg ends in a hard dive down into a cloud bank; the world is swapped while it is solid white
+// coming out of the cloud bank: keep diving for about two seconds, then a long pull-up that levels out -- a moment to adjust
+const DIVEOUT = { kind: 'diveout', len: 130, slope: -0.95, scen: 'sparse' };
+const PULLUP = { kind: 'pullup', len: 150, slope: 0.04, scen: 'sparse' };
 const PLUNGE = { kind: 'plunge', len: 160, slope: -1.25, scen: 'sparse' };
 const LEG0 = [
   { kind: 'dive',  len: 170, slope: -0.17, scen: 'sparse', hint: 'LEAN TO STEER' },
@@ -39,7 +42,7 @@ const LEG0 = [
   { ...DROP, len: 120 }, PLUNGE,
 ];
 const LEG_A = [
-  { ...DROP, len: 130 },
+  DIVEOUT, PULLUP,
   { kind: 'skim',  len: 170, slope: -0.12, scen: 'sparse', hint: 'SKIM THE DECK - SHOOT THE CARGO' },
   { kind: 'fight', len: 320, slope: -0.09, scen: 'sparse', turn: 0.8, rings: { gap: 110, amp: 10, r: 6.4 } },
   { kind: 'raid',  len: 440, slope: -0.08, scen: 'sparse', ships: 3, turn: -1.6, hint: 'RAID THE BASE' },
@@ -47,7 +50,7 @@ const LEG_A = [
   { ...DROP, len: 100 }, PLUNGE,
 ];
 const LEG_B = [
-  { ...DROP, len: 130 },
+  DIVEOUT, PULLUP,
   { kind: 'raid',  len: 460, slope: -0.08, scen: 'sparse', ships: 4, turn: 2.4, hint: 'RAID THE FLEET' },
   { kind: 'fight', len: 300, slope: -0.09, scen: 'sparse', turn: -1.2, rings: { gap: 110, amp: 10, r: 6.4 } },
   { kind: 'fight', len: 380, slope: -0.10, scen: 'sparse', cap: 2, turn: -1.2 },
@@ -273,8 +276,7 @@ export class Leg {
     // floating islands all around the closing plunge, so the dive reads as speed
     const pl = this.sections[this.sections.length - 1];
     if (pl.kind === 'plunge') {
-      for (let s = pl.s0 - 20; s < pl.s1 + 10; s += 13) for (const side of [-1, 1]) {
-        if (rnd() < 0.3) continue;
+      for (const [s, side] of [[pl.s0 + 40, -1], [pl.s0 + 110, 1]]) {
         const ext = 9 + rnd() * 9, lat = side * (LAT_MAX + 12 + ext + rnd() * 34);
         this.at(s, lat, tmp);
         const ty = this.pathYAt(s) + (rnd() - 0.65) * 34;
