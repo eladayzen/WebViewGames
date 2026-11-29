@@ -22,7 +22,7 @@
 // world navigable. They are placed from a SEEDED generator so the same world
 // comes back every run, which is what makes a bug in it reproducible.
 
-import { Assets, Sprite, TilingSprite, Container, Graphics } from 'pixi.js';
+import { Assets, Sprite, TilingSprite, Container, Texture } from 'pixi.js';
 import { WORLD } from '../core/world.js';
 
 const SRC = {
@@ -31,6 +31,10 @@ const SRC = {
   paint:   new URL('../../assets/decal_paint.webp',   import.meta.url).href,
   puddle:  new URL('../../assets/decal_puddle.webp',  import.meta.url).href,
   litter:  new URL('../../assets/decal_litter.webp',  import.meta.url).href,
+  water:   new URL('../../assets/arena_water.webp',   import.meta.url).href,
+  kerb:    new URL('../../assets/arena_kerb.webp',    import.meta.url).href,
+  plaza:   new URL('../../assets/floor_plaza.webp',   import.meta.url).href,
+  wet:     new URL('../../assets/floor_wet.webp',     import.meta.url).href,
 };
 
 /** World px covered by one tile. Smaller repeats more; larger blurs. */
@@ -45,6 +49,66 @@ const TILE_PX = 560;
  * that they stay incidental.
  */
 const CELL_PX = 640;
+
+/**
+ * FLOOR ZONES. One asphalt tile over 7680x4320 reads as a single place, so a
+ * seeded handful of soft-edged patches of other floors (cracked plaza paving,
+ * wet algae concrete) are laid over it. They are landmarks, like the decals:
+ * the player can tell where they are by what they are standing on.
+ */
+export const ZONE_KINDS = ['plaza', 'wet'];
+
+/** Pure placement, separate from the sprites so it can be tested. */
+export function zonePlan(seed = 20261101) {
+  const rand = rng(seed ^ 0x5bd1e995);
+  const out = [];
+  const COUNT = 16;
+  for (let i = 0; i < COUNT; i++) {
+    const w = 1100 + rand() * 1100;
+    out.push({
+      key: ZONE_KINDS[i % ZONE_KINDS.length],
+      x: 300 + rand() * (WORLD.width - 600),
+      y: 300 + rand() * (WORLD.height - 600),
+      w,
+      h: w * (0.55 + rand() * 0.45),
+      rotation: rand() * Math.PI,
+    });
+  }
+  return out;
+}
+
+/**
+ * Bake one patch into a plain texture with its soft edge already in the alpha.
+ *
+ * THE FIRST VERSION MASKED A TILINGSPRITE WITH A SOFT SPRITE, per patch. That
+ * looked right and cost about half the frame rate: every masked object is its
+ * own off-screen render pass, and sixteen of them were being redrawn every
+ * frame under a camera that never stops moving. A baked texture is one cheap
+ * quad. Half resolution is enough -- the floor is held back and the edge is a
+ * soft falloff anyway.
+ */
+const BAKE = 0.5;
+function bakeZone(z) {
+  const src = tex[z.key].source.resource;
+  const w = Math.round(z.w * BAKE), h = Math.round(z.h * BAKE);
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const g = c.getContext('2d');
+  const pat = g.createPattern(src, 'repeat');
+  pat.setTransform(new DOMMatrix().scale((TILE_PX * BAKE) / src.width));
+  g.fillStyle = pat;
+  g.fillRect(0, 0, w, h);
+  g.globalCompositeOperation = 'destination-in';
+  g.translate(w / 2, h / 2);
+  g.scale(w / 2, h / 2);
+  const r = g.createRadialGradient(0, 0, 0, 0, 0, 1);
+  r.addColorStop(0, 'rgba(0,0,0,1)');
+  r.addColorStop(0.55, 'rgba(0,0,0,0.95)');
+  r.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = r;
+  g.fillRect(-1, -1, 2, 2);
+  return Texture.from(c);
+}
 
 /** Relative frequency. Litter is common, a manhole is an event. */
 export const DECAL_KINDS = ['litter', 'paint', 'puddle', 'manhole'];
@@ -152,6 +216,17 @@ export function createGround(seed = 20261101) {
   road.tileScale.set(TILE_PX / tex.road.width);
   root.addChild(road);
 
+  const zones = new Container();
+  for (const z of zonePlan(seed)) {
+    const sp = new Sprite(bakeZone(z));
+    sp.anchor.set(0.5);
+    sp.scale.set(1 / BAKE);
+    sp.position.set(z.x, z.y);
+    sp.rotation = z.rotation;
+    zones.addChild(sp);
+  }
+  root.addChild(zones);
+
   const decals = new Container();
   for (const d of decalPlan(seed)) {
     const s = new Sprite(tex[d.key]);
@@ -166,15 +241,44 @@ export function createGround(seed = 20261101) {
   root.addChild(decals);
 
   // THE EDGE OF THE WORLD, which the player can walk into and must be able to
-  // see coming. A kerb line rather than the old red rectangle: bright enough
-  // to read at a glance, dark enough not to pull the eye while the horde is
-  // on screen.
-  const edge = new Graphics()
-    .rect(0, 0, WORLD.width, WORLD.height)
-    .stroke({ width: 14, color: 0x2b3444, alignment: 1 })
-    .rect(7, 7, WORLD.width - 14, WORLD.height - 14)
-    .stroke({ width: 5, color: 0xf2c14e, alpha: 0.5, alignment: 1 });
-  root.addChild(edge);
+  // see coming. A concrete kerb with a hazard-striped face, and beyond it the
+  // sewer canal, so the arena ends on something that looks like an edge
+  // instead of a flat black void. The kerb is one strip, rotated onto each of
+  // the four sides with the lip against the road and the water outside.
+  // Illustrated art, not a drawn rectangle: see the look-pass brief.
+  const MARGIN = 2400;                 // more than any screen can see past the kerb
+  const water = new TilingSprite({
+    texture: tex.water,
+    width: WORLD.width + MARGIN * 2,
+    height: WORLD.height + MARGIN * 2,
+  });
+  water.tileScale.set(1.1);
+  water.position.set(-MARGIN, -MARGIN);
+  root.addChildAt(water, 0);           // under the road
+
+  const KS = 0.7;                      // kerb texture scale
+  const KH = tex.kerb.height * KS;     // how far the kerb reaches outward
+  const kerb = (len, x, y, rot) => {
+    const t = new TilingSprite({ texture: tex.kerb, width: len, height: tex.kerb.height });
+    t.tileScale.set(KS);
+    t.height = KH;
+    t.position.set(x, y);
+    t.rotation = rot;
+    root.addChild(t);
+  };
+  const L = WORLD.width + KH * 2;
+  const Lv = WORLD.height + KH * 2;
+  kerb(L, -KH, WORLD.height, 0);                       // bottom
+  kerb(L, WORLD.width + KH, 0, Math.PI);               // top
+  kerb(Lv, 0, -KH, Math.PI / 2);                       // left
+  kerb(Lv, WORLD.width, WORLD.height + KH, -Math.PI / 2); // right
+
+  // Free life: the canal drifts, slowly, so the edge is never a still picture.
+  let clock = 0;
+  root.tickGround = (dt) => {
+    clock += dt;
+    water.tilePosition.set(clock * 14, Math.sin(clock * 0.35) * 18);
+  };
 
   return root;
 }

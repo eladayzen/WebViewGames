@@ -82,6 +82,7 @@ export function updateFiring(w, st, dt) {
   // visibly miss something it was pointed at, and the error is worst at close
   // range, which is exactly when the player is watching.
   const base = Math.atan2(target.y - from.y, target.x - from.x);
+  w.fx?.push({ t: 'fire', x: from.x, y: from.y, a: base });
   const n = st.projectiles;
   const spread = n > 1 ? 0.20 : 0;
   for (let i = 0; i < n; i++) {
@@ -112,6 +113,7 @@ export function updateBullets(w, dt) {
       if (Math.hypot(e.x - b.x, e.y - b.y) > ENEMY.radius + BULLET.radius) continue;
       e.hp -= b.damage;
       e.hitT = 0.09;
+      w.fx?.push({ t: 'hit', x: e.x, y: e.y, dx: b.vx, dy: b.vy });
       // Remembered PER BULLET so a piercing shot cannot hit the same enemy
       // twice as it passes through -- which at high fire rates reads as
       // random extra damage nobody can account for.
@@ -220,6 +222,7 @@ export function updateKatana(w, st, dt) {
       if (Math.hypot(e.x - ox, e.y - oy) > ENEMY.radius + KATANA.radius) continue;
       e.hp -= KATANA.damage;
       e.hitT = 0.09;
+      w.fx?.push({ t: 'slash', x: e.x, y: e.y, dx: e.x - w.player.x, dy: e.y - w.player.y });
       e.bladeCool = KATANA.hitCooldownS;
       if (e.hp <= 0) killEnemy(w, e);
     }

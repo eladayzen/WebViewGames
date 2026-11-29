@@ -13,11 +13,12 @@
 
 import { Application, Container, Graphics } from 'pixi.js';
 import { loadGround, createGround } from './systems/ground.js';
+import { Fx } from './systems/fx.js';
 import { initHud, updateHud, clock } from './ui/hud.js';
 import {
   loadArt, makePlayer, makeKatana, faceSprite, playLocomotion, EnemyPool, ShurikenPool,
   PickupPool,
-  EnemyShotPool,
+  EnemyShotPool, ShadowPool, SHADOW,
   muzzleAt, makeBarrelStar, barrelStarScale, setBarrelStar,
 } from './systems/sprites.js';
 import { installGbSdk } from './systems/gbSdk.js';
@@ -132,7 +133,8 @@ async function boot() {
   const world = new Container();
   app.stage.addChild(world);
 
-  world.addChild(createGround());
+  const ground = createGround();
+  world.addChild(ground);
 
   // ONE Graphics PER LAYER, cleared and redrawn each frame, rather than a
   // display object per entity. With up to 90 enemies plus bullets and gems,
@@ -165,8 +167,13 @@ async function boot() {
   // it is poking out of the gun that sprite is holding -- behind it, the
   // barrel would hide the very thing the mask exists to reveal.
   const sprBarrelStar = makeBarrelStar();
-  world.addChild(gfxGems, layerPickups, layerEnemies, layerBullets,
+  const layerShadows = new Container();
+  const shadowPool = new ShadowPool(layerShadows);
+  const shadowItems = [];
+  world.addChild(layerShadows, gfxGems, layerPickups, layerEnemies, layerBullets,
                  sprPlayer, sprBarrelStar, gfxPlayer);
+  // Juice: particles, death pops, shake. Visual only; fed by w.fx events.
+  const fx = new Fx(world);
 
   const enemyPool = new EnemyPool(layerEnemies);
   const bulletPool = new ShurikenPool(layerBullets);
@@ -308,6 +315,7 @@ async function boot() {
 
   app.ticker.add((ticker) => {
     const dt = Math.min(ticker.deltaMS / 1000, 1 / 20);
+    ground.tickGround(dt);
     const input = readInput(dt);
 
     // BEFORE EVERYTHING, including the level-up picker: a player who paused
@@ -352,6 +360,7 @@ async function boot() {
       if (w.xp >= xpForLevel(w.level)) {
         w.xp -= xpForLevel(w.level);
         w.level += 1;
+        w.fx.push({ t: 'levelup' });
         openLevelUp();
       }
     });
@@ -409,6 +418,14 @@ async function boot() {
     pizzaPool.sync(w.hearts, w.timeS);
 
     enemyPool.sync(w.enemies, w.player.x, w.timeS);
+
+    shadowItems.length = 0;
+    for (const e of w.enemies) {
+      if (e.alive) shadowItems.push({ x: e.x, y: e.y, w: SHADOW.enemy.w, drop: SHADOW.enemy.drop });
+    }
+    shadowItems.push({ x: w.player.x, y: w.player.y, w: SHADOW.player.w, drop: SHADOW.player.drop });
+    layerShadows.visible = true;
+    shadowPool.sync(shadowItems);
 
     bulletPool.sync(w.bullets, w.timeS);
     enemyShotPool.sync(w.enemyShots, w.timeS);
@@ -497,7 +514,10 @@ async function boot() {
     // most worth reading in exactly the second after a hit lands.
     drawHealthBar(gfxPlayer, w.player.x, w.player.y, w.lives, SURVIVAL.maxLives);
 
-    world.position.set(DESIGN_W / 2 - w.camera.x, DESIGN_H / 2 - w.camera.y);
+    fx.consume(w);
+    fx.update(dt);
+    const sh = fx.offset();
+    world.position.set(DESIGN_W / 2 - w.camera.x + sh.x, DESIGN_H / 2 - w.camera.y + sh.y);
 
     updateHud(w, build, ABILITIES, xpForLevel(w.level), katanaState(w, st.blades));
   }

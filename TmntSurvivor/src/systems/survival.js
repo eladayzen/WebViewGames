@@ -57,6 +57,7 @@ export function updateSurvival(w, dt) {
   if (w.contact && w.invulnS <= 0 && !w.dead) {
     w.lives -= 1;
     w.invulnS = SURVIVAL.invulnS;
+    w.fx?.push({ t: 'hurt', x: w.player.x, y: w.player.y });
     if (w.lives <= 0) {
       w.lives = 0;
       w.dead = true;

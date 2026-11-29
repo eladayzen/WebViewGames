@@ -279,6 +279,24 @@ export function makeKatana(lengthPx) {
  * level art without turning the ground into a disco. The phase is seeded per
  * slot so a field of gems does not pulse in unison, which looks mechanical.
  */
+/** Overshoot-and-settle, the shape every popped-in thing here uses. */
+export function easeOutBack(k) {
+  if (k <= 0) return 0;
+  if (k >= 1) return 1;
+  const c1 = 2.2, c3 = c1 + 1;
+  return 1 + c3 * Math.pow(k - 1, 3) + c1 * Math.pow(k - 1, 2);
+}
+const POP_S = 0.42;    // seconds for loot to spring out and settle
+const POP_HOP = 38;    // world px of hop arc
+
+/** A loose pickup sprite (gem or pizza), for effects to borrow. */
+export function makePickup(key, heightPx) {
+  const s = new Sprite(sheets[key][0]);
+  s.anchor.set(0.5);
+  s.scale.set(heightPx / sheets[key][0].height);
+  return s;
+}
+
 export class PickupPool {
   constructor(parent, key, heightPx) {
     this.parent = parent;
@@ -300,7 +318,17 @@ export class PickupPool {
         this.parent.addChild(s);
       }
       s.visible = true;
-      s.position.set(it.x, it.y + Math.sin(timeS * 2.4 + n * 1.7) * 2.5);
+      // SPAWN POP. Loot springs out of the kill: a hop arc over the first
+      // moments and an overshooting scale, so it lands rather than appears.
+      // `born` is stamped by the sim; absent (tests, old saves) means settled.
+      const base = this.h / sheets[this.key][0].height;
+      const age = it.born === undefined ? 9 : timeS - it.born;
+      const k = Math.min(1, age / POP_S);
+      const hop = k < 1 ? -Math.sin(Math.PI * k) * POP_HOP : 0;
+      // A continuous glint pulse once settled, so loot keeps breathing.
+      const breathe = 1 + Math.sin(timeS * 5 + n * 1.3) * 0.045;
+      s.scale.set(base * easeOutBack(k) * breathe);
+      s.position.set(it.x, it.y + hop + Math.sin(timeS * 2.4 + n * 1.7) * 2.5);
       n++;
     }
     for (let i = n; i < this.pool.length; i++) this.pool[i].visible = false;
@@ -738,6 +766,15 @@ export class EnemyPool {
       // -- the readable alternative is to wash the sprite toward its own
       // silhouette, which a hard red does.
       s.tint = e.hitT > 0 ? 0xff5566 : 0xffffff;
+      // SQUASH AND POP. Spawn: spring up from nothing with an overshoot.
+      // Hit: a quick squash (shorter, wider) that relaxes over hitT. Scale Y
+      // is set explicitly every frame because only X is owned by the mirror.
+      const born = e.born === undefined ? 9 : timeS - e.born;
+      const pop = easeOutBack(Math.min(1, born / 0.3));
+      const hk = e.hitT > 0 ? e.hitT / 0.09 : 0;
+      const sx = pop * (1 + 0.22 * hk), sy = pop * (1 - 0.2 * hk);
+      s.scale.x *= sx;
+      s.scale.y = s.__baseScale * sy;
     }
 
     for (const kind of Object.keys(this.pools)) {
@@ -822,3 +859,71 @@ export class EnemyShotPool {
     for (let i = n; i < this.pool.length; i++) this.pool[i].visible = false;
   }
 }
+
+
+/**
+ * CONTACT SHADOWS. A soft dark ellipse on the ground under each character, so
+ * they stand on the street instead of floating over it.
+ *
+ * A separate pool in its own layer BELOW every sprite, not a child of the
+ * character: a child draws on top of its parent's art, and a shadow has to be
+ * behind. The texture is one canvas gradient, made once.
+ *
+ * Placed at the feet (ANCHOR_Y puts the logical point low in the body, the
+ * cell's bottom edge is the ground) and NOT bobbed with the walk cycle, so the
+ * body lifts off a shadow that stays put.
+ */
+let shadowTex = null;
+function shadowTexture() {
+  if (shadowTex) return shadowTex;
+  const c = document.createElement('canvas');
+  c.width = 128; c.height = 64;
+  const g = c.getContext('2d');
+  g.translate(64, 32);
+  g.scale(1, 0.5);
+  const r = g.createRadialGradient(0, 0, 0, 0, 0, 62);
+  r.addColorStop(0, 'rgba(0,0,0,0.62)');
+  r.addColorStop(0.55, 'rgba(0,0,0,0.34)');
+  r.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = r;
+  g.beginPath(); g.arc(0, 0, 62, 0, Math.PI * 2); g.fill();
+  shadowTex = Texture.from(c);
+  return shadowTex;
+}
+
+export class ShadowPool {
+  constructor(parent) {
+    this.parent = parent;
+    this.pool = [];
+  }
+
+  /**
+   * @param {Array<{x:number,y:number,w:number,drop:number}>} items feet-ward
+   *   shadows: centre x, logical y, shadow width, and how far below y the
+   *   feet are.
+   */
+  sync(items) {
+    let n = 0;
+    for (const it of items) {
+      let s = this.pool[n];
+      if (!s) {
+        s = new Sprite(shadowTexture());
+        s.anchor.set(0.5);
+        this.pool.push(s);
+        this.parent.addChild(s);
+      }
+      s.visible = true;
+      s.position.set(it.x, it.y + it.drop);
+      s.width = it.w;
+      s.height = it.w * 0.5;
+      n++;
+    }
+    for (let i = n; i < this.pool.length; i++) this.pool[i].visible = false;
+  }
+}
+
+/** Shadow sizes, matching PLAYER_H / ENEMY_H above. */
+export const SHADOW = {
+  player: { w: 78, drop: PLAYER_H * (1 - ANCHOR_Y) - 4 },
+  enemy:  { w: 52, drop: ENEMY_H * (1 - ANCHOR_Y) - 3 },
+};

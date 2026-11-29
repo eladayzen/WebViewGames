@@ -204,7 +204,7 @@ export function updateHorde(w, dt, rng = Math.random) {
     const p = spawnPoint(w.camera, rng);
     const shooter = rng() < SHOOTER.share;
     w.enemies.push({
-      x: p.x, y: p.y, alive: true, hitT: 0,
+      x: p.x, y: p.y, alive: true, hitT: 0, born: w.timeS,
       kind: shooter ? 'shooter' : 'grunt',
       hp: shooter ? SHOOTER.hp : ENEMY.hp,
       // Staggered, so a wave that spawns together does not then fire
@@ -302,8 +302,9 @@ export function updateEnemyShots(w, dt) {
 /** Kill it, and leave a gem where it fell. */
 export function killEnemy(w, e, rng = Math.random) {
   e.alive = false;
-  w.gems.push({ x: e.x, y: e.y, alive: true });
-  if (rng() < HEART.dropChance) w.hearts.push({ x: e.x, y: e.y, alive: true });
+  w.gems.push({ x: e.x, y: e.y, alive: true, born: w.timeS });
+  if (rng() < HEART.dropChance) w.hearts.push({ x: e.x, y: e.y, alive: true, born: w.timeS });
+  w.fx?.push({ t: 'kill', x: e.x, y: e.y, kind: e.kind, flip: e.x > w.player.x ? -1 : 1 });
   w.kills += 1;
 }
 
@@ -323,6 +324,7 @@ export function updateHearts(w, onCollect) {
     if (!h.alive) continue;
     if (Math.hypot(w.player.x - h.x, w.player.y - h.y) < w.playerRadius + HEART.radius) {
       h.alive = false;
+      w.fx?.push({ t: 'heart', x: h.x, y: h.y });
       onCollect(1);
     }
   }
@@ -351,6 +353,7 @@ export function updateGems(w, dt, magnetPx, onCollect) {
     }
     if (d < w.playerRadius + GEM.radius) {
       g.alive = false;
+      w.fx?.push({ t: 'gem', x: g.x, y: g.y });
       onCollect(GEM.value);
     }
   }

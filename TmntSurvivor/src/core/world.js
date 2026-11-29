@@ -32,6 +32,9 @@ export function createWorld() {
 
     // --- the run ----------------------------------------------------------
     enemies: [],
+    // Visual-only event queue (kills, hits, pickups...). The sim only ever
+    // pushes; the renderer drains it. Never read by game rules.
+    fx: [],
     bullets: [],
     // Enemy fire. A separate list from `bullets` because it is the mirror
     // image of one: it is tested against the PLAYER, never against enemies,
