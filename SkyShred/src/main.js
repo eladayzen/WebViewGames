@@ -314,12 +314,16 @@ function updateGlide(dt, lean) {
   lv -= Math.sign(G.lat) * edge * 2.5;                           // and the wall eases him back a touch
   G.latV = damp(G.latV, lv, T.latResp, dt);
   G.lat += G.latV * dt;
+  // the skate ring is SCRIPTED: in the last 70 m the glider is eased onto the ring's line and height, so passing through is a given (no hit-or-miss branch)
+  let ringK = 0;
+  if (!G.skate && G.world.gates) for (const gt of G.world.gates) if (!gt.got && gt.s > G.s - 1 && gt.s - G.s < 70) { ringK = smoothstep(70, 8, gt.s - G.s); break; }
+  if (ringK > 0) { G.lat = lerp(G.lat, 0, Math.min(1, dt * 7 * ringK)); G.latV *= 1 - Math.min(1, dt * 6 * ringK); }
   if (Math.abs(G.lat) > LM) { G.lat = Math.sign(G.lat) * LM; G.latV = Math.min(Math.abs(G.latV), 1) * Math.sign(G.latV) * 0.5; }
   G.wall = damp(G.wall || 0, Math.sign(G.lat) * edge, 5, dt); G.edgeF = edge;
   // altitude: the path (A), or the path plus a small nudge from forward/back lean (B)
   const up = G.mode === 'nudge' && !SKT ? (G.auto ? autoUp() : -input.readPitch()) : 0;
   // vertical is deliberately slower than sideways: a damped chase of the target, capped at nudgeRate m/s
-  const nT = up > 0 ? up * T.nudgeUp : up * -T.nudgeDown, nPrev = G.nudge;
+  const nT = (up > 0 ? up * T.nudgeUp : up * -T.nudgeDown) * (1 - ringK), nPrev = G.nudge;
   const pk = L.plungeK(G.s);          // in the closing plunge the enemies dive far below the path: you may leave it to follow them
   G.nudge = damp(G.nudge, up > 0 ? nT : nT * (1 + 1.5 * pk), 2.4, dt);
   const rt = T.nudgeRate * (1 + 0.9 * pk);
@@ -376,7 +380,7 @@ function updateGlide(dt, lean) {
   // the skate ring
   if (!G.skate) for (const gt of G.world.gates || []) {
     if (gt.got || !(prev < gt.s && G.s >= gt.s)) continue;
-    if (Math.abs(G.lat) < gt.R - 1.5 && Math.abs(G.y - gt.mesh.position.y) < gt.R - 1.5) { gt.got = true; beginSkate(gt); }
+    gt.got = true; beginSkate(gt);
   }
   if (G.skate && G.skate.state === 'in') {
     const S = G.skate; S.t += dt; G.skWallUp = S.t > 0.75;
