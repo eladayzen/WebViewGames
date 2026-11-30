@@ -6,10 +6,7 @@
 import { ABILITIES, stats } from '../core/abilities.js';
 import { iconFor } from './icons.js';
 
-export const RAPH_FACE = '<svg class="sheet-face" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="21" fill="#5fb24a" stroke="#14210f" stroke-width="3.5"/>' +
-  '<path d="M4 17c6-4 34-4 40 0l-1 12c-6 4-32 4-38 0z" fill="#d6242c" stroke="#14210f" stroke-width="3"/>' +
-  '<ellipse cx="16" cy="23" rx="5.2" ry="4.2" fill="#fff" stroke="#14210f" stroke-width="2"/><ellipse cx="32" cy="23" rx="5.2" ry="4.2" fill="#fff" stroke="#14210f" stroke-width="2"/>' +
-  '<circle cx="17" cy="23.5" r="1.8" fill="#14210f"/><circle cx="31" cy="23.5" r="1.8" fill="#14210f"/></svg>';
+export const RAPH_FACE = '<img class="sheet-face" src="ui/head-raph.png" alt="">';
 
 const permKeys = (build) => Object.keys(ABILITIES).filter((k) => ABILITIES[k].kind === 'perm' && (build[k] > 0 || (!ABILITIES[k].locked && ABILITIES[k].max > 0)));
 
@@ -73,33 +70,13 @@ function riseStats(root) {
   if (lv && lv.dataset.to) { lv.querySelector('b').textContent = lv.dataset.to; lv.classList.remove('up'); void lv.offsetWidth; lv.classList.add('up'); }
 }
 
-/** A burst of sparks, a shockwave, a "+1" and a shake: the moment an upgrade is branded onto him. */
+/** An upgrade lands on his sheet (Direction 2, 30 Nov: the burn effect with flames, embers and "BANKED" is gone; it just settles in and the stats rise). */
 export function burnInto(slot, { rise = true } = {}) {
   slot.classList.remove('incoming');
-  slot.classList.add('burn');
-  for (let i = 0; i < 4; i++) {
-    const f = document.createElement('i');
-    f.className = 'flame';
-    f.style.setProperty('--x', `${14 + i * 24}%`);
-    f.style.setProperty('--d', `${i * 0.08}s`);
-    slot.appendChild(f);
-  }
-  for (let i = 0; i < 9; i++) {
-    const sp = document.createElement('i');
-    sp.className = 'ember';
-    const ang = (i / 9) * Math.PI * 2 + Math.random() * 0.5, dist = 34 + Math.random() * 30;
-    sp.style.setProperty('--dx', `${Math.cos(ang) * dist}px`); sp.style.setProperty('--dy', `${Math.sin(ang) * dist - 10}px`);
-    slot.appendChild(sp);
-  }
-  const wave = document.createElement('i'); wave.className = 'shock'; slot.appendChild(wave);
-  const plus = document.createElement('i'); plus.className = 'plus'; plus.textContent = 'BANKED'; slot.appendChild(plus);
+  slot.classList.add('banked');
   const sheet = slot.closest('.sheet');
   if (sheet) { sheet.classList.remove('thump'); void sheet.offsetWidth; sheet.classList.add('thump'); }
-  if (rise && sheet) setTimeout(() => riseStats(sheet), 540);
-  setTimeout(() => {
-    slot.classList.remove('burn'); slot.classList.add('banked');
-    slot.querySelectorAll('.flame,.ember,.shock,.plus').forEach((f) => f.remove());
-  }, 1930);
+  if (rise && sheet) setTimeout(() => riseStats(sheet), 300);
 }
 
 /**

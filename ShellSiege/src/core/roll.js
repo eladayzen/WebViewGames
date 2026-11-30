@@ -29,9 +29,9 @@ export const ROLL = {
   spinS: 1.0,
   // ...and the answer stays on screen long enough to read.
   // The card stays 2.5 s, then shrinks into an icon that flies into the list of everything held (ui/roll.js): ~1 s more.
-  holdS: 6.5,            // +3 s (Elad, 25 Nov): after the new ability lands in the build, 3 more seconds to look at it
+  holdS: 4.0,            // the answer stays this long (the icon flies out, the build stack arrives, the icon lands), then the room goes on
   // After a PICK there is no box moment (Elad, 25 Nov): the chosen card stays centred this long, then the room starts.
-  pickHoldS: 6.5,        // 0.8 -> 1.0: a permanent find flies into Raphael's sheet and burns in during it (total stays at the 2 s ceiling)
+  pickHoldS: 3.8,        // after a pick: the card, then the icon flying out, the build stack arriving and the icon landing
   // Each copy already owned multiplies the weight by this.
   repeatFalloff: 0.65,
   // How many different game-changing powers a run is guaranteed before the stat upgrades start.
@@ -131,7 +131,7 @@ export function createChoice(build, rng = Math.random, ctx = {}) {
   const rest = { ...w }; delete rest[a];
   const b = draw(rest);
   if (b === null) return { key: a, t: 0, phase: 'spin', done: false };
-  return { key: null, choices: [a, b], t: 0, phase: 'choose', done: false };
+  return { key: null, choices: [a, b], t: 0, phase: 'choose', done: false, ctx };      // ctx kept so the pick can be SHUFFLED once (ui/roll.js)
 }
 
 /** The player picked option `i`: the roll carries on from the reveal with that ability. */

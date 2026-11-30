@@ -21,6 +21,7 @@
 //
 //   ?theme=dusk  ?layout=pillars   force one, to look at it without clearing rooms
 import { ARENA } from './world.js';
+import { LEVELS } from './breeds.js';
 
 const QS = new URLSearchParams(typeof location === 'undefined' ? '' : location.search);
 
@@ -101,7 +102,7 @@ const SEQUENCE = [
  * no room uses -- out of memory.
  */
 export function usedFloors() {
-  const keys = new Set(SEQUENCE.map((s) => THEMES[s.theme].floor));
+  const keys = new Set([...SEQUENCE, ...LEVELS.flatMap((l) => l.looks || [])].map((s) => THEMES[s.theme].floor));
   const forced = THEMES[QS.get('theme')];
   if (forced) keys.add(forced.floor);
   return [...keys];
@@ -115,8 +116,10 @@ export function usedFloors() {
  * because the sequence is five distinct entries.
  */
 export function lookFor(level, roomIdx) {
-  const i = (roomIdx + (level - 1) * 2) % SEQUENCE.length;
-  const base = SEQUENCE[i];
+  // THE LEVEL SAYS WHAT ITS ROOMS LOOK LIKE (core/breeds.js LEVELS[].looks); past the last defined level the list repeats.
+  const def = LEVELS[(level - 1) % LEVELS.length];
+  const looks = def.looks || SEQUENCE;
+  const base = looks[roomIdx % looks.length];
   const theme = THEMES[QS.get('theme')] ? QS.get('theme') : base.theme;
   const layout = LAYOUTS[QS.get('layout')] ? QS.get('layout') : base.layout;
   return { theme, layout };

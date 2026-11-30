@@ -36,13 +36,13 @@ function play(run, w, { until, rng = seeded(1), cap = 60 * 60 } = {}) {
   throw new Error('run never reached its goal; last phase ' + run.phase + ' log ' + log.join());
 }
 
-test('A ROOM GOES INTRO, FIGHT, CLEARED, THEN A ROLL, THEN THE NEXT ROOM', () => {
+test('A ROOM GOES ROOM START, GIVEAWAY, FIGHT, CLEARED, TRAVEL, THEN THE NEXT ROOM START (the flow chart)', () => {
   const w = createWorld();
   const run = createRun({ rng: seeded(1) });
   assert.equal(run.phase, 'intro');
   assert.equal(run.roomIdx, 0);
   const log = play(run, w, { until: (r, l) => l.includes('roomStart') });
-  assert.deepEqual(log, ['fight', 'cleared', 'travelStart', 'rollStart', 'rollDone', 'roomStart']);
+  assert.deepEqual(log, ['rollStart', 'rollDone', 'fight', 'cleared', 'travelStart', 'roomStart']);
   assert.equal(run.roomIdx, 1);
   assert.equal(run.phase, 'intro');
 });
@@ -78,7 +78,7 @@ test('THE ROLL GRANTS EXACTLY ONE ABILITY, and only once the box has finished', 
   assert.ok(frozen(run), 'the world must hold still while the box is open');
   play(run, w, { until: (r, l) => l.includes('rollDone') });
   assert.equal(picks(w.build), 1);
-  assert.equal(run.phase, 'intro');
+  assert.equal(run.phase, 'fight', 'the giveaway is followed by the fight');
   assert.ok(!frozen(run));
 });
 
@@ -101,19 +101,19 @@ test('THE LAST ROOM IS FOLLOWED BY THE LEVEL\'S ONE PERMANENT SKILL, then the le
   assert.equal(run.roomIdx, run.rooms - 1);
   const log = play(run, w, { until: (r) => r.phase === 'won' });
   assert.ok(log.includes('won'));
-  assert.equal(log.filter((e) => e === 'rollStart').length, 1, 'the level-end skill is offered exactly once');
-  assert.equal(picks(w.build), 1, 'one skill, and it is permanent');
-  const only = Object.keys(w.build).find((k) => w.build[k] > 0);
-  assert.equal(ABILITIES[only].kind, 'perm');
+  assert.equal(log.filter((e) => e === 'rollStart').length, 2, 'the room giveaway at its start plus the level-end skill, once each');
+  assert.equal(picks(w.build), 2, 'one weapon from the giveaway and one skill');
+  const kinds2 = Object.entries(w.build).filter(([, n]) => n > 0).map(([k]) => ABILITIES[k].kind).sort();
+  assert.deepEqual(kinds2, ['perm', 'temp']);
 });
 
-test('A WHOLE LEVEL PLAYS OUT UNATTENDED, with one roll between each pair of rooms', () => {
+test('A WHOLE LEVEL PLAYS OUT UNATTENDED, with a giveaway at the start of every room', () => {
   const w = createWorld();
   const run = createRun({ rng: seeded(3) });
   const log = play(run, w, { until: (r) => r.phase === 'won', rng: seeded(3) });
   assert.equal(log.filter((e) => e === 'cleared').length, run.rooms, 'a room was skipped');
-  assert.equal(log.filter((e) => e === 'rollDone').length, run.rooms, 'a weapon between each pair of rooms plus the level-end skill');
-  assert.equal(picks(w.build), run.rooms);
+  assert.equal(log.filter((e) => e === 'rollDone').length, run.rooms + 1, 'a weapon at the start of every room plus the level-end skill');
+  assert.equal(picks(w.build), run.rooms + 1);
   const kinds = Object.entries(w.build).filter(([, n]) => n > 0).map(([k]) => ABILITIES[k].kind);
   assert.equal(kinds.filter((k) => k === 'perm').length, 1, 'exactly one permanent skill per level');
   assert.equal(log.at(-1), 'won');
@@ -124,7 +124,7 @@ test('WITH EVERYTHING MAXED THE RUN WALKS PAST THE ROLL instead of waiting on an
   for (const k of Object.keys(ABILITIES)) for (let i = 0; i < ABILITIES[k].max; i++) take(w.build, k);
   const run = createRun({ rng: seeded(1) });
   const log = play(run, w, { until: (r, l) => l.includes('roomStart') });
-  assert.deepEqual(log, ['fight', 'cleared', 'travelStart', 'rollStart', 'rollDone', 'roomStart']);
+  assert.deepEqual(log, ['rollStart', 'rollDone', 'fight', 'cleared', 'travelStart', 'roomStart']);
   assert.equal(run.phase, 'intro');
 });
 
@@ -156,54 +156,23 @@ test('?room= STARTS PARTWAY IN, clamped to a room that exists', () => {
   assert.equal(r.roomIdx, r.rooms - 1);
 });
 
-// ---- THE FREE START POWER ---------------------------------------------------------
-import { beginStartRoll } from '../src/core/run.js';
-
-test('THE START ROLL GRANTS AN ABILITY AND THEN STARTS THE SAME ROOM, not the next', async () => {
-  const { createWorld } = await import('../src/core/world.js');
-  const { ABILITIES } = await import('../src/core/abilities.js');
-  const w = createWorld();
-  const run = createRun({ level: 1, room: 0, rng: () => 0.2 });
-  const ev = beginStartRoll(run, w, () => 0.2);
-  assert.equal(ev[0].type, 'rollStart');
-  assert.equal(run.phase, 'roll');
-  const key = run.roll.key;
-  const before = w.build[key];
-  let done = false;
-  for (let t = 0; t < 10 && !done; t += 1 / 60) done = stepRun(run, w, 1 / 60, () => 0.2).some((e) => e.type === 'rollDone');
-  assert.ok(done, 'the roll never finished');
-  assert.equal(w.build[key], before + 1, 'the rolled ability was not granted');
-  assert.equal(run.roomIdx, 0, 'the start roll advanced the room');
-  assert.equal(run.phase, 'intro');
-  assert.ok(key in ABILITIES);
-});
-
-test('with everything maxed there is NO start roll and no empty box', async () => {
-  const { createWorld } = await import('../src/core/world.js');
-  const { ABILITIES } = await import('../src/core/abilities.js');
-  const w = createWorld();
-  for (const k of Object.keys(ABILITIES)) w.build[k] = ABILITIES[k].max;
-  const run = createRun({ level: 1, room: 0 });
-  assert.deepEqual(beginStartRoll(run, w), []);
-  assert.equal(run.phase, 'intro');
-});
-
-test('THE MAP COMES FIRST: the moment a room is clear, over black, BEFORE the box or the pick', async () => {
+test('THE JUMP COMES FIRST: the moment a room is clear, over black, and the next room starts only when it ends', async () => {
   const { irisOpen } = await import('../src/core/transition.js');
   const w = createWorld();
   const run = createRun({ rng: seeded(1) });
   const log = [];
   for (let t = 0; t < 1200 && run.phase !== 'travel'; t += 1 / 30) { for (const e of stepRun(run, w, 1 / 30, seeded(1))) log.push(e.type); for (const f of w.foes) f.alive = false; }
   assert.equal(run.phase, 'travel');
-  assert.equal(log.includes('rollStart'), false, 'the box must not have started yet');
+  assert.equal(log.filter((e) => e === 'rollStart').length, 1, 'only the first room giveaway so far');
   assert.equal(irisOpen(run), 0, 'the screen stays black');
   const t0 = run.roomIdx;
   for (let t = 0; t < RUN.travelS + 0.2; t += 1 / 30) for (const e of stepRun(run, w, 1 / 30, seeded(1))) log.push(e.type);
-  assert.equal(run.phase, 'roll', 'then the roll');
-  assert.equal(run.roomIdx, t0, 'the room number advances only when the roll is done');
+  assert.equal(run.phase, 'intro', 'then the next room starts');
+  assert.equal(run.roomIdx, t0 + 1, 'the room number advances when the jump ends');
+  assert.equal(log.at(-1), 'roomStart');
 });
 
-test('BETWEEN ROOMS ONLY WEAPONS ARE OFFERED; the level-end skill is a pick of two permanent ones', () => {
+test('AT THE START OF A ROOM ONLY WEAPONS ARE OFFERED; the level-end skill is a pick of two permanent ones', () => {
   for (let seed = 1; seed < 15; seed++) {
     const w = createWorld();
     const run = createRun({ rng: seeded(seed), skillPick: true });

@@ -36,7 +36,8 @@ import { THEMES, layoutObstacles, usedFloors } from './core/looks.js';
 import { createFoes, loadEnemies } from './render/foes.js';
 import { createDebris, loadDebris } from './render/debris.js';
 import { createArrival } from './render/arrival.js';
-import { showSlots, levelTravel } from './ui/lobby.js';
+import { showSlots, levelTravel, showTitle } from './ui/lobby.js';
+import { showExplainer, seenExplainer } from './ui/explainer.js';
 import { GAME_TITLE } from './core/brand.js';
 import { createPowers } from './render/powers.js';
 import { createGhost } from './render/ghost.js';
@@ -51,7 +52,7 @@ import { updateAllies, updatePizzas } from './core/allies.js';
 import { stats } from './core/abilities.js';
 import { START, roomsIn } from './core/breeds.js';
 import { clearTemp, createBuild } from './core/abilities.js';
-import { createRun, stepRun, restartLevel, nextLevel, beginStartRoll, frozen } from './core/run.js';
+import { createRun, stepRun, restartLevel, nextLevel, frozen } from './core/run.js';
 import { enemiesLeft } from './core/rooms.js';
 import { createRollUi } from './ui/roll.js';
 import { pickChoice } from './core/roll.js';
@@ -135,6 +136,7 @@ async function boot() {
   const hudSrc = document.getElementById('hud-src');
   const hudHits = document.getElementById('hud-hits');
   let hits = 0;
+  let kills = 0;      // declared up here: enterSlot() resets it before the frame loop below is set up (was a temporal-dead-zone crash on NEW GAME)
   const tot = { rooms: 0, kills: 0 };      // over the whole run (since the last death): the run summary
   let paused = false;
 
@@ -168,7 +170,8 @@ async function boot() {
    * in, so one room can be looked at without clearing the ones before it.
    */
   // THE A/B (Elad, 24 Nov): every OTHER room-end box is a pick between two. ?choice=off = always random, ?choice=always = always a pick.
-  const CHOICE = ['off', 'always'].includes(new URLSearchParams(location.search).get('choice')) ? new URLSearchParams(location.search).get('choice') : 'off';
+  // THE GIVEAWAY is "Choose / Shuffle New Weapon" in the flow chart: a pick of two (with a shuffle) every room. ?choice=off brings the old wheel back.
+  const CHOICE = ['off', 'always'].includes(new URLSearchParams(location.search).get('choice')) ? new URLSearchParams(location.search).get('choice') : 'always';
   let run = createRun({ level: START.level, room: START.room, choice: CHOICE, skillPick: true });
 
   /**
@@ -212,16 +215,23 @@ async function boot() {
     if (persist) saveProgress(bank, { level: run.level, room: run.roomIdx, build: w.build }, unlocked);
     arrival?.start();                       // every room opens with the turtle teleporting in
     hud.peekUpgrades();                     // HUD option 1: Raphael's upgrades show for a moment, then go
+    hud.setLevel(run.level);
     const n = run.roomIdx + 1;
     // Level on the first line, room on the second: small and plain, so it does not hide the turtle.
     hud.say(`LEVEL ${run.level}`, run.room.isLast ? 'FINAL ROOM' : `ROOM ${n}`, true);
+    // THE FIGHT EXPLAINER: once, over the first room of the first level (or any time with ?explain=1)
+    const forced = /[?&]explain=1/.test(location.search);
+    if (run.level === 1 && run.roomIdx === 0 && (forced || (persist && !seenExplainer()))) {
+      paused = true;
+      showExplainer().then(() => { paused = false; });
+    }
   }
 
   /** ONE CARD FOR BOTH ENDINGS: the SDK's restart contract is this overlay and button. */
   function showEnd(kind) {
     if (!overlay) return;
     const btn = document.getElementById('restart-button');
-    if (btn) btn.textContent = kind === 'won' ? 'NEXT LEVEL' : 'GO AGAIN';
+    if (btn) btn.textContent = kind === 'won' ? 'NEXT LEVEL' : 'BACK TO ROOM 1';      // the flow chart's wording
     // BANK NOW: a level clear banks every permanent ability; a death banks one pick.
     const loose = looseOf(w.build, bank);
     const keptPick = kind === 'won' ? null : pickToKeep(w.build, bank);
@@ -300,11 +310,8 @@ async function boot() {
     alliesFx.sync([], 0, 0, []);
     telegraphs.sync([], [], 0);
     overlay?.classList.add('hidden');
-    // THE FREE START POWER: over black, one quick roll, and THEN the room begins. The roll
-    // freezes the world (frozen(run)); when it ends the run enters room 1 as usual.
-    const startEv = beginStartRoll(run, w);
-    if (startEv.length) for (const e of startEv) onRunEvent(e);
-    else announceRoom();
+    // ROOM START, then the GIVEAWAY, then the FIGHT (the flow chart): the run begins on its room-start banner and core/run.js opens the giveaway after it.
+    announceRoom();
   }
   /**
    * START PLAYING A SLOT (PRD_v2). A new slot is a new character: level 1, the level flythrough, then the starting shuffle.
@@ -329,11 +336,12 @@ async function boot() {
     slowT = 0; hud.hideBanner();
     foesFx.syncFoes([], 0, 0); alliesFx.sync([], 0, 0, []); telegraphs.sync([], [], 0);
     overlay?.classList.add('hidden');
-    if (isNew) { paused = true; await levelTravel({ from: 4, to: 1 }); paused = false; }      // the potential, then back to level 1
-    if (savedRun) { announceRoom(); return; }
-    const startEv = beginStartRoll(run, w);
-    if (startEv.length) for (const e of startEv) onRunEvent(e);
-    else announceRoom();
+    // FLOW CHART: Level 1 -> LEVEL TRAVEL (a new game first shows the potential, then settles on level 1) -> ENTER LEVEL -> ROOM START.
+    // An existing slot goes through the same ENTER LEVEL screen, focused on the level it is on.
+    paused = true;
+    await levelTravel(isNew ? { from: 4, to: 1, enter: true } : { from: level, to: level, enter: true });
+    paused = false;
+    announceRoom();      // ROOM START; core/run.js opens the giveaway after the banner
   }
   let rewinding = false;
   document.getElementById('restart-button')?.addEventListener('click', async () => {
@@ -345,7 +353,7 @@ async function boot() {
       rewinding = false;
       overlay.querySelector('.over-card')?.classList.remove('rewinding');
     }
-    if (run.phase === 'won' && persist) { rewinding = true; await levelTravel({ from: run.level, to: run.level + 1, star: true }); rewinding = false; }
+    if (run.phase === 'won' && persist) { rewinding = true; await levelTravel({ from: run.level, to: run.level + 1, star: true, enter: true }); rewinding = false; }
     restart();
   });
 
@@ -377,6 +385,7 @@ async function boot() {
     const normal = !q.get('kit') && !q.get('fresh') && !q.get('room');
     if (normal) {
       paused = true;                                     // the world waits behind the lobby
+      await showTitle();                                 // Direction 2: the title screen first
       const have = slotsNow().some(Boolean);
       const pick = have ? await showSlots({ slots: slotsNow(), onDelete: deleteSlot }) : { slot: 0, isNew: true };
       paused = false;
@@ -388,7 +397,6 @@ async function boot() {
 
   let last = performance.now();
   let muzzleY = 1.1;
-  let kills = 0;
   let allyHooksRef = {};
   // HUD LAYOUT (Elad, 24 Nov): ?hud=2 (default) upgrades on the RIGHT and abilities on the LEFT, always shown;
   // ?hud=1 abilities along the bottom, upgrades only at the start of each room.

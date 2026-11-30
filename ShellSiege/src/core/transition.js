@@ -48,7 +48,8 @@ export function irisOpen(run) {
     case 'intro':   return ease(run.t / TRANS.openS);
     case 'fight':   return 1;
     case 'cleared': return 1 - ease((run.t - (holdOf(run) - TRANS.closeS)) / TRANS.closeS);
-    default:        return 0;    // 'roll' and 'won' both stay on black
+    case 'roll':    return 1;    // the GIVEAWAY now opens the room (after its banner): its own overlay covers the screen
+    default:        return 0;    // 'travel', 'skill' and 'won' stay on black
   }
 }
 

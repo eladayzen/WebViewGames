@@ -1,40 +1,41 @@
-// THE MAP BETWEEN ROOMS (Elad, 25 Nov): while the screen is black after a room, the level map shows the dotted line of doors and the
-// turtle walking from the room he cleared to the next one. Same drawing as the OVERRUN map (ui/endscreen.js).
-import { doorIcon } from './doors.js';
-import { MASK } from './endscreen.js';
+// THE TIME JUMP BETWEEN ROOMS (Direction 2, 30 Nov): while the screen is black after a room, Raphael is carried to the next room through a
+// tunnel of light. His portrait sits in a ring with one segment per room (the cleared ones lit, the new one lighting up as he arrives).
+// It replaces the old map of doors and the walking turtle. The run still sends the same travelStart event: { level, from, to, rooms }.
+import { levelMeta } from '../core/story.js';
 
 export function createTravel() {
   const root = document.getElementById('travel');
   let timers = [];
   const clear = () => { timers.forEach(clearTimeout); timers = []; };
 
+  const ring = (e, arrived) => {
+    const n = e.rooms, gap = 9, span = 360 / n, R = 46;
+    const pt = (a) => `${(50 + R * Math.cos((a - 90) * Math.PI / 180)).toFixed(2)} ${(50 + R * Math.sin((a - 90) * Math.PI / 180)).toFixed(2)}`;
+    let d = '';
+    for (let i = 0; i < n; i++) {
+      const st = i <= e.from ? 'done' : i === e.to ? (arrived ? 'now' : 'next') : 'todo';
+      d += `<path class="seg ${st}" d="M ${pt(i * span + gap / 2)} A ${R} ${R} 0 0 1 ${pt((i + 1) * span - gap / 2)}"/>`;
+    }
+    return `<svg viewBox="0 0 100 100" aria-hidden="true">${d}</svg>`;
+  };
+
   /** `e` is the run's travelStart event: { level, from, to, rooms }. */
   function show(e) {
     if (!root) return;
     clear();
-    const nodes = (state) => Array.from({ length: e.rooms }, (_, i) => {
-      const boss = i === e.rooms - 1;
-      return `<div class="node${boss ? ' boss' : ''}" data-i="${i}">${doorIcon(state(i, boss))}${boss ? '<span class="crown">&#9813;</span>' : ''}</div>`;
-    }).join('');
-    // the turtle stands at the door he has just come through; the next door is closed until he gets there
-    const before = (i, boss) => (i < e.from ? 'done' : i === e.from ? 'here' : boss ? 'boss' : 'todo');
-    const p = (i) => (e.rooms > 1 ? i / (e.rooms - 1) : 0);
+    const meta = levelMeta(e.level);
     root.innerHTML =
-      `<div class="travel-card"><div class="travel-title"><span>LEVEL ${e.level}</span></div>` +
-      `<div class="trail">${nodes(before)}<div class="runner" style="--p:${p(e.from)}">${MASK}</div></div>` +
-      `<div class="travel-room"><span>ROOM</span><b>${e.to + 1}</b></div></div>`;
+      `<div class="jump"><div class="jump-rays"></div><div class="jump-rings"><i></i><i></i><i></i><i></i></div>` +
+      `<div class="jump-title"><span data-t="JUMPING">JUMPING</span></div>` +
+      `<div class="jump-sub">ROOM ${e.from + 1} &#9656; ROOM ${e.to + 1} / ${e.rooms}</div>` +
+      `<div class="jump-core"><div class="jump-ring">${ring(e, false)}</div><img src="ui/head-raph.png" alt=""></div>` +
+      `<div class="jump-place">LV ${e.level} &middot; ${meta.name}</div></div>`;
     root.classList.remove('hidden');
-    const runner = root.querySelector('.runner');
-    // a beat at the door, then the walk (1.1 s, in the CSS transition), then the new door opens
-    timers.push(setTimeout(() => runner?.style.setProperty('--p', String(p(e.to))), 350));
-    timers.push(setTimeout(() => {
-      const prev = root.querySelector(`.node[data-i="${e.from}"]`), next = root.querySelector(`.node[data-i="${e.to}"]`);
-      if (prev) prev.firstElementChild.outerHTML = doorIcon('done');
-      if (next) next.firstElementChild.outerHTML = doorIcon('here');
-      next?.classList.add('arrived');
-    }, 1500));
+    // the new room lights up when he arrives
+    timers.push(setTimeout(() => { const r = root.querySelector('.jump-ring'); if (r) r.innerHTML = ring(e, true); root.classList.add('arrived'); }, 1500));
+    root.classList.remove('arrived');
   }
 
-  function hide() { clear(); root?.classList.add('hidden'); }
+  function hide() { clear(); root?.classList.add('hidden'); root?.classList.remove('arrived'); }
   return { show, hide };
 }

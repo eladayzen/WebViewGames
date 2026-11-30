@@ -17,7 +17,7 @@ import { doorIcon } from './doors.js';
 import { sheetHtml, flyAndBurn } from './sheet.js';
 
 const slot = (k, count, spent, cls = '', style = '') =>
-  `<div class="slot ${ABILITIES[k].kind}${spent ? ' spent' : ''}${cls ? ' ' + cls : ''}" title="${ABILITIES[k].label}"${style ? ` style="${style}"` : ''}>${iconFor(k)}` +
+  `<div class="slot ${ABILITIES[k].kind}${spent ? ' spent' : ''}${cls ? ' ' + cls : ''}" data-key="${k}" title="${ABILITIES[k].label}"${style ? ` style="${style}"` : ''}>${iconFor(k)}` +
   (count > 1 ? `<b>${count}</b>` : '') + '</div>';
 
 /** THE BANK, drawn as a pizza-box safe. Lid open -> shuts -> padlock snaps on. No words. */
@@ -37,7 +37,7 @@ const WINGS = (dir) => '<svg class="wings ' + (dir < 0 ? 'l' : 'r') + '" viewBox
   return `<path d="M${x0} ${y}L${x1} ${y1}" stroke="#14210f" stroke-width="10" stroke-linecap="round"/><path d="M${x0} ${y}L${x1} ${y1}" stroke="#ffd84a" stroke-width="5" stroke-linecap="round"/>`;
 }).join('') + '</svg>';
 
-export const MASK = '<svg class="map-turtle" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="21" fill="#5fb24a" stroke="#14210f" stroke-width="3.5"/><path d="M4 17c6-4 34-4 40 0l-1 12c-6 4-32 4-38 0z" fill="#d6242c" stroke="#14210f" stroke-width="3"/><ellipse cx="16" cy="23" rx="5.2" ry="4.2" fill="#fff" stroke="#14210f" stroke-width="2"/><ellipse cx="32" cy="23" rx="5.2" ry="4.2" fill="#fff" stroke="#14210f" stroke-width="2"/></svg>';
+export const MASK = '<img class="map-turtle" src="ui/head-raph.png" alt="">';      // Raphael is always the one on the map (Direction 2: his head, not the old mask)
 
 /**
  * Fill the end screen.
@@ -45,7 +45,7 @@ export const MASK = '<svg class="map-turtle" viewBox="0 0 48 48" aria-hidden="tr
  * @param o      { build, level, rooms }   `level` is the one you are ON; a win starts the next
  */
 // THE RUN SUMMARY (PRD_v2): a comforting title, picked at random each time.
-export const LOSS_TITLES = ['EVEN HEROES NEED A NAP', 'THE SHELLS ARE STILL STRONG', 'NEXT TIME, COWABUNGA'];
+export const LOSS_TITLES = ['TIMELINE LOST', 'REWINDING. NEXT TIME', 'EVEN HEROES NEED A REWIND'];      // Direction 2: time-travel wording
 
 export function renderEnd(kind, { build, bank = {}, oldBank = {}, loose = {}, keptPick = null, level, rooms, progress = null, stats = {}, rng = Math.random }) {
   const keys = Object.keys(ABILITIES);

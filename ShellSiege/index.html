@@ -48,11 +48,15 @@
     <!-- the comic-night look (docs/STYLE_DNA.md): a pure reskin, delete this one line to get the old look back -->
     <link rel="stylesheet" href="/src/look.css" />
     <!-- sprite test: the pick screen on cut-out art; delete this line to go back to CSS-only -->
-    <link rel="stylesheet" href="/src/look-sprites.css" />
+    <!-- <link rel="stylesheet" href="/src/look-sprites.css" /> PlayStation-style sprites, unlinked 29 Nov (pivot to the Sewer Shred UI); file kept -->
     <!-- the in-game HUD in the comic look (Layout pass board, row 2); delete this line for the old HUD -->
     <link rel="stylesheet" href="/src/look-hud.css" />
     <!-- the HUD on cut-out sprites (29 Nov); delete this line to go back to the CSS-only HUD -->
-    <link rel="stylesheet" href="/src/look-hud-sprites.css" />
+    <!-- <link rel="stylesheet" href="/src/look-hud-sprites.css" /> unlinked 29 Nov, file kept -->
+    <!-- THE SEWER SHRED UI LOOK (pivot, 29 Nov): loaded last; delete this one line to go back one step -->
+    <link rel="stylesheet" href="/src/look-ss.css" />
+    <!-- DIRECTION 2 (30 Nov): the Technodrome / time-and-dimension terminal look. Loaded last; delete this one <link> to go back to the Sewer Shred look. -->
+    <link rel="stylesheet" href="/src/look-d2.css" />
   </head>
   <body>
     <!-- The X is the only way out of a game on the board, and it carries
@@ -83,11 +87,13 @@
           <ellipse cx="32" cy="23" rx="5.2" ry="4.2" fill="#fff" stroke="#14210f" stroke-width="2"/>
           <circle cx="17" cy="23.5" r="1.8" fill="#14210f"/><circle cx="31" cy="23.5" r="1.8" fill="#14210f"/>
         </svg>
+        <div id="chrono" aria-hidden="true"></div>
         <div id="hp-bar"><div id="hp-fill"></div></div>
       </div>
       <div id="kills"><span id="hud-kills">0</span><small>down</small></div>
       <div id="room-info">
         <span id="room-label"></span>
+        <span id="room-era"></span>
         <div id="room-pips"></div>
         <span id="enemies-left"></span>
       </div>
@@ -132,7 +138,7 @@
       <button id="dev-aimshots" type="button">aim at shots: off</button>
     </div>
 
-    <div id="boot">loading the plaza&hellip;</div>
+    <div id="boot">loading the timeline&hellip;</div>
 
     <!-- THE REQUIRED DOM CONTRACT. #gameover-overlay and #restart-button are
          named by GOBALANCE_SDK.md: the app looks for this shape, so the ids

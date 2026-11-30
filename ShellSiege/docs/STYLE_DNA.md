@@ -82,3 +82,21 @@ shows the kills count; lamp stands and inside walls and pillars removed from the
 **PIVOT (29 Nov, feedback from the boss):** the PlayStation references look good but are "a bit off" for what we want. Pull the UI closer
 to the UI world of **Sewer Shred**. The TMNT character style (toddler / TMNT_M1 look) is a **hard lock**. The comic-night palette above
 is therefore under review: it is the PlayStation look, and the sprites cut from it may be replaced.
+
+
+## Status, 30 Nov 2026 (Direction 2)
+
+Elad rejected the Sewer Shred direction as too close to that game and asked for something older and cooler: Donnie sends Raphael into the
+Technodrome's time-and-dimension machine, and they jump through places clearing enemies. **Direction 2 = Technodrome chrono terminal**
+(`src/look-d2.css`, loaded last after `look-ss.css`; delete its one `<link>` in `index.html` to go back): chamfered steel panels with a cyan
+edge light, Chakra Petch italic caps (SIL OFL, `public/fonts/`), Tales palette (cyan #35e0ff, magenta #e800a6, yellow #ffd400, hazard orange
+#f15a24). Mock-ups: FigJam board "GameDesigns-TMNT" (17 screens) and the design file page "Flow screens (Direction 2)".
+
+**Built in the game (CSS plus small DOM/JS changes):** in-run HUD (Raph in a chrono ring = room progress, room plate, level tag, kills pill,
+Donnie comm panel, ability circles), pause, quit, slots (incl. all-full with delete), level travel strip (level 1 uses the Technodrome shot
+`public/ui/lv01-technodrome.jpg`), weapon/skill pick, the roll dial, run summary, level clear. Level names live in `src/core/story.js`.
+**Added later the same day:** title screen (`showTitle` in `ui/lobby.js`), first-time fight explainer (`ui/explainer.js`, once per device, `?explain=1` forces it),
+the time-jump screen between rooms (`ui/travel.js`, replaces the door map), Donnie's line and a warp backdrop on level travel (also the level-traveling
+transition after a clear), (a shuffle button was tried and removed again on Elad's say-so: the pick is two cards with small left/right arrows). After a pick the chosen card stays big in the centre in the new style and fades; the old fly-to-tray and the burn effect are gone.
+**Still not built:** the pause "restart room" button; delete keeps the existing tap-twice confirm (restyled).
+Also fixed: NEW GAME crashed (a `let kills` used before its declaration in `main.js`).

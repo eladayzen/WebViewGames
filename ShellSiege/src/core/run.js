@@ -1,7 +1,8 @@
 // THE RUN: WHERE YOU ARE IN THE CAMPAIGN, AND WHAT HAPPENS NEXT.
 //
-//   intro  -> fight -> cleared -> roll -> intro (next room) ...
-//                         \-> won          (the last room, no roll)
+//   intro (ROOM START) -> roll (the GIVEAWAY: choose or shuffle a weapon) -> fight -> cleared -> travel -> intro (next room) ...
+//                                                                              \-> skill pick (the last room) -> won
+// That is the order of Elad's flow chart (30 Nov): Room Start, then Giveaway, then Fight. It used to be travel, giveaway, room start.
 //
 // A level is a bundle of rooms. Clear one and you are handed an ability and
 // walked into the next; clear the last and the level is WON. Death is not a
@@ -72,36 +73,20 @@ export function nextLevel(run, rng = Math.random) {
 /** True while the world should stand still: the box is open. */
 export const frozen = (run) => run.phase === 'roll' || run.phase === 'travel' || run.phase === 'skill';
 
-/**
- * THE FREE START POWER. Elad, 22 Nov: after GO AGAIN, over black, one quick roll of a new
- * ability, and then the run starts. It is the same box and the same roll as between rooms,
- * but it grants its ability and goes to the SAME room (the first), not the next.
- * Returns the events: `rollStart` (or nothing, if every ability is already maxed).
- */
-export function beginStartRoll(run, w, rng = Math.random) {
-  const ev = [];
-  run.roll = createRoll(w.build, rng, { room: -1, kind: 'temp' });
-  if (run.roll.done) { run.roll = null; return ev; }       // nothing left to give: no empty box
-  run.phase = 'roll'; run.t = 0; run.startRoll = true;
-  ev.push({ type: 'rollStart', roll: run.roll, start: true });
-  return ev;
-}
-
 function finishRoll(run, w, rng, ev) {
   const key = run.roll.key;
   if (key) take(w.build, key);
   ev.push({ type: 'rollDone', key });
-  if (run.startRoll) run.startRoll = false;      // the start roll does not advance the room
-  else run.roomIdx += 1;
-  enter(run, rng);
-  ev.push({ type: 'roomStart', room: run.roomIdx, rooms: run.rooms, last: run.room.isLast });
+  run.roll = null;
+  run.phase = 'fight'; run.t = 0;       // the giveaway comes after ROOM START and before the FIGHT (the flow chart)
+  ev.push({ type: 'fight' });
 }
 
-/** The box (or the pick) after the map moment. */
+/** The GIVEAWAY: the box (or the pick of two, which can be shuffled) that opens every room, after the room-start banner. */
 function startRoll(run, w, rng, ev) {
   run.rolls = (run.rolls || 0) + 1;
   const pick = run.choice === 'always' || (run.choice === 'alt' && run.rolls % 2 === 0);
-  run.roll = (pick ? createChoice : createRoll)(w.build, rng, { room: run.roomIdx, kind: 'temp' });
+  run.roll = (pick ? createChoice : createRoll)(w.build, rng, { room: run.roomIdx - 1, kind: 'temp' });      // room -1 = the opening room: the weights count rooms CLEARED
   run.phase = 'roll';
   run.t = 0;
   ev.push({ type: 'rollStart', roll: run.roll });
@@ -121,7 +106,7 @@ export function stepRun(run, w, dt, rng = Math.random) {
   run.t += dt;
 
   if (run.phase === 'intro') {
-    if (run.t >= RUN.bannerS) { run.phase = 'fight'; run.t = 0; ev.push({ type: 'fight' }); }
+    if (run.t >= RUN.bannerS) startRoll(run, w, rng, ev);      // the room-start banner is over: the giveaway
   } else if (run.phase === 'fight') {
     updateRoom(w, run.room, dt, rng);
     if (roomCleared(w, run.room)) {
@@ -156,7 +141,12 @@ export function stepRun(run, w, dt, rng = Math.random) {
       ev.push({ type: 'won', level: run.level });
     }
   } else if (run.phase === 'travel') {
-    if (run.t >= RUN.travelS) startRoll(run, w, rng, ev);
+    if (run.t >= RUN.travelS) {
+      // arrive: the next room is swapped in under the black and its ROOM START begins
+      run.roomIdx += 1;
+      enter(run, rng);
+      ev.push({ type: 'roomStart', room: run.roomIdx, rooms: run.rooms, last: run.room.isLast });
+    }
   }
   return ev;
 }

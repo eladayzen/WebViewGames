@@ -79,12 +79,15 @@ test('A ROOM IS A FEW NON-EMPTY BATCHES, and never costs more than its budget', 
   }
 });
 
+import { LEVELS } from '../src/core/breeds.js';
+
 test('THE LAST ROOM ENDS ON ITS BOSS, held to the final batch', () => {
   const room = createRoom(1, 4, 5, seeded(2));
   assert.ok(room.isLast);
-  assert.equal(room.boss, 'fortgolem');
-  assert.ok(room.batches.at(-1).includes('fortgolem'));
-  assert.equal(room.batches.flat().filter((k) => k === 'fortgolem').length >= 1, true);
+  const boss = LEVELS[0].boss;      // each level names its own boss stand-in (core/breeds.js)
+  assert.equal(room.boss, boss);
+  assert.ok(room.batches.at(-1).includes(boss));
+  assert.equal(room.batches.flat().filter((k) => k === boss).length >= 1, true);
   const first = createRoom(1, 0, 5, seeded(2));
   assert.equal(first.boss, null, 'a boss in room one is not a build-up');
 });

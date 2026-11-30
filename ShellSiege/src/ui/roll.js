@@ -6,7 +6,6 @@
 import { ABILITIES, offerable } from '../core/abilities.js';
 import { ROLL } from '../core/roll.js';
 import { iconFor } from './icons.js';
-import { sheetHtml, flyAndBurn } from './sheet.js';
 
 
 const SLICES = 8;
@@ -22,7 +21,8 @@ export function createRollUi() {
   const invEl = document.getElementById('roll-inv');
   let beatTimer = 0;
   const choiceEl = document.getElementById('roll-choice');
-  let pending = null;            // the permanent key waiting to fly into the sheet at the reveal
+  let pending = null;            // (kept for the call sites; the beat below uses shownKey)
+  let shownKey = null;           // the ability on the result card right now
   let ctx = { build: null, bank: {} };
   let cur = null;                // the roll waiting for a pick
   let hover = -1, dwell = 0, armedAt = 0, picked = false, winSlice = -1;
@@ -36,38 +36,59 @@ export function createRollUi() {
     if (blurb) blurb.textContent = a.blurb;
     if (ribbon) { ribbon.textContent = a.kind === 'perm' ? 'PERMANENT' : 'THIS LEVEL'; ribbon.dataset.kind = a.kind; }
     pending = null;
-    if (invEl && build) { invEl.innerHTML = invHtml(build, key); invEl.classList.remove('on'); pending = key; }
-  }
-
-  /** EVERYTHING HELD IN THE RUN (after this pick): the abilities, then Raphael's upgrades. The new one starts as an empty socket. */
-  function invHtml(build, key) {
-    const after = { ...build, [key]: (build[key] || 0) + 1 };
-    const group = (kind, title) => {
-      const keys = Object.keys(ABILITIES).filter((k) => ABILITIES[k].kind === kind && after[k] > 0);
-      if (!keys.length) return '';
-      return `<div class="inv-g ${kind}"><i>${title}</i><div class="sheet-slots">` + keys.map((k) =>
-        `<div class="slot ${kind}${k === key ? ' incoming' : ''}" data-key="${k}" title="${ABILITIES[k].label}">${iconFor(k)}${after[k] > 1 ? `<b>${after[k]}</b>` : ''}</div>`).join('') + '</div></div>';
-    };
-    return group('temp', 'ABILITIES') + group('perm', 'RAPHAEL');
+    shownKey = key;
   }
 
   /**
-   * THE LAST BEAT: 2.5 s after the card appears it shrinks into a small icon, the list of everything held fades in at the bottom, and the
-   * icon flies to its place there. `cardEl` is the card that is leaving, `svg` its icon.
+   * THE LAST BEAT (Direction 2, 30 Nov; designed in Figma page "Build stack beat"): the icon circle flies out of the card, the rest of the card
+   * shrinks away, the WHOLE BUILD STACK arrives in the middle (weapons and skills, new style) and the new icon finds its socket in it with a
+   * ring pulse. No small tray, no flames. `cardEl` is the card that is leaving, `iconEl` its icon circle.
    */
-  function flyBeat(cardEl, svg, key) {
-    if (!svg || !invEl) return;
-    invEl.classList.add('on');
-    const r = svg.getBoundingClientRect(), sz = 62;
-    // the icon becomes a little cream socket (like the ones in the list) so it reads against the black
-    const clone = document.createElement('div');
-    clone.className = `slot ${ABILITIES[key].kind}`;
-    clone.innerHTML = svg.outerHTML;
-    Object.assign(clone.style, { position: 'fixed', left: (r.left + r.width / 2 - sz / 2) + 'px', top: (r.top + r.height / 2 - sz / 2) + 'px', width: sz + 'px', height: sz + 'px', padding: '9px', margin: '0', zIndex: '60', pointerEvents: 'none' });
-    clone.firstChild.style.cssText = 'width:100%;height:100%';
-    document.body.appendChild(clone);
-    cardEl?.animate([{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(.35)', opacity: 0 }], { duration: 380, easing: 'ease-in', fill: 'forwards' });
-    setTimeout(() => flyAndBurn(clone, invEl, key, { delay: 0, duration: 615, onDone: () => clone.remove() }), 380);
+  const buildEl = document.createElement('div');
+  buildEl.id = 'roll-build';
+  root?.appendChild(buildEl);
+  const stackHtml = (build, key) => {
+    const after = { ...(build || {}), [key]: ((build || {})[key] || 0) + 1 };
+    const fresh = !((build || {})[key] > 0);
+    const group = (kind, title) => {
+      const keys = Object.keys(ABILITIES).filter((k) => ABILITIES[k].kind === kind && after[k] > 0);
+      if (!keys.length) return `<div class="rb-group ${kind}"><i>${title}</i><div class="rb-slots">${'<div class="slot none"></div>'.repeat(3)}</div></div>`;      // nothing held yet: three empty sockets, so the stack always has both rows
+      return `<div class="rb-group ${kind}"><i>${title}</i><div class="rb-slots">` + keys.map((k) =>
+        `<div class="slot ${kind}${k === key ? (fresh ? ' incoming' : ' bump') : ''}" data-key="${k}" title="${ABILITIES[k].label}">${iconFor(k)}${k === key && !fresh ? `<b>${after[k] - 1}</b>` : after[k] > 1 ? `<b>${after[k]}</b>` : ''}</div>`).join('') + '</div></div>';
+    };
+    return `<div class="rb-card"><span class="rb-tag">YOUR BUILD</span>${group('temp', 'WEAPONS  ·  THIS LEVEL')}${group('perm', 'SKILLS  ·  PERMANENT')}</div>`;
+  };
+  function beat(cardEl, iconEl, key) {
+    if (!key || !iconEl) return;
+    // the icon lifts out as a clone on top; the card shrinks and fades behind it
+    const r = iconEl.getBoundingClientRect();
+    const fly = iconEl.cloneNode(true);
+    fly.classList.add('rb-fly');
+    Object.assign(fly.style, { position: 'fixed', left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', margin: '0', zIndex: '70', pointerEvents: 'none' });
+    document.body.appendChild(fly);
+    iconEl.style.visibility = 'hidden';
+    cardEl?.animate([{ opacity: 1 }, { opacity: 0, transform: 'scale(.72)' }], { duration: 420, easing: 'ease-in', fill: 'forwards' });
+    fly.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.35)', offset: 0.55 }, { transform: 'scale(1.25)' }], { duration: 520, easing: 'ease-out', fill: 'forwards' });
+    // then the whole build stack arrives
+    setTimeout(() => {
+      buildEl.innerHTML = stackHtml(ctx.build, key);
+      buildEl.classList.add('on');
+    }, 480);
+    // and the new icon flies to its socket
+    setTimeout(() => {
+      const target = buildEl.querySelector('.slot.incoming') || buildEl.querySelector(`.slot[data-key="${key}"]`);
+      if (!target || !fly.isConnected) { fly.remove(); return; }
+      const a = fly.getBoundingClientRect(), b = target.getBoundingClientRect();
+      const dx = b.left + b.width / 2 - (a.left + a.width / 2), dy = b.top + b.height / 2 - (a.top + a.height / 2);
+      const k = b.width / Math.max(1, a.width / 1.25);
+      const anim = fly.animate([{ transform: 'translate(0,0) scale(1.25)' }, { transform: `translate(${dx}px, ${dy}px) scale(${k})` }], { duration: 640, easing: 'cubic-bezier(.5,0,.2,1)', fill: 'forwards' });
+      anim.onfinish = () => {
+        fly.remove();
+        target.classList.remove('incoming', 'bump');
+        target.classList.add('landed');
+        const bdg = target.querySelector('b'); if (bdg) bdg.textContent = String(((ctx.build || {})[key] || 0) + 1);
+      };
+    }, 1150);
   }
 
   /** The wheel: the winner on a random slice, the others filled with different abilities. */
@@ -80,8 +101,8 @@ export function createRollUi() {
     for (let i = 0; i < SLICES; i++) keys.push(i === winSlice ? key : (pool.length ? pool[i % pool.length] : key));
     const step = 360 / SLICES;
     spinEl.innerHTML = keys.map((k, i) => `<div class="wslice" data-i="${i}" style="--a:${(i * step + step / 2).toFixed(1)}deg"><span>${iconFor(k)}</span></div>`).join('');
-    // the slice colours: cheese and tomato, alternating, drawn as one conic gradient
-    const cols = ['#ffe48a', '#ffc65a'];
+    // the slice colours (Direction 2: a steel chrono dial; it was cheese and tomato), alternating, drawn as one conic gradient
+    const cols = ['#2a3548', '#35405a'];
     spinEl.style.background = `conic-gradient(${keys.map((_, i) => `${cols[i % 2]} ${i * step}deg ${(i + 1) * step}deg`).join(',')})`;
     spinEl.style.transform = 'rotate(0deg)';
     // spin: a few turns, ending with the winner's slice under the pointer at the top (slice centres are clockwise from the top)
@@ -111,20 +132,31 @@ export function createRollUi() {
     api.onPick?.(i);
     fill(k, ctx.build, ctx.bank);
     root.dataset.phase = 'picked';
+    // DIRECTION 2 (30 Nov): the chosen card stays BIG in the centre, in the new style, and fades out when the pick ends. It no longer turns into
+    // a small icon, flies to a cream tray and burns in (Elad: "low and small makes no sense, big in the center, lose the burn effect").
     clearTimeout(beatTimer);
-    beatTimer = setTimeout(() => { const c = choiceEl?.querySelector('.choice-card.chosen'); flyBeat(c, c?.querySelector('.choice-icon svg'), k); pending = null; }, 2500);
+    pending = null;
+    beatTimer = setTimeout(() => { const c = choiceEl?.querySelector('.choice-card.chosen'); beat(c, c?.querySelector('.choice-icon'), k); }, 500);
+  }
+
+  function showChoice(roll) {
+    cur = roll; hover = -1; dwell = 0; armedAt = performance.now() + 450;       // not tappable for a moment: no accidental pick
+    if (choiceEl) {
+      choiceEl.innerHTML = `<h2 class="choice-head"><span>${headFor(roll)}</span></h2>` + cardHtml(roll.choices[0], 0) + MID + cardHtml(roll.choices[1], 1) + HINT;
+      choiceEl.hidden = false;
+    }
   }
 
   function open(roll, { black = false, build = null, bank = {} } = {}) {
     if (!root) return;
     ctx = { build, bank };
     pending = null; picked = false; clearTimeout(beatTimer);
+    buildEl.classList.remove('on'); buildEl.innerHTML = '';
     root.querySelector('.roll-result')?.getAnimations().forEach((a) => a.cancel());      // the card is reused: forget last time's shrink
     root.classList.toggle('over-black', black);
     choiceEl?.classList.remove('after');
     if (roll.choices && !roll.key) {
-      cur = roll; hover = -1; dwell = 0; armedAt = performance.now() + 450;       // not tappable for a moment: no accidental pick
-      if (choiceEl) { choiceEl.innerHTML = `<h2 class="choice-head"><span>${headFor(roll)}</span></h2>` + cardHtml(roll.choices[0], 0) + MID + cardHtml(roll.choices[1], 1) + HINT; choiceEl.hidden = false; }
+      showChoice(roll);
       if (invEl) { invEl.innerHTML = ''; invEl.classList.remove('on'); }
       root.dataset.phase = 'choose';
       root.classList.remove('hidden');
@@ -174,9 +206,9 @@ export function createRollUi() {
     if (root.dataset.phase !== roll.phase) {
       root.dataset.phase = roll.phase;
       if (roll.phase === 'reveal') {
-        const k = pending;
-        clearTimeout(beatTimer);
-        beatTimer = setTimeout(() => { const card = root.querySelector('.roll-result'); flyBeat(card, card?.querySelector('.rr-icon svg'), k); pending = null; }, 2500);
+        clearTimeout(beatTimer); pending = null;
+        const k = shownKey;
+        beatTimer = setTimeout(() => { const card = root.querySelector('.roll-result'); beat(card, card?.querySelector('.rr-icon'), k); }, 900);
       }
     }
   }
@@ -184,6 +216,8 @@ export function createRollUi() {
   function close() {
     if (!root) return;
     cur = null; picked = false; clearTimeout(beatTimer); if (choiceEl) choiceEl.hidden = true;
+    buildEl.classList.remove('on'); buildEl.innerHTML = '';
+    document.querySelectorAll('body > .rb-fly').forEach((n) => n.remove());
     document.querySelectorAll('body > .slot[style*="fixed"]').forEach((n) => n.remove());
     root.classList.add('hidden');
     root.dataset.phase = '';

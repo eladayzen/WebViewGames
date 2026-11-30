@@ -7,6 +7,7 @@
 import { ABILITIES } from '../core/abilities.js';
 import { iconFor } from './icons.js';
 import { doorIcon } from './doors.js';
+import { levelMeta } from '../core/story.js';
 
 /** THE GENERAL BAD GUY (Elad, 25 Nov): one dark hooded mask with glaring red eyes, for "enemies left". */
 const BADGUY = '<svg class="bad" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 3c-9 0-16 7-16 17v10c0 4 2 7 5 9l4 6h14l4-6c3-2 5-5 5-9V20C40 10 33 3 24 3z" fill="#2b2f3b" stroke="#14210f" stroke-width="3"/>' +
@@ -39,6 +40,30 @@ export function createHud() {
       html += `<span class="${cls}">${doorIcon(boss && !done ? 'boss' : done ? 'done' : i === room ? 'here' : 'todo')}</span>`;
     }
     pips.innerHTML = html;
+    drawChrono(room, rooms, cleared);
+  }
+
+  /** DIRECTION 2 (30 Nov): a ring of one segment per room around Raphael's portrait. Done = lit, now = yellow, to come = dim. */
+  function drawChrono(room, rooms, cleared) {
+    const el = document.getElementById('chrono');
+    if (!el) return;
+    const gap = 9, span = 360 / rooms, R = 46;
+    const pt = (a) => `${(50 + R * Math.cos((a - 90) * Math.PI / 180)).toFixed(2)} ${(50 + R * Math.sin((a - 90) * Math.PI / 180)).toFixed(2)}`;
+    let d = '';
+    for (let i = 0; i < rooms; i++) {
+      const st = i < room || (i === room && cleared) ? 'done' : i === room ? 'now' : 'todo';
+      d += `<path class="seg ${st}" d="M ${pt(i * span + gap / 2)} A ${R} ${R} 0 0 1 ${pt((i + 1) * span - gap / 2)}"/>`;
+    }
+    el.innerHTML = `<svg viewBox="0 0 100 100" aria-hidden="true">${d}</svg>`;
+  }
+
+  /** The tag under the room plate: where the machine has dropped Raphael (src/core/story.js). */
+  let levelSeen = 0;
+  function setLevel(level) {
+    if (level === levelSeen) return;
+    levelSeen = level;
+    const el = document.getElementById('room-era');
+    if (el) el.textContent = `LV ${level} \u00b7 ${levelMeta(level).name}`;
   }
 
   function setLeft(n, show = true) {
@@ -181,5 +206,5 @@ export function createHud() {
     }
   }
 
-  return { setCooldowns, setRooms, setLeft, say, hideBanner, flash, celebrate, setAbilities, setAllyTimers, peekUpgrades };
+  return { setLevel, setCooldowns, setRooms, setLeft, say, hideBanner, flash, celebrate, setAbilities, setAllyTimers, peekUpgrades };
 }
