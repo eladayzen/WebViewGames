@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { GLOW } from './world.js';
 import { clamp, mulberry32 } from './util.js';
 
-export const SK = { W: 36, SPEED: 34, HURT: false, DROP: 14, KICK: 26 };
+export const SK = { W: 36, SPEED: 34, HURT: false, DROP: 14, KICK: 26, EMPTY: true };   // EMPTY: a clean plate, nothing on it (stall test)
 
 // everything is shared (a few dozen geometries / materials instead of hundreds): fewer uploads on first sight, fewer draw-state changes
 const _c = new Map(); const memo = (k, f) => { let v = _c.get(k); if (!v) { v = f(); _c.set(k, v); } return v; };
@@ -30,7 +30,7 @@ export class Skate {
     this.leg = leg; this.group = new THREE.Group(); parent.add(this.group); this.items = []; this.t = 0; this.rnd = mulberry32(seed * 7919 + 17);
     const sec = leg.sections.find((x) => x.skate);
     this.s0 = sec.s0 + 30; this.s1 = sec.s1 - 70; this.kick = this.s1 - SK.KICK;
-    this.tmp = {}; this._deck(); this._fill();
+    this.tmp = {}; this._deck(); if (!SK.EMPTY) this._fill();
   }
   top(s) { return this.leg.pathYAt(s) - SK.DROP; }
   place(g, s, lat, yy = 0, yawExtra = 0) { this.leg.at(s, lat, this.tmp); g.position.set(this.tmp.x, this.top(s) + yy, this.tmp.z); g.rotation.y = -this.leg.hdgAt(s) + yawExtra; }
