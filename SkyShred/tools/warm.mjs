@@ -1,0 +1,13 @@
+import puppeteer from 'puppeteer-core';
+const b = await puppeteer.launch({executablePath:'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:'new',args:['--mute-audio','--use-angle=metal','--enable-gpu','--window-size=1280,720']});
+const p = await b.newPage(); await p.setViewport({width:1280,height:720});
+await p.goto('http://127.0.0.1:8141/?auto=1');
+await p.waitForFunction(()=>window.__game&&window.__game.G.phase==='glide',{timeout:60000});
+const r = await p.evaluate(()=>{const g=window.__game, sk=g.G.world.skate; const gr=sk.group; let m=0,geo=new Set(),mat=new Set(); gr.traverse(o=>{if(o.isMesh||o.isSprite){m++;geo.add(o.geometry);mat.add(o.material);}});
+ const before=g.renderer.info.memory.geometries, t0=performance.now();
+ const saved=[]; gr.traverse(o=>{saved.push([o,o.frustumCulled]); o.frustumCulled=false;});
+ g.renderer.render(g.scene,g.camera); const t1=performance.now();
+ g.renderer.render(g.scene,g.camera); const t2=performance.now();
+ for(const [o,f] of saved)o.frustumCulled=f;
+ return {objs:m,geos:geo.size,mats:mat.size,firstMs:+(t1-t0).toFixed(1),secondMs:+(t2-t1).toFixed(1),geoBefore:before,geoAfter:g.renderer.info.memory.geometries,progs:g.renderer.info.programs.length};});
+console.log(JSON.stringify(r)); await b.close();

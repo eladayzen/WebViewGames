@@ -108,6 +108,15 @@ function flash() { const f = $('flash'); f.classList.add('on'); requestAnimation
 // ── leg lifecycle ──
 // Leg 0 starts on the run deck; every later leg hands over in MID-AIR: the old world is shifted so the hand-over point
 // becomes the new origin, the new leg is built around the glider, and the old world is dropped once it is far behind.
+// Everything the skate mode shows is drawn once, off to the side of the action, while the leg is being built (under the title / the cloud fade):
+// the platform, the hoverboard and its glow.  Otherwise the GPU uploads and compiles it all on the first frame the rider sees it -- a visible stall.
+function warmSkate(world) {
+  const grp = world.skate && world.skate.group; if (!grp) return;
+  const saved = []; const un = (o) => { saved.push([o, o.frustumCulled]); o.frustumCulled = false; };
+  grp.traverse(un); const bd = rider.board; if (bd) { bd.traverse(un); bd.visible = true; }
+  try { renderer.render(scene, camera); } catch (e) { /* warm-up only */ }
+  for (const [o, f] of saved) o.frustumCulled = f; if (bd) bd.visible = rider.boardT > 0.01;
+}
 function startLeg(index, rb = null) {
   const prev = G.world;
   if (G.prevWorld) { G.prevWorld.dispose(); G.prevWorld = null; }
@@ -118,7 +127,7 @@ function startLeg(index, rb = null) {
     camera.position.sub(O); lookNow.sub(O); clouds.shift(O);
     G.pos.sub(O); G.pp.sub(O); G.y = G.pos.y;
   } else if (prev) prev.dispose();
-  G.world = new LegWorld(G.leg, scene, null);
+  G.world = new LegWorld(G.leg, scene, null); warmSkate(G.world);
   combat.reset(); enemy.reset(); registerRaid();
   G.secKind = ''; G.loopOn = false;
   if (rb) { G.s = 0; G.lat = G.pos.x; G.phase = 'glide'; banner('LEG ' + (index + 1), '#ffd24a'); return; }
