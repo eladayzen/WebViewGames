@@ -529,3 +529,7 @@ html, body {
 #section { position: absolute; left: 14px; top: 92px; padding: 4px 12px; border-radius: 12px; pointer-events: none;
   background: rgba(8, 4, 28, 0.62); color: #bfe9ff; font: 800 min(2.6vmin, 15px)/1.2 system-ui, sans-serif; letter-spacing: 0.06em; text-transform: uppercase; }
 #section:empty { display: none; }
+
+/* dev: floating-floor mode toggle */
+#pad-mode { position: absolute; left: 14px; top: 12px; z-index: 9999; font: 800 12px system-ui; border: 2px solid var(--ink); border-radius: 8px; background: var(--yellow); color: var(--ink); padding: 8px 12px; cursor: pointer; box-shadow: 2px 2px 0 var(--ink); }
+#pad-mode.on { background: #00ff1e; }

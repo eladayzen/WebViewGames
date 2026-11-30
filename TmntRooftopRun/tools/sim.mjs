@@ -8,7 +8,7 @@ const N = +(process.argv[2] || 20), S = +(process.argv[3] || 240), HIGH = proces
 let hearts = 0, lost = 0, rolls = 0, jumps = 0, kos = 0, pizzas = 0, dist = 0, falls = 0, hits = 0;
 for (let seed = 1; seed <= N; seed++) {
   const world = createWorld(seed); if (process.env.SEG) world.forced = process.env.SEG;
-  const run = createRunner(world);
+  world.solidPads = !!process.env.SOLID; const run = createRunner(world, { onBonk() { globalThis.__bonks = (globalThis.__bonks || 0) + 1; } });
   for (let t = 0; t < S; t += dt) run.frame(dt, botWantsTap(run, world, HIGH), true, false);
   const p = run.p;
   lost += p.falls + p.hits; falls += p.falls; hits += p.hits;

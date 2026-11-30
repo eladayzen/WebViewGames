@@ -11,6 +11,9 @@
 import { PLAYER, SPEED, RUN, ENEMY, HAZARD, PICKUP } from './constants.js';
 import { airTime } from './world.js';
 
+const PAD_UNDER = 0.3;   // thickness of a scaffold deck + its steel
+const BONK_V = 3;        // how hard a head-bump knocks him back down
+
 export function createRunner(world, hooks = {}) {
   const p = {};
   function reset() {
@@ -104,6 +107,18 @@ export function createRunner(world, hooks = {}) {
       p.vy -= PLAYER.G * dt;
       p.y += p.vy * dt;
       const vIn = p.vy;
+      if (p.vy > 0) {                                        // head meets the underside of a floating floor: solid mode bonks him, one-way mode lets him through (debris either way)
+        const top = p.y + PLAYER.H, was = prevY + PLAYER.H;
+        for (const q of world.pads) {
+          if (p.x < q.x0 || p.x > q.x1) continue;
+          const under = q.y - PAD_UNDER;
+          if (was <= under + 0.05 && top > under) {
+            if (world.solidPads) { p.y = under - PLAYER.H; p.vy = -BONK_V; p.bonkT = 0; }
+            hooks.onBonk && hooks.onBonk(q, under, !world.solidPads);
+            break;
+          }
+        }
+      }
       const f = world.surfaceBelow(p.x, prevY + 0.02);     // floors below his feet last frame: pads let him up through from below
       const r = world.roofAt(p.x);                          // the building here: its wall can stop him
       if (f && !p.wall && p.y <= f.y) {                     // landed on top

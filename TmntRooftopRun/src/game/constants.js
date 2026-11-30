@@ -76,7 +76,7 @@ export const RUN = {
   SKIP_GUARD_S: 1.0,
   INVULN_S: 1.6,
   PAD_GRACE_S: 0.9,  // walking off a hover pad is a miss, not a mistake worth a life: brief grace while he drops
-  RESPAWN_FREEZE_S: 0.6,
+  RESPAWN_FREEZE_S: 1.5,
   SCORE_PER_M: 1,
   PIZZA: 25,
   KO: 100,

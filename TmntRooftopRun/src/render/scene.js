@@ -252,17 +252,7 @@ export function createScene(canvas, world, runner) {
     cityFill.position.set(camera.position.x, -62, -396); cityFill.scale.set(1600, 120, 1);
     { // neon spots on three depths + the searchlights
       neonUsed = 0;
-      for (const [z, slot, id] of [[-120, 17, 31], [-85, 13, 32], [-55, 11, 33]]) {
-        const [a, b] = visibleX(z, 1.3);
-        for (let i = Math.floor(a / slot) - 1; i <= Math.ceil(b / slot) + 1; i++) {
-          const r = (k) => hash(id * 131 + k, i);
-          if (r(1) < 0.35) continue;
-          const flick = r(5) < 0.3 ? 0.55 + 0.45 * Math.sin(time * (3 + r(6) * 5) + r(7) * 6) : 1;
-          neonPut(i * slot + (r(2) - 0.5) * slot, -6 + r(3) * 34, z + 3, 10 + r(4) * 16, Math.floor(r(8) * NEON_COL.length), flick);
-        }
-      }
-      for (let k = neonUsed; k < neonPool.length; k++) neonPool[k].visible = false;
-      for (let k = 0; k < neonUsed; k++) neonPool[k].material.opacity = 0.9 * neonPool[k].userData.a;
+      // (the neon spots in the sky were removed: they read as unexplained lights)
       const bh = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * 200;
       for (const m of beams) {
         const i = m.userData.i;
@@ -340,16 +330,22 @@ export function createScene(canvas, world, runner) {
   const playFacade = facadePool(new THREE.MeshLambertMaterial({ map: tex.facade, color: 0xa0a8ff }));
   const playCornice = facadePool(new THREE.MeshLambertMaterial({ map: tex.cornice, transparent: true, alphaTest: 0.1 }));
   // the roof top: warm tan tar, lit by the low sun, a soft darker band at the back
-  const roofTex = (() => {
-    const c = document.createElement('canvas'); c.width = 8; c.height = 64;
-    const g = c.getContext('2d'); const gr = g.createLinearGradient(0, 0, 0, 64);
-    gr.addColorStop(0, '#1a1240'); gr.addColorStop(0.4, '#34246a'); gr.addColorStop(1, '#5a3c96');
-    g.fillStyle = gr; g.fillRect(0, 0, 8, 64);
-    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  const roofTex = (() => {                     // matte tar-and-gravel roofing: seams, patches, grit -- not a shiny gradient
+    const c = document.createElement('canvas'); c.width = c.height = 256;
+    const g = c.getContext('2d'); const gr = g.createLinearGradient(0, 0, 0, 256);
+    gr.addColorStop(0, '#14102e'); gr.addColorStop(0.5, '#1e1840'); gr.addColorStop(1, '#2a2250');
+    g.fillStyle = gr; g.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 2600; i++) {            // gravel grit
+      const l = Math.random(); g.fillStyle = l < 0.5 ? 'rgba(8,6,20,0.55)' : 'rgba(110,104,150,0.28)';
+      g.fillRect(Math.random() * 256, Math.random() * 256, 1 + Math.random() * 2, 1 + Math.random() * 1.5);
+    }
+    g.fillStyle = 'rgba(6,4,16,0.5)'; for (let i = 0; i < 4; i++) g.fillRect(Math.random() * 200, Math.random() * 200, 30 + Math.random() * 40, 16 + Math.random() * 30);   // tar patches
+    g.fillStyle = 'rgba(0,0,0,0.5)'; for (const x of [0, 128]) g.fillRect(x, 0, 2, 256);                          // roofing-strip seams
+    g.fillStyle = 'rgba(120,112,170,0.14)'; for (const x of [2, 130]) g.fillRect(x, 0, 1, 256);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.anisotropy = 4; return t;
   })();
   const roofTopGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0.5, 0, 0.5);
-  const roofTopMat = new THREE.MeshBasicMaterial({ map: roofTex });
-  const roofTops = [];
+    const roofTops = [];
   const sideMat = new THREE.MeshLambertMaterial({ color: 0x1c1448, side: THREE.DoubleSide });
   const sideGeo = new THREE.PlaneGeometry(1, 1).rotateY(Math.PI / 2).translate(0, -0.5, 0.5);
   const roofSides = [];
@@ -450,13 +446,82 @@ export function createScene(canvas, world, runner) {
     g.lineWidth = 6; g.strokeStyle = '#7a1230'; g.stroke();
     g.fillStyle = 'rgba(255,255,255,0.65)'; g.beginPath(); g.ellipse(38, 40, 13, 8, -0.7, 0, 7); g.fill();
   });
+  // ---------------------------------------------------------------- SCAFFOLDS
+  // Every floating floor is a building-site scaffold: a plank deck on steel, standards and cross-braces running
+  // DOWN to whatever is below (the roof or the next floor), a guard rail at the back. The ones that MOVE are
+  // construction hoists, and look unmistakably different: yellow guide masts, a hazard-striped edge, cables from a
+  // top beam, and a blinking orange beacon.
+  const deckTex = canvasTex(128, 64, (g, w, h) => {
+    g.fillStyle = '#4a3446'; g.fillRect(0, 0, w, h);
+    ['#6c5048', '#5c4440', '#74564c', '#624a44'].forEach((c, i) => { g.fillStyle = c; g.fillRect(0, i * 16 + 1, w, 14); g.fillStyle = '#1c1020'; g.fillRect(0, i * 16, w, 1.5); });
+    g.fillStyle = 'rgba(20,10,20,0.5)'; for (let k = 0; k < 14; k++) g.fillRect(Math.random() * w, Math.random() * h, 5 + Math.random() * 8, 1);
+    g.fillStyle = '#150c18'; g.fillRect(41, 0, 1.5, h); g.fillRect(105, 0, 1.5, h);
+  });
+  deckTex.wrapS = THREE.RepeatWrapping;
+  const stripeTex = canvasTex(64, 16, (g, w, h) => {
+    g.fillStyle = '#16131c'; g.fillRect(0, 0, w, h); g.fillStyle = '#ffc21a';
+    for (let x = -h; x < w + h; x += 16) { g.beginPath(); g.moveTo(x, h); g.lineTo(x + 8, h); g.lineTo(x + 8 + h, 0); g.lineTo(x + h, 0); g.fill(); }
+  });
+  stripeTex.wrapS = THREE.RepeatWrapping;
+  const steelMat = new THREE.MeshLambertMaterial({ color: 0x6a7498, emissive: 0x161c38 });
+  const hazardMat = new THREE.MeshLambertMaterial({ color: 0xc8940f, emissive: 0x2c1e02 });
+  const beaconMat = new THREE.MeshBasicMaterial({ color: 0xff7a1a });
+  const beaconGlowMat = new THREE.MeshBasicMaterial({ map: neonTex, color: 0xff8a2a, transparent: true, opacity: 0.9, depthWrite: false, fog: false, blending: THREE.AdditiveBlending });
+  const unit = (w, h, d, mat) => new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);              // centred
+  const pole = (w, mat) => new THREE.Mesh(new THREE.BoxGeometry(w, 1, w).translate(0, 0.5, 0), mat);   // y 0..1, scale.y = height
+  const SC_Z = -1.35, MAXL = 6, LVL = 3.0;
   const pads = objPool(() => {
-    const g = new THREE.Group();
-    const slab = new THREE.Mesh(new THREE.BoxGeometry(1, 0.34, 3.2).translate(0, -0.17, 0), litMat(padTex)); slab.name = 'slab'; g.add(slab);
-    const glow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).translate(0, -0.5, 0), new THREE.MeshBasicMaterial({ map: padGlowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
-    glow.name = 'glow'; glow.position.y = -0.3; glow.position.z = 1.7; g.add(glow);
+    const g = new THREE.Group(), u = g.userData;
+    u.deckMat = new THREE.MeshLambertMaterial({ map: deckTex.clone(), emissive: 0x2a1c26 }); u.deckMat.map.wrapS = THREE.RepeatWrapping; u.deckMat.map.needsUpdate = true;
+    u.stripeMat = new THREE.MeshLambertMaterial({ map: stripeTex.clone(), emissive: 0x3a3008 }); u.stripeMat.map.wrapS = THREE.RepeatWrapping; u.stripeMat.map.needsUpdate = true;
+    u.deck = new THREE.Mesh(new THREE.BoxGeometry(1, 0.26, 2.8).translate(0, -0.13, 0), u.deckMat); g.add(u.deck);
+    u.edge = unit(1, 0.3, 0.05, steelMat); u.edge.position.set(0, -0.15, 1.42); g.add(u.edge);                    // toe-board at the front edge
+    u.beam = unit(1, 0.12, 0.12, steelMat); u.beam.position.set(0, -0.32, SC_Z); g.add(u.beam);                    // the steel under the back of the deck
+    // standards (vertical poles) down to what is below, at the back plane
+    u.poles = [0, 1, 2].map(() => { const m = pole(0.13, steelMat); m.position.z = SC_Z; g.add(m); return m; });
+    u.levels = []; for (let i = 0; i < MAXL; i++) { const l = { ledger: unit(1, 0.08, 0.08, steelMat), d1: unit(1, 0.07, 0.07, steelMat), d2: unit(1, 0.07, 0.07, steelMat) }; for (const m of Object.values(l)) { m.position.z = SC_Z; g.add(m); } u.levels.push(l); }
+    // guard rail (static scaffolds)
+    u.rails = [unit(1, 0.07, 0.07, steelMat), unit(1, 0.07, 0.07, steelMat)]; u.posts = [0, 1, 2].map(() => unit(0.09, 1.05, 0.09, steelMat));
+    for (const m of [...u.rails, ...u.posts]) { m.position.z = SC_Z; g.add(m); }
+    // hoist parts (moving)
+    u.masts = [pole(0.15, hazardMat), pole(0.15, hazardMat)]; u.top = unit(1, 0.2, 0.2, hazardMat); u.cables = [unit(0.05, 1, 0.05, steelMat), unit(0.05, 1, 0.05, steelMat)];
+    u.beacon = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), beaconMat); u.beaconGlow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), beaconGlowMat);
+    u.hoist = [...u.masts, u.top, ...u.cables, u.beacon, u.beaconGlow];
+    for (const m of u.masts) m.position.z = SC_Z; u.top.position.z = SC_Z; for (const c of u.cables) c.position.z = SC_Z;
+    u.beacon.position.set(0, 0.3, 1.2); u.beaconGlow.position.set(0, 0.3, 1.3); u.beaconGlow.scale.setScalar(1.6);
+    for (const m of u.hoist) g.add(m);
     return g;
   });
+  /** Lay out one scaffold: len = deck length, drop = metres down to the surface below, mv = a moving floor's range. */
+  function layoutScaffold(g, pd, len, below, time) {
+    const u = g.userData, moving = !!pd.mv;
+    u.deck.scale.x = len; u.deckMat.map.repeat.x = len / 3;
+    u.edge.scale.x = len; u.edge.material = moving ? u.stripeMat : steelMat; u.stripeMat.map.repeat.x = len / 1.2;
+    u.beam.scale.x = len;
+    const lowY = below, drop = Math.max(0.5, pd.y - below), x0 = -len / 2 + 0.4, x1 = len / 2 - 0.4, span = x1 - x0;
+    const showStd = !moving, n = len > 7.5 ? 3 : 2;
+    u.poles.forEach((m, i) => { m.visible = showStd && i < n; if (m.visible) { m.position.x = i === 2 ? 0 : (i ? x1 : x0); m.scale.y = drop; m.position.y = -drop; } });
+    u.levels.forEach((l, i) => {
+      const ok = showStd && i * LVL < drop - 0.3; for (const m of Object.values(l)) m.visible = ok; if (!ok) return;
+      const dy = Math.min(LVL, drop - i * LVL), yt = -i * LVL, yb = yt - dy, ln = Math.hypot(span, dy), ang = Math.atan2(dy, span);
+      l.ledger.scale.x = span; l.ledger.position.set(0, yb, SC_Z);
+      l.d1.scale.x = ln; l.d1.position.set(0, yt - dy / 2, SC_Z); l.d1.rotation.z = -ang;
+      l.d2.scale.x = ln; l.d2.position.set(0, yt - dy / 2, SC_Z); l.d2.rotation.z = ang;
+    });
+    u.rails.forEach((m, i) => { m.visible = showStd; m.scale.x = len - 0.2; m.position.y = i ? 0.5 : 1.0; });
+    u.posts.forEach((m, i) => { m.visible = showStd && (i < 2 || len > 7.5); m.position.x = i === 2 ? 0 : (i ? len / 2 - 0.15 : -len / 2 + 0.15); m.position.y = 0.52; });
+    for (const m of u.hoist) m.visible = moving;
+    if (moving) {                                          // guide masts up past the platform's range, a top beam, cables, a blinking beacon
+      const topY = pd.mv.y0 + pd.mv.amp + 3.4, mx = len / 2 + 0.22;
+      u.masts.forEach((m, i) => { m.position.x = i ? mx : -mx; m.position.y = lowY - pd.y; m.scale.y = topY - lowY; });
+      u.top.scale.x = len + 0.8; u.top.position.y = topY - pd.y;
+      const ch = topY - pd.y;
+      u.cables.forEach((c, i) => { c.position.x = i ? len / 2 - 0.7 : -len / 2 + 0.7; c.scale.y = ch; c.position.y = ch / 2; });
+      const blink = 0.5 + 0.5 * Math.sin(time * 6);
+      u.beacon.material = beaconMat; u.beacon.scale.setScalar(0.8 + 0.4 * blink); u.beaconGlow.material.opacity = 0.35 + 0.65 * blink;
+      u.beacon.position.x = u.beaconGlow.position.x = len / 2 - 0.3;
+    }
+  }
   const hearts = objPool(() => new THREE.Mesh(new THREE.PlaneGeometry(0.85, 0.85), new THREE.MeshBasicMaterial({ map: heartTex, transparent: true, alphaTest: 0.05, fog: false })));
   const shields = objPool(() => new THREE.Mesh(new THREE.CircleGeometry(0.46, 24), new THREE.MeshBasicMaterial({ map: shieldTex, transparent: true, fog: true })));
 
@@ -502,9 +567,10 @@ export function createScene(canvas, world, runner) {
       setUV(f, r.x0 / FACADE_TILE, r.x1 / FACADE_TILE, -80 / FACADE_TILE, 0);
       const c = playCornice.take(); c.position.set(r.x0 - 0.2, r.y + 0.05, ROOF_FRONT + 0.06); c.scale.set(r.x1 - r.x0 + 0.4, 1.3, 1);
       setUV(c, r.x0 / 7, r.x1 / 7, 0, 1);
-      if (!roofTops[ti]) { roofTops[ti] = new THREE.Mesh(roofTopGeo, roofTopMat); scene.add(roofTops[ti]); }
+      if (!roofTops[ti]) { roofTops[ti] = new THREE.Mesh(roofTopGeo, new THREE.MeshBasicMaterial({ map: roofTex.clone() })); scene.add(roofTops[ti]); }
       const t = roofTops[ti++]; t.visible = true;
       t.position.set(r.x0, r.y - 0.02, ROOF_BACK); t.scale.set(r.x1 - r.x0, 1, ROOF_FRONT - ROOF_BACK);
+      t.material.map.repeat.x = (r.x1 - r.x0) / 6;
       for (const [x, s] of [[r.x0, 1], [r.x1, -1]]) {
         if (!roofSides[si]) { roofSides[si] = new THREE.Mesh(sideGeo, sideMat); scene.add(roofSides[si]); }
         const m = roofSides[si++]; m.visible = true;
@@ -554,9 +620,9 @@ export function createScene(canvas, world, runner) {
     for (const pd of world.pads) {
       if (pd.x1 < a - 6 || pd.x0 > b + 6) continue;
       const g = pads.take(), len = pd.x1 - pd.x0;
-      g.position.set((pd.x0 + pd.x1) / 2, pd.y + Math.sin(time * 1.8 + pd.x0) * 0.04, 0);   // a faint hover bob (the floor itself is steady)
-      g.getObjectByName('slab').scale.x = len;
-      const gl = g.getObjectByName('glow'); gl.scale.set(len * 1.05, 1.5, 1);
+      g.position.set((pd.x0 + pd.x1) / 2, pd.y, 0);
+      const bf = world.surfaceBelow((pd.x0 + pd.x1) / 2, (pd.mv ? pd.mv.y0 - pd.mv.amp : pd.y) - 0.6);
+      layoutScaffold(g, pd, len, bf ? bf.y : pd.y - 60, time);
     }
     for (const h of world.hearts) {
       if (h.taken || h.x < a - 2 || h.x > b + 2) continue;
@@ -630,6 +696,18 @@ export function createScene(canvas, world, runner) {
     burst(x, y + 1.0, 0xc79a5a, 16, 8);          // splinters
     burst(x, y + 0.5, 0xe8d8c0, 10, 4.5);        // dust
     shake(0.55, 0.45);
+  }
+  // BONK: head hits the underside of a floating floor -- planks and splinters rain down from it.
+  function bonk(x, y) {
+    for (let i = 0; i < 7; i++) {
+      const s = 0.14 + Math.random() * 0.22;
+      const m = new THREE.Mesh(new THREE.BoxGeometry(s * (0.9 + Math.random() * 1.2), s * 0.6, s * 0.5), debrisMat);
+      m.position.set(x + (Math.random() - 0.5) * 1.4, y - 0.05, 0.6 + (Math.random() - 0.5) * 1.2);
+      m.userData = { vx: (Math.random() - 0.4) * 5, vy: -1 + Math.random() * 3, vz: (Math.random() - 0.3) * 3, rx: (Math.random() - 0.5) * 16, rz: (Math.random() - 0.5) * 16, t: 0, life: 0.7 + Math.random() * 0.5 };
+      scene.add(m); debris.push(m);
+    }
+    burst(x, y - 0.1, 0xc79a5a, 12, 5);           // splinters
+    burst(x, y - 0.1, 0xe8d8c0, 8, 3);            // dust
   }
   function updateDebris(dt) {
     for (let i = debris.length - 1; i >= 0; i--) {
@@ -729,7 +807,7 @@ export function createScene(canvas, world, runner) {
   /** Dev: where his feet and head are on screen (0 = top, 1 = bottom). */
   function screenOf(p) {
     const f = new THREE.Vector3(p.x, p.y, 0).project(camera), h = new THREE.Vector3(p.x, p.y + PLAYER.H, 0).project(camera);
-    return { feet: (1 - f.y) / 2, head: (1 - h.y) / 2 };
+    return { feet: (1 - f.y) / 2, head: (1 - h.y) / 2, x: (f.x + 1) / 2 };
   }
-  return { resize, frame, burst, smash, shake, screenOf, resetCamera, ready, turtle, cam, renderer };
+  return { resize, frame, burst, smash, bonk, shake, screenOf, resetCamera, ready, turtle, cam, renderer };
 }

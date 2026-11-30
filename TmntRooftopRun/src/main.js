@@ -52,6 +52,7 @@ function boot() {
       if (lives === 0) pendingDeath = true;
     },
     onRespawn() { renderer.resetCamera(); },
+    onBonk(q, under, through) { renderer.bonk(runner.p.x, under); audio.bonk(); },
     onSmash(b) { renderer.smash(b.x, b.y); audio.smash(); },
     onKO(f) {                                   // slashed to bits
       const now = performance.now() / 1000; slashCombo = now - slashAt < 1.6 ? slashCombo + 1 : 1; slashAt = now; audio.slash(slashCombo);
@@ -198,7 +199,7 @@ function boot() {
   document.addEventListener('visibilitychange', () => { if (document.hidden) openPause(); });
 
   // ---------------------------------------------------------------- settings
-  const settings = createSettingsPanel(document, { onSensitivity: setSensitivity });
+  const settings = createSettingsPanel(document, { onSensitivity: setSensitivity, audio });
   stage.appendChild(settings.button);
   stage.appendChild(settings.panel);
 
@@ -228,8 +229,22 @@ function boot() {
       },
     };
   }
-  installDevUnlock(document, document.getElementById('lives'), mountDev);
-  if (/[?&]dev=1\b/.test(window.location.search || '')) mountDev();
+  // Dev toggle: floating floors one-way (jump up through them) or solid from below (bonk your head, wood flies).
+  const padBtn = document.createElement('button');
+  padBtn.id = 'pad-mode'; padBtn.type = 'button';
+  const savedSolid = (() => { try { return window.localStorage.getItem('tmnt:solidPads') === '1'; } catch (e) { return false; } })();
+  track.solidPads = savedSolid || /[?&]solid=1\b/.test(window.location.search || '');
+  const paintPad = () => { padBtn.textContent = track.solidPads ? 'PLATFORMS: SOLID (bonk)' : 'PLATFORMS: ONE-WAY'; padBtn.classList.toggle('on', track.solidPads); };
+  paintPad();
+  ['pointerdown', 'mousedown', 'touchstart', 'keydown'].forEach((ev) => padBtn.addEventListener(ev, (e) => e.stopPropagation()));
+  padBtn.addEventListener('click', (e) => {
+    e.stopPropagation(); track.solidPads = !track.solidPads; paintPad(); padBtn.blur();
+    try { window.localStorage.setItem('tmnt:solidPads', track.solidPads ? '1' : '0'); } catch (err) { /* ok */ }
+  });
+  const origMount = mountDev;
+  function mountDev2() { origMount(); if (!padBtn.isConnected) stage.appendChild(padBtn); }
+  installDevUnlock(document, document.getElementById('lives'), mountDev2);
+  if (/[?&]dev=1\b/.test(window.location.search || '')) mountDev2();
 
   // ---------------------------------------------------------------- the loop
   hud.setLives(lives);
@@ -260,7 +275,7 @@ function boot() {
     if (paused !== lastPaused) { audio.setPaused(paused); lastPaused = paused; }
     if (state === State.COUNTDOWN) { const c = Math.ceil(countdownT); if (c !== lastCount && c > 0) { audio.beep(false); lastCount = c; } }
     else if (lastCount !== 0) { audio.beep(true); lastCount = 0; }
-    { const sg = track.segAt(runner.p.x); const txt = sg && state !== State.DEAD ? `#${sg.no} ${SEG_NAMES[sg.kind] || sg.kind}` : '';
+    { const sg = track.segAt(runner.p.x); const txt = sg && state === State.RUNNING ? `#${sg.no} ${SEG_NAMES[sg.kind] || sg.kind}` : '';
       if (txt !== shownSeg) { shownSeg = txt; sectionEl.textContent = txt; } }
     renderer.frame(paused ? 0 : dt);
     hud.setScore(runScore());

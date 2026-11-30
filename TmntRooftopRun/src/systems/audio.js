@@ -7,6 +7,9 @@ const MUSIC = ['/audio/rr_music.mp3', '/audio/rr_music2.mp3', '/audio/rr_music3.
 export class Audio {
   constructor() {
     this.ctx = null; this.muted = false; this.paused = false;
+    const ld = (k, d) => { try { const v = window.localStorage.getItem(k); return v === null ? d : v === '1'; } catch (e) { return d; } };
+    this.musicOn = ld('tmnt:music', false);      // music is OFF by default, sound effects ON
+    this.sfxOn = ld('tmnt:sfx', true);
     const unlock = () => {
       if (this.paused) return;
       this.init();
@@ -21,7 +24,7 @@ export class Audio {
     if (!AC) return;
     const ctx = (this.ctx = new AC());
     this.master = ctx.createGain(); this.master.gain.value = this.muted ? 0 : 0.9; this.master.connect(ctx.destination);
-    this.sfx = ctx.createGain(); this.sfx.gain.value = 0.85; this.sfx.connect(this.master);
+    this.sfx = ctx.createGain(); this.sfx.gain.value = this.sfxOn ? 0.85 : 0; this.sfx.connect(this.master);
     this.musicGain = ctx.createGain(); this.musicGain.gain.value = 0; this.musicGain.connect(this.master);
     this.musicLP = ctx.createBiquadFilter(); this.musicLP.type = 'lowpass'; this.musicLP.frequency.value = 20000;
     this.musicLP.connect(this.musicGain);
@@ -42,8 +45,20 @@ export class Audio {
       } catch (e) { /* music is optional */ }
     }
   }
+  isMusicOn() { return this.musicOn; }
+  isSfxOn() { return this.sfxOn; }
+  setMusicOn(on) {
+    this.musicOn = !!on; try { window.localStorage.setItem('tmnt:music', on ? '1' : '0'); } catch (e) { /* ok */ }
+    if (!this.ctx) return;
+    if (on) { this.startMusic(); this.musicGain.gain.setTargetAtTime(0.36, this.ctx.currentTime, 0.3); } else this.musicGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.08);
+  }
+  setSfxOn(on) {
+    this.sfxOn = !!on; try { window.localStorage.setItem('tmnt:sfx', on ? '1' : '0'); } catch (e) { /* ok */ }
+    if (this.sfx) this.sfx.gain.setTargetAtTime(on ? 0.85 : 0, this.ctx.currentTime, 0.02);
+  }
   startMusic() {
     this.wantMusic = true;
+    if (!this.musicOn) return;
     const bufs = (this.musicBufs || []).filter(Boolean);
     if (!this.ctx || !bufs.length || this.musicSrc) return;
     this.musicI = this.musicI || 0;
@@ -53,7 +68,7 @@ export class Audio {
     s.connect(g).connect(this.musicLP);
     s.onended = () => { if (this.musicSrc !== s) return; this.musicSrc = null; this.musicI = (i + 1) % this.musicBufs.length; this.startMusic(); };
     s.start(); this.musicSrc = s;
-    this.musicGain.gain.setTargetAtTime(0.36, this.ctx.currentTime, 0.4);
+    this.musicGain.gain.setTargetAtTime(this.musicOn ? 0.36 : 0, this.ctx.currentTime, 0.4);
   }
   /** Music ducks a little for the countdown / game over (not stopped). */
   muffle(on, time = 0.05) { if (this.ctx) this.musicLP.frequency.setTargetAtTime(on ? 500 : 20000, this.ctx.currentTime, time); }
@@ -112,6 +127,12 @@ export class Audio {
     this.tone(70, { type: 'sine', dur: 0.4, vol: 0.8, slide: 0.5 });
     this.tone(190, { type: 'sawtooth', dur: 0.3, vol: 0.3, slide: 0.35, delay: 0.03 });
     for (let i = 0; i < 4; i++) this.noiseHit({ dur: 0.07, vol: 0.25, freq: 3000 + i * 600, q: 2, delay: 0.08 + i * 0.05 });   // splinters
+  }
+  /** Head into the underside of a plank deck: a wooden thunk, a crack and a few splinters. */
+  bonk() {
+    this.tone(120, { type: 'sine', dur: 0.2, vol: 0.6, slide: 0.5 });
+    this.noiseHit({ dur: 0.12, vol: 0.55, freq: 1400, q: 1.1 });
+    for (let i = 0; i < 3; i++) this.noiseHit({ dur: 0.06, vol: 0.2, freq: 3200 + i * 700, q: 2, delay: 0.05 + i * 0.05 });
   }
   hurt() { this.tone(260, { type: 'square', dur: 0.32, vol: 0.28, slide: 0.35, delay: 0.08 }); this.tone(190, { type: 'sawtooth', dur: 0.4, vol: 0.2, slide: 0.4, delay: 0.1 }); }
   fall() { this.tone(500, { type: 'sine', dur: 0.6, vol: 0.2, slide: 0.15 }); this.noiseHit({ dur: 0.5, vol: 0.2, freq: 1200, sweep: 0.15, q: 0.7 }); }
