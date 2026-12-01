@@ -42,4 +42,4 @@ export function recolorRedToPurple(image) {
 }
 
 /** control mode shared by the world builders: lr = lean left/right only (default), pitch = the older up/down nudge too. Set before a Leg is built. */
-export const OPT = { lr: true };
+export const OPT = { lr: true, test: false };   // test: the fly-skate-fly-skate test level (?test=skate)

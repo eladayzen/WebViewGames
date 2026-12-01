@@ -15,7 +15,7 @@ const Q = new URLSearchParams(location.search);
 // CONTROL MODE: 'lr' = lean left/right only (default; everything is placed at lane height so it can be aimed at), 'pitch' = the older up/down nudge as well.
 // Chosen in the pause-menu settings (kept in localStorage); ?mode=lr|pitch overrides. Changing it restarts the game, the world is built for the mode.
 const MODE = (() => { const q = Q.get('mode'); if (q === 'pitch' || q === 'nudge') return 'pitch'; if (q === 'lr' || q === 'path') return 'lr'; try { return localStorage.getItem('skyshred.mode') === 'pitch' ? 'pitch' : 'lr'; } catch (e) { return 'lr'; } })();
-OPT.lr = MODE === 'lr';
+OPT.lr = MODE === 'lr'; OPT.test = Q.get('test') === 'skate';
 const $ = (id) => document.getElementById(id);
 
 // ── tuning (all of it the thing to play with) ──
@@ -195,7 +195,7 @@ function emitTrail(dt) {
 const _ep = new THREE.Vector3(); let _smT = 0;
 function beginSkate(gate) {
   G.skate = { state: 'in', t: 0, gate, vy: 0, yb: 0 }; G.skCombo = 0; G.skBoost = 0;
-  rider.setMode('skate'); transformCut(); banner('SKATE!', '#ff8be8'); G.fovKick = Math.max(G.fovKick, 8); G.shake = Math.max(G.shake, 0.3);
+  G.fovKick = Math.max(G.fovKick, 18); G.shake = Math.max(G.shake, 0.3);      // the dive: fast and close; the wings stay out until he is about to land (see the 'in' state in updateGlide)
   award(500, G.pos.clone(), 'SKATE RING +500');
   for (const d of combat.drones) if (!d.static && d.alive) { d.alive = false; combat.scene.remove(d.g); }
 }
@@ -329,9 +329,9 @@ function updateGlide(dt, lean) {
   vT += skimF * T.skimBoost;
   vT = clamp(vT, T.vMin, T.vMax + 16 * L.plungeK(G.s));
   const SKT = G.skate;
-  if (SKT) { G.skBoost = damp(G.skBoost || 0, 0, 1.2, dt); vT = SK.SPEED + G.skBoost; }
+  if (SKT) { G.skBoost = damp(G.skBoost || 0, 0, 1.2, dt); vT = SKT.state === 'in' ? SK.DIVE : SK.SPEED + G.skBoost; }
   if (G.loopOn) vT = Math.max(vT, 42);
-  G.v = damp(G.v, vT, 1.8, dt);
+  G.v = damp(G.v, vT, SKT && SKT.state === 'in' ? 6 : 1.8, dt);
   // sideways: lean is a steering rate, nothing else
   const prev = G.s; G.s += G.v * dt * (G.loopOn ? 0.55 : 1);
   // the edge of the path is an invisible tunnel wall: pushing into it fades to nothing (no hard stop, no jolt), and he tilts
@@ -365,8 +365,14 @@ function updateGlide(dt, lean) {
     const K = G.world.skate, deckY = K.top(G.s) + HIP + 0.1, flyY = y;
     SKT.t += dt;
     if (SKT.state === 'in') {
-      y = lerp(flyY, deckY, smoothstep(SKT.gate.s, K.s0 - 8, G.s));
-      if (G.s >= K.s0) { SKT.state = 'ride'; SKT.t = 0; G.shake = Math.max(G.shake, 0.25); }
+      const u = clamp((G.s - SKT.gate.s) / (K.s0 - SKT.gate.s), 0, 1), drop = deckY - flyY;
+      y = flyY + drop * Math.pow(u, 2.3); SKT.dyds = drop * 2.3 * Math.pow(u, 1.3) / (K.s0 - SKT.gate.s);      // an ease-IN dive: it gets steeper the closer he is
+      if (!SKT.flip && (K.s0 - G.s) < G.v * 0.28) { SKT.flip = true; rider.setMode('skate'); G.fovKick = Math.max(G.fovKick, 6); }       // the gear transforms as the deck rushes up
+      if (G.s >= K.s0) {            // TOUCHDOWN
+        SKT.state = 'ride'; SKT.t = 0; SKT.dyds = 0; if (!SKT.flip) { SKT.flip = true; rider.setMode('skate'); }
+        G.shake = Math.max(G.shake, 1.1); G.fovKick = Math.max(G.fovKick, 12); G.hitStop = 0.09; banner('SKATE!', '#ff8be8');
+        for (const c of [[0.35, 0.9, 1], [1, 0.8, 0.3]]) combat.particles.burst(new THREE.Vector3(G.pos.x, deckY - 0.6, G.pos.z), 40, 22, c, 0.5, 2.2);
+      }
     } else if (SKT.state === 'ride') {
       y = deckY + (G.s > K.kick ? -0.2 + 5.0 * clamp((G.s - K.kick) / (K.s1 - K.kick), 0, 1) : 0);
       if (G.s >= K.s1 - 3) { SKT.state = 'out'; SKT.t = 0; SKT.vy = 15; SKT.yb = y; rider.setMode('glide'); banner('LAUNCH!', '#ffd24a'); G.fovKick = Math.max(G.fovKick, 10); }
@@ -387,7 +393,7 @@ function updateGlide(dt, lean) {
   }
   G.y = y;
   G.pos.set(_p.x, y, _p.z);
-  G.skK = damp(G.skK || 0, SKT && SKT.state !== 'out' ? 1 : 0, 2.2, dt); G.world.tubeK = 1 - G.skK;
+  G.skK = damp(G.skK || 0, SKT && SKT.state !== 'out' ? 1 : 0, SKT && SKT.state === 'in' ? 5 : 2.2, dt); G.world.tubeK = 1 - G.skK;
   if (G.world.skate) { _bag.copy(rider.root.position); _bag.y += 1.2; _bag.x -= Math.sin(G.hdg) * 0.4; _bag.z += Math.cos(G.hdg) * 0.4;
     G.world.skate.update(dt, G.s, G.lat, !!SKT && SKT.state === 'ride', skateHit, () => { rider.playMelee(); }, _bag, () => { G.scrap = (G.scrap || 0) + 1; G.scrapPulse = 1; }); }
   if (dt > 0) { _w.set((G.pos.x - G.pp.x) / dt, (G.pos.y - G.pp.y) / dt, (G.pos.z - G.pp.z) / dt); G.vel.lerp(_w, 1 - Math.exp(-dt * 14)); }
@@ -415,8 +421,7 @@ function updateGlide(dt, lean) {
     gt.got = true; beginSkate(gt);
   }
   if (G.skate && G.skate.state === 'in') {
-    const S = G.skate; S.t += dt; G.skWallUp = S.t > 0.75;
-    if (S.t > 1.3) enterSkate();
+    const S = G.skate; S.t += dt; G.skWallUp = S.t > 0.75;      // the switch to 'ride' happens in the flight code when the deck is reached
   }
   // loop power-ups
   for (const o of G.world.orbs) if (!o.got && prev < o.s && G.s >= o.s && Math.abs(G.lat - o.lat) < 5.6) {
@@ -428,7 +433,7 @@ function updateGlide(dt, lean) {
     G.pitch = G.loopTh; G.hdg = L.hdgAt(G.s); G.yaw = damp(G.yaw, -G.hdg, 8, dt); G.roll = damp(G.roll, 0, 8, dt);
     if (G.loopT >= LOOP_T) endLoop();
   } else {
-    const dyds = -L.descent(G.s) + L.tubeSlope(G.lat) * G.latV / Math.max(G.v, 1), tx = L.dxds(G.s) + G.latV / Math.max(G.v, 1), hd = L.hdgAt(G.s);
+    const dyds = -L.descent(G.s) + (SKT && SKT.state === 'in' ? SKT.dyds || 0 : 0) + L.tubeSlope(G.lat) * G.latV / Math.max(G.v, 1), tx = L.dxds(G.s) + G.latV / Math.max(G.v, 1), hd = L.hdgAt(G.s);
     const hl = Math.hypot(tx, 1);
     G.hdg = hd; G.pturn = (L.hdgAt(G.s + 6) - L.hdgAt(G.s - 6)) / 12 * G.v;          // how fast the path is turning, rad/s
     G.tilt.set(Math.sin(hd), dyds, -Math.cos(hd)).normalize();
@@ -665,7 +670,7 @@ function hudD2(gl) {
   const lv = G.open ? 'SKY ' + (G.level + 1) : G.leg ? 'LEG ' + (G.legIdx + 1) + ' / ' + (G.legs ? G.legs.length : 3) : '';
   if (lv !== $('plate-t').textContent) $('plate-t').textContent = lv;
   $('plate').style.visibility = lv ? 'visible' : 'hidden';
-  const sk = !!G.skate, tag = sk ? 'SKATE RING' : 'DIMENSION Y';
+  const sk = !!(G.skate && (G.skate.flip || G.skate.state !== 'in')), tag = sk ? 'SKATE RING' : 'DIMENSION Y';
   if (tag !== $('plate-tag').textContent) $('plate-tag').textContent = tag;
   const frac = G.open ? clamp(G.lvDist / ow.portalDist(), 0, 1) : G.leg && gl ? clamp(G.s / G.leg.L, 0, 1) : 0, seg = Math.min(4, Math.floor(frac * 5)), key = seg + ':' + (gl ? 1 : 0);
   if (key !== _hd) { _hd = key; _ring.forEach((e, i) => { e.setAttribute('class', 'seg ' + (i < seg ? 'done' : i === seg ? 'now' : 'todo')); }); }
@@ -762,7 +767,7 @@ let last = performance.now();
 function frame(now) {
   requestAnimationFrame(frame);
   let dt = Math.min(0.05, (now - last) / 1000); last = now;
-  G.tscale = damp(G.tscale === undefined ? 1 : G.tscale, G.xf > 0 ? 0.18 : 1, G.xf > 0 ? 14 : 5, dt); if (G.xf > 0) { G.xf -= dt; if (G.xf <= 0) $('xform').classList.remove('on'); } dt *= G.tscale;
+  G.tscale = damp(G.tscale === undefined ? 1 : G.tscale, G.xf > 0 ? 0.18 : 1, G.xf > 0 ? 14 : 5, dt); if (G.xf > 0) { G.xf -= dt; if (G.xf <= 0) $('xform').classList.remove('on'); } dt *= G.tscale; if (G.hitStop > 0) { G.hitStop -= dt; dt *= 0.05; }
   if (!G.leg && !G.open) return;
   if (G.phase === 'title') { dt = Math.min(dt, 0.033); }
   if (G.hold && !G.paused) {      // title screen over a frozen first frame of the flight

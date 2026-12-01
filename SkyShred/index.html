@@ -18,7 +18,7 @@
       window.__pumpFrames = function () {
         var q = window.__rafQueue; if (!q.length) return;
         window.__rafQueue = []; var t = performance.now();
-        for (var i = 0; i < q.length; i++) { try { q[i](t); } catch (e) { if (window.Unity) window.Unity.call('RAF CB ERROR: ' + e.message); } }
+        for (var i = 0; i < q.length; i++) { try { q[i](t); } catch (e) { console.error('RAF CB ERROR', e && e.stack || e); if (window.Unity) window.Unity.call('RAF CB ERROR: ' + e.message); } }
       };
       (function nativeLoop() { nativeRAF(function () { window.__pumpFrames(); nativeLoop(); }); })();
     })();
@@ -60,8 +60,8 @@
   </div>
   <div id="xform" aria-hidden="true">
     <div class="xf-bg"></div><div class="xf-lines"></div>
-    <i class="xf-p p1"></i><i class="xf-p p2"></i><i class="xf-p p3"></i>
-    <div class="xf-title"><small>DIMENSION Y // TRANSFORM</small><b>SKATE MODE</b></div>
+    <div class="xf-col"><div class="xf-row"><i class="xf-p p1"></i><i class="xf-p p2"></i><i class="xf-p p3"></i></div>
+    <div class="xf-title"><small>DIMENSION Y // TRANSFORM</small><b>SKATE MODE</b></div></div>
     <div class="xf-flash"></div>
   </div>
   <div id="flash"></div>

@@ -274,12 +274,12 @@ export class Rider {
   update(dt, time, pose, runRate = 1) {
     const want = this.mode === 'glide' ? 1 : 0;
     this.prone = damp(this.prone, want, this.mode === 'glide' ? 7 : 6, dt);
-    this.deploy = damp(this.deploy, this.deployTarget, this.deployTarget > this.deploy ? 4.2 : 5, dt);
+    this.deploy = damp(this.deploy, this.deployTarget, this.deployTarget > this.deploy ? 4.2 : this.mode === 'skate' ? 12 : 5, dt);
     if (this.deployTarget === 1 && this.deploy > 0.985) this.deploy = 1;
     if (this.deployTarget === 0 && this.deploy < 0.01) this.deploy = 0;
     this.flutter = this.deploy;
     this._wingsAt(this.deploy, time);
-    this.boardT = damp(this.boardT, this.mode === 'skate' ? 1 : 0, this.mode === 'skate' ? 5 : 4.2, dt); this._boardAt(this.boardT, time);
+    this.boardT = damp(this.boardT, this.mode === 'skate' ? 1 : 0, this.mode === 'skate' ? 15 : 4.2, dt); this._boardAt(this.boardT, time);
     const p = this.prone;
     this.root.rotation.y = pose.yaw;
     this.pivot.rotation.set(0, 0, 0);

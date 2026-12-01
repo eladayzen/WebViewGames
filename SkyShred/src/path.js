@@ -29,8 +29,16 @@ const DROP = { kind: 'drop', slope: -0.33, scen: 'sparse', rings: { gap: 62, amp
 const DIVEOUT = { kind: 'diveout', len: 130, slope: -0.95, scen: 'sparse' };
 const PULLUP = { kind: 'pullup', len: 150, slope: 0.04, scen: 'sparse' };
 const SKATE = { kind: 'skate', len: 640, slope: 0, scen: 'sparse', skate: true, hint: 'SMASH THE GOLD - DODGE THE RED' };
-const GATE = { kind: 'gate', len: 170, slope: -0.14, scen: 'sparse', gate: true, hint: 'SKATE RING - FLY THROUGH IT!' };
+const GATE = { kind: 'gate', len: 124, slope: -0.14, scen: 'sparse', gate: true, hint: 'SKATE RING - FLY THROUGH IT!' };
 const PLUNGE = { kind: 'plunge', len: 160, slope: -1.25, scen: 'sparse' };
+// the test level: fly - skate - fly - skate (?test=skate)
+const LEG_TEST = [
+  { kind: 'dive', len: 140, slope: -0.10, scen: 'sparse', hint: 'LEAN TO STEER' },
+  GATE, { ...SKATE, len: 380 },
+  { kind: 'rings', len: 300, slope: -0.06, scen: 'sparse', rings: { gap: 90, amp: 6, r: 7 }, hint: 'FLY' },
+  GATE, { ...SKATE, len: 380 },
+  { ...DROP, len: 100 }, PLUNGE,
+];
 const LEG0 = [
   { kind: 'dive',  len: 170, slope: -0.17, scen: 'sparse', hint: 'LEAN TO STEER' },
   { kind: 'rings', len: 620, slope: -0.11, scen: 'sparse', rings: { gap: 100, amp: 8, r: 7.2 }, turn: 0.5, hint: 'FLY THROUGH THE RINGS' },
@@ -75,7 +83,7 @@ export class Leg {
     this.tutorial = index === 0;
     this.sections = [];
     let s0 = 0;
-    for (const sec of (this.tutorial ? LEG0 : index % 2 ? LEG_A : LEG_B)) { const len = sec.kind === 'fight' ? Math.round(sec.len * 1.3) : sec.kind === 'raid' ? Math.round(sec.len * 1.15) : sec.len; this.sections.push({ turn: 0, clear: CLEAR[sec.kind] || 45, ...sec, len, s0, s1: s0 + len }); s0 += len; }
+    for (const sec of (OPT.test ? LEG_TEST : this.tutorial ? LEG0 : index % 2 ? LEG_A : LEG_B)) { const len = sec.kind === 'fight' ? Math.round(sec.len * 1.3) : sec.kind === 'raid' ? Math.round(sec.len * 1.15) : sec.len; this.sections.push({ turn: 0, clear: CLEAR[sec.kind] || 45, ...sec, len, s0, s1: s0 + len }); s0 += len; }
     this.L = s0;                                   // hand-over at s = L
     this.sMin = -80; this.sMax = this.L + 100;
     const n = Math.round((this.sMax - this.sMin) / DS) + 1;
@@ -97,7 +105,7 @@ export class Leg {
     const e = this.at(this.L, 0, {});
     this.O = { x: e.x, y: this.pathYAt(this.L), z: e.z + DECK_LEN };
     this.air = true; this.jink = 0.5; this.burst = 2; this.wideA = 1.2;
-    this.gatePlan = this.sections.filter((x) => x.gate).map((x) => ({ s: x.s0 + 90, got: false }));
+    this.gatePlan = this.sections.filter((x) => x.gate).map((x) => ({ s: x.s0 + 50, got: false }));
     this._planRings();
     this._planStructs();
     this._planChase();
