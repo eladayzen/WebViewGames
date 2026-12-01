@@ -187,8 +187,22 @@ export class Rider {
   _boardAt(t, time) {
     const b = this.board; if (!b) return;
     b.visible = t > 0.01;
+    if (this.mode !== 'skate' && t < 0.999) {
+      // RETRACT: the board folds up (tips on its side, shortens) and flies into the backpack, shrinking as it goes -- it transforms, it does not fall away
+      const q = 1 - clamp(t, 0, 1), f = q * q * (3 - 2 * q), v = this._bagV || (this._bagV = new THREE.Vector3());
+      if (this.packScreen) { this.packScreen.getWorldPosition(v); this.root.worldToLocal(v); } else v.set(0, 1.1, 0.35);
+      const m = clamp((q - 0.12) / 0.88, 0, 1), mm = m * m;                         // it travels in the second part, after the fold
+      b.position.set(v.x * mm, 0.16 + (v.y - 0.16) * mm, v.z * mm);
+      const fold = clamp(q / 0.5, 0, 1);
+      b.scale.set(1 - 0.55 * fold, 1 - 0.1 * fold, Math.max(0.02, (1 - 0.65 * fold) * (1 - mm * 0.95)));
+      b.scale.x *= 1 - mm * 0.9; b.scale.y *= 1 - mm * 0.9;
+      b.rotation.set(fold * 0.5, q * 1.6, fold * 1.35);
+      this.boardGlow.material.opacity = (0.6 + Math.sin(time * 15) * 0.12) * (1 - mm);
+      return;
+    }
+    b.rotation.set(0, 0, 0);
     const e = easeOutBack(clamp(t, 0, 1));
-    b.scale.setScalar(Math.max(0.01, e)); b.position.y = 0.16 - (1 - e) * 1.1 + Math.sin(time * 9) * 0.015 * t;
+    b.scale.setScalar(Math.max(0.01, e)); b.position.set(0, 0.16 - (1 - e) * 1.1 + Math.sin(time * 9) * 0.015 * t, 0);
     b.rotation.y = (1 - clamp(t, 0, 1)) * 2.4;
     this.boardGlow.material.opacity = 0.6 + Math.sin(time * 15) * 0.12;
   }
@@ -265,7 +279,7 @@ export class Rider {
     if (this.deployTarget === 0 && this.deploy < 0.01) this.deploy = 0;
     this.flutter = this.deploy;
     this._wingsAt(this.deploy, time);
-    this.boardT = damp(this.boardT, this.mode === 'skate' ? 1 : 0, this.mode === 'skate' ? 5 : 9, dt); this._boardAt(this.boardT, time);
+    this.boardT = damp(this.boardT, this.mode === 'skate' ? 1 : 0, this.mode === 'skate' ? 5 : 4.2, dt); this._boardAt(this.boardT, time);
     const p = this.prone;
     this.root.rotation.y = pose.yaw;
     this.pivot.rotation.set(0, 0, 0);

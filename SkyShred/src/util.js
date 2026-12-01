@@ -40,3 +40,6 @@ export function recolorRedToPurple(image) {
   g.putImageData(d, 0, 0);
   return c;
 }
+
+/** control mode shared by the world builders: lr = lean left/right only (default), pitch = the older up/down nudge too. Set before a Leg is built. */
+export const OPT = { lr: true };

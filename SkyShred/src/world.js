@@ -313,9 +313,9 @@ export class LegWorld {
     glowAt(g, 0, 9.8, 0, 10, MAT.glowRed);
     this.cores.push({ pos: new THREE.Vector3(st.x, st.ty0 + 9.8, st.z), s: st.s, st });
     const c = Math.cos(st.yaw), sn = Math.sin(st.yaw);
-    for (const [lx, lz] of [[-st.hx * 0.55, -st.hl * 0.5], [st.hx * 0.55, -st.hl * 0.1], [-st.hx * 0.5, st.hl * 0.4]]) {
+    for (const [lx, lz] of [[-st.hx * 0.55, -st.hl * 0.5]]) {
       box(1.8, 1.0, 1.8, MAT.hull, lx, 0.5, lz, g); box(0.35, 0.35, 2.4, MAT.steel2, lx, 1.3, lz - 1.0, g);
-      this.turrets.push({ pos: new THREE.Vector3(st.x + lx * c + lz * sn, st.ty0 + 1.4, st.z - lx * sn + lz * c), ship: st, s: st.s - lz, cd: 1 + rnd() * 2.5, tele: 0 });
+      this.turrets.push({ pos: new THREE.Vector3(st.x + lx * c + lz * sn, st.ty0 + 1.4, st.z - lx * sn + lz * c), ship: st, s: st.s - lz, cd: 3 + rnd() * 3, tele: 0 });
     }
   }
 
@@ -325,7 +325,7 @@ export class LegWorld {
     for (const t of st.targets) {
       const dx = t.x - st.x, dz = t.z - st.z, lx = dx * c - dz * sn, lz = dx * sn + dz * c;
       box(3.0, 0.5, 3.0, MAT.red, lx, 0.35, lz, g); box(1.6, 1.3, 1.6, MAT.crate, lx, 1.1, lz, g);
-      this.smalls.push({ pos: new THREE.Vector3(t.x, t.y + 1.0, t.z), s: t.s, hp: t.hp, st });
+      this.smalls.push({ pos: new THREE.Vector3(t.x, t.y + (st.skim ? 3.4 : 1.0), t.z), s: t.s, hp: t.hp, st });
     }
   }
 
@@ -337,7 +337,7 @@ export class LegWorld {
     const mat = new THREE.MeshBasicMaterial({ color: 0x66ffe6, transparent: true, opacity: 0.9 });
     this.gates = [];
     for (const gp of leg.gatePlan || []) {            // the skate ring: a big magenta / gold portal
-      const g = new THREE.Group(), R = 11;
+      const g = new THREE.Group(), R = 18;
       g.add(new THREE.Mesh(new THREE.TorusGeometry(R, 0.9, 10, 44), new THREE.MeshBasicMaterial({ color: 0xffb04a })));
       const r2 = new THREE.Mesh(new THREE.TorusGeometry(R * 0.82, 0.38, 8, 44), new THREE.MeshBasicMaterial({ color: 0xff4fd8 })); g.add(r2);
       g.add(new THREE.Mesh(new THREE.CircleGeometry(R * 0.8, 36), new THREE.MeshBasicMaterial({ color: 0xff8be8, transparent: true, opacity: 0.1, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false })));

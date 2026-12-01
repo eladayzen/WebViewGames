@@ -2,7 +2,7 @@
 // and the machine gun opens up, hold longer and a missile launches by itself), and the run phase's ninja stars,
 // stick/kick melee and Foot Clan soldiers.
 import * as THREE from 'three';
-import { clamp, mulberry32, damp } from './util.js';
+import { clamp, mulberry32, damp, OPT } from './util.js';
 import { THROW_RELEASE } from './rider.js';
 
 const wrapPi = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
@@ -126,8 +126,8 @@ function makeStar(glow) {
 }
 
 // ───────────────────────── the manager ─────────────────────────
-export const GUN = { rate: 14, dmg: 1.5, range: [10, 160], lockR: 0.11, armAt: 1.5, missileCD: 2.4, missileSpeed: 110, missileDmg: 70 };
-export const DRONE_HP = 150;       // a fight is a fight now: gun alone takes ~7 s of held lock, the missile takes a bite out of it
+export const GUN = { rate: 14, dmg: 1.5, range: [10, 210], lockR: 0.13, armAt: 1.2, fireAt: 0.15, missileCD: 2.4, missileSpeed: 110, missileDmg: 70 };
+export const DRONE_HP = 100;       // a fight is a fight now: gun alone takes ~7 s of held lock, the missile takes a bite out of it
 
 export class Combat {
   constructor(scene, glowTex, cb) {
@@ -160,8 +160,8 @@ export class Combat {
   spawnDrone(leg, s, rnd, vd) {
     const g = makeDrone(); this.scene.add(g);
     this.drones.push({
-      g, s, hp: DRONE_HP, maxhp: DRONE_HP, alive: true, vd: (vd || 24) + rnd() * 3.5, A: (7 + rnd() * 6) * (leg.wideA || 1), w: 0.4 + rnd() * 0.25, ph: rnd() * 6.28, yo: 0, flash: 0,
-      yoA: 5 + rnd() * 4, yoB: (rnd() - 0.3) * 6, lat: 0, cx: leg.spawnX ? leg.spawnX() : 0, s0: s, by: leg.droneBaseY ? leg.droneBaseY(s) : 0, AY: 8 + rnd() * 12, wy: 0.45 + rnd() * 0.5, py: rnd() * 6.28, pb: rnd() * 6.28, pos: g.position, sx: 0, sy: 0, on: false, dist: 0,
+      g, s, hp: DRONE_HP, maxhp: DRONE_HP, alive: true, vd: (vd || 24) * 0.9 + rnd() * 2, A: OPT.lr ? 4 + rnd() * 3 : (7 + rnd() * 6) * (leg.wideA || 1), w: OPT.lr ? 0.22 + rnd() * 0.12 : 0.4 + rnd() * 0.25, ph: rnd() * 6.28, yo: 0, flash: 0,
+      yoA: OPT.lr ? 0.5 : 5 + rnd() * 4, yoB: OPT.lr ? 0 : (rnd() - 0.3) * 6, lat: 0, cx: leg.spawnX ? leg.spawnX() : 0, s0: s, by: leg.droneBaseY ? leg.droneBaseY(s) : 0, AY: 8 + rnd() * 12, wy: 0.45 + rnd() * 0.5, py: rnd() * 6.28, pb: rnd() * 6.28, pos: g.position, sx: 0, sy: 0, on: false, dist: 0,
     });
   }
 
@@ -194,7 +194,7 @@ export class Combat {
     const alive = this.drones.filter((d) => d.alive && !d.static).length;
     if (c.fightOpen && alive < (c.cap || 3) && this.spawnCD <= 0) {
       if (leg.free) this.spawnDroneFree(c); else this.spawnDrone(leg, c.s + (c.spawnAhead || 105) + c.rnd() * 40, c.rnd, c.droneV);
-      this.spawnCD = 1.6 + c.rnd() * 1.2;
+      this.spawnCD = 5 + c.rnd() * 2.5;
     }
     // move + project
     let cand = null, candR = 1e9, anyT = false;
@@ -237,7 +237,7 @@ export class Combat {
       if (d.static) { if (d.s < c.s - 8) { d.alive = false; this.scene.remove(d.g); } }
       else if (d.free) { if (d.dist > 400) { d.alive = false; this.scene.remove(d.g); this.escaped++; this.cb.escaped?.(); } }
       else if (d.s < c.s - 6) { d.alive = false; this.scene.remove(d.g); }                          // flew past
-      else if (d.s > c.s + 190) { d.alive = false; this.scene.remove(d.g); this.escaped++; this.cb.escaped?.(); }
+      else if (d.s > c.s + 340) { d.alive = false; this.scene.remove(d.g); this.escaped++; this.cb.escaped?.(); }
     }
     this.drones = this.drones.filter((d) => d.alive);
     this.candidate = cand; this.anyTarget = anyT;
@@ -252,7 +252,7 @@ export class Combat {
     this.armed = !!cand && this.lockT >= GUN.armAt * 0.8 && this.missCD <= 0;
     // gun
     this.fireCD -= dt; this.missCD -= dt;
-    if (cand && this.lockT > 0.22) {
+    if (cand && this.lockT > GUN.fireAt) {
       while (this.fireCD <= 0) { this.fireCD += 1 / GUN.rate; this.shoot(c, cand); }
     }
     // missile launches itself on a long hold

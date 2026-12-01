@@ -24,6 +24,7 @@
     })();
   </script>
   <link rel="stylesheet" href="/src/style.css" />
+  <link rel="stylesheet" href="/src/hud-d2.css" />
 </head>
 <body>
   <div id="game"></div>
@@ -39,12 +40,29 @@
     <div id="banner"></div>
     <div id="skim"></div>
     <div id="mode-tag"></div>
+    <div id="scrim-t"></div><div id="scrim-b"></div>
+    <div id="portrait"><svg id="chrono" viewBox="0 0 100 100"></svg><i class="head"></i><div id="shield"><b id="shield-fill"></b></div><span class="nm">DONNIE</span></div>
+    <div id="plate"><b id="plate-t">LEG 1 / 3</b><em id="plate-tag">DIMENSION Y</em></div>
+    <div id="kills"><small>SCORE</small><b id="score-chip">0</b></div>
+    <div id="scrap"><small>SCRAP</small><b id="scrap-n">0</b></div>
+    <div id="abilities">
+      <div class="slot cy on" id="ab-wings"><svg viewBox="0 0 24 24"><path d="M2 14c5-1 8-4 10-9 2 5 5 8 10 9-4 1-7 3-10 6-3-3-6-5-10-6z"/></svg></div>
+      <div class="slot mg" id="ab-board"><svg viewBox="0 0 24 24"><rect x="2" y="12" width="20" height="5" rx="2.5"/><circle cx="7" cy="19" r="1.6"/><circle cx="17" cy="19" r="1.6"/></svg></div>
+      <div class="slot mg" id="ab-missile"><svg viewBox="0 0 24 24"><path d="M12 2c3 3 4 7 3 12H9c-1-5 0-9 3-12zM9 14l-3 5 3-1zM15 14l3 5-3-1z"/></svg></div>
+    </div>
+    <div id="comm"><i class="face"></i><div><b>DONNIE // COMM</b><span id="comm-t">Wings are out. Dimension Y, here we go.</span></div></div>
   </div>
   <div id="corner-btns">
     <button id="pause-btn" class="round-btn" aria-label="Pause"><svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/></svg></button>
     <button id="gb-back" class="round-btn" aria-label="Exit" onclick="(window.__gbBack || function(){ if(window.Unity) window.Unity.call('nav:back'); })()"><svg viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" fill="none" stroke-width="3" stroke-linecap="round"/></svg></button>
     <button id="mode-btn" class="pill-btn" aria-label="Altitude test mode">ALT: PATH</button>
     <button id="auto-btn" class="pill-btn" aria-label="Autopilot">AUTO: OFF</button>
+  </div>
+  <div id="xform" aria-hidden="true">
+    <div class="xf-bg"></div><div class="xf-lines"></div>
+    <i class="xf-p p1"></i><i class="xf-p p2"></i><i class="xf-p p3"></i>
+    <div class="xf-title"><small>DIMENSION Y // TRANSFORM</small><b>SKATE MODE</b></div>
+    <div class="xf-flash"></div>
   </div>
   <div id="flash"></div>
   <div id="title">
@@ -53,7 +71,7 @@
     <p class="how"><b>LEAN LEFT / RIGHT</b> &nbsp;·&nbsp; arrows or A / D &nbsp;·&nbsp; or drag<br>Everything else is automatic: hold your sights on a drone and the guns open up &mdash; hold longer, a missile launches.</p>
     <button id="go">TAP · SPACE TO START</button>
   </div>
-  <div id="pause-overlay" hidden><h2>PAUSED</h2><p>tap the pause button to resume</p></div>
+  <div id="pause-overlay" hidden><h2>PAUSED</h2><p>tap the pause button to resume</p><div id="settings"><small>CONTROLS (restarts the game)</small><button id="set-lr">LEAN LEFT / RIGHT</button><button id="set-pitch">LEAN + UP / DOWN</button></div></div>
   <script type="module" src="/src/main.js"></script>
 </body>
 </html>

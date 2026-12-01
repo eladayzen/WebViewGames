@@ -96,7 +96,7 @@ export class EnemyFire {
       const ahead = t.s - c.s;                      // turret is ahead of the glider by this many metres
       if (ahead > 185 || ahead < -4) continue;
       t.cd -= dt;
-      if (t.tele > 0) { t.tele -= dt; if (t.tele <= 0) { this.fire(t.pos, c.pos, c.vel, 118, 8); c.onFire?.(t.pos); t.cd = 2.4 + Math.random() * 1.8; } }
+      if (t.tele > 0) { t.tele -= dt; if (t.tele <= 0) { this.fire(t.pos, c.pos, c.vel, 80, 5); c.onFire?.(t.pos); t.cd = 5 + Math.random() * 2.5; } }
       else if (t.cd <= 0) t.tele = 0.45;
     }
   }

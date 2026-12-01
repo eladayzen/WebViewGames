@@ -7,7 +7,7 @@
 //
 // The landing deck of leg N is the START deck of leg N+1 (same ship, re-based), so a leg ends on a ship and the next
 // one starts running on that very ship.
-import { clamp, lerp, smoothstep, mulberry32 } from './util.js';
+import { clamp, lerp, smoothstep, mulberry32, OPT } from './util.js';
 
 export const DECK_LEN = 90;        // start deck: front edge at z = -DECK_LEN, rear at z = +DECK_BACK
 export const DECK_BACK = 9;
@@ -73,7 +73,7 @@ export class Leg {
     this.tutorial = index === 0;
     this.sections = [];
     let s0 = 0;
-    for (const sec of (this.tutorial ? LEG0 : index % 2 ? LEG_A : LEG_B)) { this.sections.push({ turn: 0, clear: CLEAR[sec.kind] || 45, ...sec, s0, s1: s0 + sec.len }); s0 += sec.len; }
+    for (const sec of (this.tutorial ? LEG0 : index % 2 ? LEG_A : LEG_B)) { const len = sec.kind === 'fight' ? Math.round(sec.len * 1.3) : sec.kind === 'raid' ? Math.round(sec.len * 1.15) : sec.len; this.sections.push({ turn: 0, clear: CLEAR[sec.kind] || 45, ...sec, len, s0, s1: s0 + len }); s0 += len; }
     this.L = s0;                                   // hand-over at s = L
     this.sMin = -80; this.sMax = this.L + 100;
     const n = Math.round((this.sMax - this.sMin) / DS) + 1;
@@ -94,7 +94,7 @@ export class Leg {
     // the hand-over point: the next leg starts here, in mid-air (no landing); heading is 0 there, so a plain shift is enough
     const e = this.at(this.L, 0, {});
     this.O = { x: e.x, y: this.pathYAt(this.L), z: e.z + DECK_LEN };
-    this.air = true; this.jink = 0.5; this.burst = 5; this.wideA = 1.2;
+    this.air = true; this.jink = 0.5; this.burst = 2; this.wideA = 1.2;
     this.gatePlan = this.sections.filter((x) => x.gate).map((x) => ({ s: x.s0 + 90, got: false }));
     this._planRings();
     this._planStructs();
@@ -212,9 +212,9 @@ export class Leg {
     let i = 0;
     for (const sec of this.sections) {
       if (!sec.rings) continue;
-      for (let s = sec.s0 + 50; s < sec.s1 - 30; s += sec.rings.gap, i++) {
+      for (let s = sec.s0 + 60; s < sec.s1 - 40; s += sec.rings.gap * 1.7, i++) {
         const k = this.tutorial && sec.kind === 'rings' ? Math.min(1, 0.25 + (s - sec.s0) / 220) : 1;
-        this.ringPlan.push({ s, lat: Math.sin(i * 1.35 + this.phi) * sec.rings.amp * 1.9 * k, dy: Math.sin(i * 0.93 + this.psi) * 7.5 * k, r: sec.rings.r });
+        this.ringPlan.push({ s, lat: clamp(Math.sin(i * 1.35 + this.phi) * sec.rings.amp * 1.9 * k, -13, 13), dy: OPT.lr ? 0 : Math.sin(i * 0.93 + this.psi) * 7.5 * k, r: 12 });
       }
     }
   }
@@ -231,10 +231,10 @@ export class Leg {
       const yA = this.pathYAt(sA) - h0, yB = this.pathYAt(sB) - h0;
       this.at(sM, 0, tmp);
       const st = { kind: 'ship', skim: true, x: tmp.x, z: tmp.z, hx: 42, hl: (sB - sA) / 2 + 22, yaw: -this.hdgAt(sM), ty0: (yA + yB) / 2, kz: (yA - yB) / (sB - sA), s: sM, targets: [] };
-      for (let k = 0; k < 5; k++) {
-        const sk = sA + 20 + k * (sB - sA - 40) / 4, lat = [-22, 14, -6, 24, -14][k];
+      for (let k = 0; k < 4; k++) {      // a skim deck is a run of cargo to scrape past or shoot: spaced out, one at a time
+        const sk = sA + 24 + k * (sB - sA - 48) / 3, lat = [-11, 8, -5, 12][k];
         this.at(sk, lat, tmp);
-        st.targets.push({ x: tmp.x, z: tmp.z, y: lerp(yA, yB, (sk - sA) / (sB - sA)) + 1.4, s: sk, hp: 45 });
+        st.targets.push({ x: tmp.x, z: tmp.z, y: lerp(yA, yB, (sk - sA) / (sB - sA)) + 1.4, s: sk, hp: 30 });
       }
       out.push(st);
     }
@@ -242,14 +242,15 @@ export class Leg {
     // the middle) plus smaller targets spread across the deck -- where you sit in the lane decides which you can line up.
     for (const sec of this.sections) {
       if (sec.kind !== 'raid') continue;
-      const n = sec.ships || 4, lats = n === 1 ? [-7] : [-24, 20, -9, 27, -17];
+      const n = Math.min(2, sec.ships || 1), lats = n === 1 ? [-7] : [-15, 14];
       for (let k = 0; k < n; k++) {
         const sk = n === 1 ? sec.s0 + sec.len * 0.55 : sec.s0 + 70 + k * (sec.len - 130) / (n - 1), hl = 30 + rnd() * 9, hx = 10 + rnd() * 3.5;
-        const top = this.pathYAt(sk) - (13 + rnd() * 3);
-        this.at(sk, lats[k] * (0.85 + rnd() * 0.3), tmp);
+        const lt = lats[k] * (0.85 + rnd() * 0.3), top = OPT.lr ? this.pathYAt(sk) + this.tubeY(lt) + 0.6 - 9.8 : this.pathYAt(sk) - (13 + rnd() * 3);
+        this.at(sk, lt, tmp);
         const yaw = -this.hdgAt(sk), c = Math.cos(yaw), sn = Math.sin(yaw);
         const st = { kind: 'ship', raid: true, x: tmp.x, z: tmp.z, hx, hl, ty0: top, kz: 0, yaw, s: sk, hp: 240, dead: false, seed: Math.floor(rnd() * 1e6), targets: [] };
-        for (const [fx, fz] of [[-0.58, -0.5], [0.5, 0.0], [-0.25, 0.52]]) {
+        for (const [fx, fz] of []) {   // no cargo targets any more: one target per ship, the core
+
           const lx = fx * hx * 2 * 0.8 + (rnd() - 0.5) * 2, lz = fz * hl * 2 * 0.8;
           st.targets.push({ x: st.x + lx * c + lz * sn, z: st.z - lx * sn + lz * c, y: top + 1.6, s: sk - lz, hp: 55 });
         }

@@ -9,9 +9,13 @@ import { Combat, GUN } from './combat.js';
 import { EnemyFire } from './enemy.js';
 import { Input } from './input.js';
 import { SK } from './skate.js';
-import { clamp, lerp, damp, smoothstep, easeInOut, mulberry32 } from './util.js';
+import { OPT, clamp, lerp, damp, smoothstep, easeInOut, mulberry32 } from './util.js';
 
 const Q = new URLSearchParams(location.search);
+// CONTROL MODE: 'lr' = lean left/right only (default; everything is placed at lane height so it can be aimed at), 'pitch' = the older up/down nudge as well.
+// Chosen in the pause-menu settings (kept in localStorage); ?mode=lr|pitch overrides. Changing it restarts the game, the world is built for the mode.
+const MODE = (() => { const q = Q.get('mode'); if (q === 'pitch' || q === 'nudge') return 'pitch'; if (q === 'lr' || q === 'path') return 'lr'; try { return localStorage.getItem('skyshred.mode') === 'pitch' ? 'pitch' : 'lr'; } catch (e) { return 'lr'; } })();
+OPT.lr = MODE === 'lr';
 const $ = (id) => document.getElementById(id);
 
 // ── tuning (all of it the thing to play with) ──
@@ -34,6 +38,7 @@ const camera = new THREE.PerspectiveCamera(66, 1, 0.3, 1600);
 const clouds = new Clouds(scene); clouds.noSea = true;     // there is ground under the path now
 const hemi = new THREE.HemisphereLight(0xfff0e8, 0x8a6a7a, 1.05); scene.add(hemi);
 const FLY_START = true;   // the game starts in the air; the old run-up on a deck is retired (see git history, branch claude/skyshred-tube)
+if (Q.get('dev') === '1') document.body.classList.add('dev');
 const OPEN = Q.get('open') === '1';   // path legs (run -> dive -> glide -> land) are the default on this branch; ?open=1 is the open-sky mode
 const sun = new THREE.DirectionalLight(0xffe2c0, 1.25); sun.position.set(-0.45, 0.9, 0.6); scene.add(sun);
 const fx = $('fx'), fxc = fx.getContext('2d');
@@ -51,7 +56,7 @@ const rider = new Rider(scene);
 const rnd = mulberry32(42);
 const G = {
   phase: 'loading', legIdx: Number(Q.get('leg') || 0), leg: null, world: null, t: 0, paused: false,
-  score: 0, mode: Q.get('mode') === 'path' ? 'path' : 'nudge', auto: Q.get('auto') === '1',
+  score: 0, mode: MODE, auto: Q.get('auto') === '1',
   // run
   px: 0, pz: 0, runT: 0, deckY: 0, prevWorld: null, secKind: '', landOff: 0, camMix: 0, surf: { top: -Infinity, edge: false },
   // glide
@@ -115,6 +120,7 @@ function warmSkate(world) {
   const saved = []; const un = (o) => { saved.push([o, o.frustumCulled]); o.frustumCulled = false; };
   grp.traverse(un); const bd = rider.board; if (bd) { bd.traverse(un); bd.visible = true; }
   try { renderer.render(scene, camera); } catch (e) { /* warm-up only */ }
+  if (world.skate.afterWarm) world.skate.afterWarm();
   for (const [o, f] of saved) o.frustumCulled = f; if (bd) bd.visible = rider.boardT > 0.01;
 }
 function startLeg(index, rb = null) {
@@ -189,15 +195,25 @@ function emitTrail(dt) {
 const _ep = new THREE.Vector3(); let _smT = 0;
 function beginSkate(gate) {
   G.skate = { state: 'in', t: 0, gate, vy: 0, yb: 0 }; G.skCombo = 0; G.skBoost = 0;
-  rider.setMode('skate'); banner('SKATE!', '#ff8be8'); G.fovKick = Math.max(G.fovKick, 8); G.shake = Math.max(G.shake, 0.3);
+  rider.setMode('skate'); transformCut(); banner('SKATE!', '#ff8be8'); G.fovKick = Math.max(G.fovKick, 8); G.shake = Math.max(G.shake, 0.3);
   award(500, G.pos.clone(), 'SKATE RING +500');
   for (const d of combat.drones) if (!d.static && d.alive) { d.alive = false; combat.scene.remove(d.g); }
 }
-function skateHit(it) {
+const _bag = new THREE.Vector3();
+// the wings -> hoverboard cut: the game slows to a crawl under three Donnie panels (wings, mid-transform, riding) and a SKATE MODE title; it also covers the skate section's first frames
+function transformCut() {
+  const el = $('xform'); if (!el || G.xfOff) return; el.classList.remove('on'); void el.offsetWidth; el.classList.add('on'); G.xf = 1.15;
+}
+function skateHit(it, chained) {
   if (it.kind === 'bad') {
     G.skCombo = 0; G.skBoost = Math.min(G.skBoost, 0) - 5; G.shake = Math.max(G.shake, 0.7);
     award(0, it.g.position.clone().add(new THREE.Vector3(0, 2.5, 0)), 'BUMP - COMBO LOST'); combat.particles.burst(it.g.position, 22, 16, [1, 0.3, 0.25], 0.5, 1.6);
     if (SK.HURT) hurt(9);
+  } else if (it.kind === 'stuff') {
+    G.skCombo++; const pts = Math.round(it.pts * (1 + Math.min(G.skCombo, 24) * 0.1)), c = it.col;
+    award(pts, it.g.position.clone().add(new THREE.Vector3(0, 2.5, 0)), (chained ? 'CHAIN +' : 'SMASH +') + pts + (G.skCombo > 3 ? ' x' + G.skCombo : ''));
+    combat.particles.burst(it.g.position, it.big ? 70 : 44, it.big ? 30 : 22, [((c >> 16) & 255) / 255, ((c >> 8) & 255) / 255, (c & 255) / 255], 0.6, 2.4); combat.particles.burst(it.g.position, 18, 12, [1, 0.95, 0.7], 0.4, 3);
+    G.shake = Math.max(G.shake, it.big ? 0.8 : 0.45); G.fovKick = Math.max(G.fovKick, chained ? 3 : 6); G.skBoost = Math.min(10, G.skBoost + 1);
   } else {
     G.skCombo++; const m = 1 + Math.min(G.skCombo, 24) * 0.1, pts = Math.round(it.pts * m);
     award(pts, it.g.position.clone().add(new THREE.Vector3(0, 2, 0)), it.kind === 'orb' ? '+' + pts : (it.kind === 'bot' ? 'BOT +' : 'SMASH +') + pts + (G.skCombo > 3 ? ' x' + G.skCombo : ''));
@@ -321,7 +337,7 @@ function updateGlide(dt, lean) {
   if (Math.abs(G.lat) > LM) { G.lat = Math.sign(G.lat) * LM; G.latV = Math.min(Math.abs(G.latV), 1) * Math.sign(G.latV) * 0.5; }
   G.wall = damp(G.wall || 0, Math.sign(G.lat) * edge, 5, dt); G.edgeF = edge;
   // altitude: the path (A), or the path plus a small nudge from forward/back lean (B)
-  const up = G.mode === 'nudge' && !SKT ? (G.auto ? autoUp() : -input.readPitch()) : 0;
+  const up = G.mode === 'pitch' && !SKT ? (G.auto ? autoUp() : -input.readPitch()) : 0;
   // vertical is deliberately slower than sideways: a damped chase of the target, capped at nudgeRate m/s
   const nT = (up > 0 ? up * T.nudgeUp : up * -T.nudgeDown) * (1 - ringK), nPrev = G.nudge;
   const pk = L.plungeK(G.s);          // in the closing plunge the enemies dive far below the path: you may leave it to follow them
@@ -359,7 +375,8 @@ function updateGlide(dt, lean) {
   G.y = y;
   G.pos.set(_p.x, y, _p.z);
   G.skK = damp(G.skK || 0, SKT && SKT.state !== 'out' ? 1 : 0, 2.2, dt); G.world.tubeK = 1 - G.skK;
-  if (G.world.skate) G.world.skate.update(dt, G.s, G.lat, !!SKT && SKT.state === 'ride', skateHit);
+  if (G.world.skate) { _bag.copy(rider.root.position); _bag.y += 1.2; _bag.x -= Math.sin(G.hdg) * 0.4; _bag.z += Math.cos(G.hdg) * 0.4;
+    G.world.skate.update(dt, G.s, G.lat, !!SKT && SKT.state === 'ride', skateHit, () => { rider.playMelee(); }, _bag, () => { G.scrap = (G.scrap || 0) + 1; G.scrapPulse = 1; }); }
   if (dt > 0) { _w.set((G.pos.x - G.pp.x) / dt, (G.pos.y - G.pp.y) / dt, (G.pos.z - G.pp.z) / dt); G.vel.lerp(_w, 1 - Math.exp(-dt * 14)); }
   // skim points
   const sk = clamp((T.skimH - G.h) / (T.skimH - 2), 0, 1);
@@ -377,6 +394,8 @@ function updateGlide(dt, lean) {
     }
   }
   for (const r of G.world.rings) if (r.mesh.visible && G.s > r.s + 5) r.mesh.visible = false;
+  // skimming a deck: cargo you scrape past is smashed on contact, no aiming needed
+  for (const d of combat.drones) if (d.small && d.alive && d.ship && d.ship.skim && d.pos.distanceTo(G.pos) < 5.5) { combat.hit(d, 999, true); G.shake = Math.max(G.shake, 0.4); }
   // the skate ring
   if (!G.skate) for (const gt of G.world.gates || []) {
     if (gt.got || !(prev < gt.s && G.s >= gt.s)) continue;
@@ -415,9 +434,9 @@ function updateGlide(dt, lean) {
   if (CHASE_FEATURE && sec.kind === 'raid') enemy.updateTurrets(dt, { s: G.s, pos: G.pos, vel: G.vel, onFire: muzzle });
   enemy.update(dt, G.pos, (b) => hurt(b.dmg));
   // dogfight
-  const fightOpen = (sec.kind === 'fight' && G.s < sec.s1 - 40 || sec.kind === 'plunge' && G.s < sec.s0 + 12 || (L.plungeK(G.s) > 0 && G.s < L.L - 150)) && !G.loopOn;
+  const fightOpen = (sec.kind === 'fight' && !sec.rings && G.s < sec.s1 - 40 || sec.kind === 'plunge' && G.s < sec.s0 + 12 || (L.plungeK(G.s) > 0 && G.s < L.L - 150)) && !G.loopOn;
   if (G.loopOn) combat.updateEffects(dt);
-  else combat.glideUpdate(dt, { aimAt, leg: L, s: G.s, lat: G.lat, pos: G.pos, camera, W, H, time: G.t, rnd, fightOpen, cap: sec.cap || 3, speed: G.v, spawnAhead: 90, droneV: G.v * 0.8, fwd: { x: Math.sin(G.hdg), z: -Math.cos(G.hdg) } });
+  else combat.glideUpdate(dt, { aimAt, leg: L, s: G.s, lat: G.lat, pos: G.pos, camera, W, H, time: G.t, rnd, fightOpen, cap: sec.cap === 2 ? 2 : 1, speed: G.v, spawnAhead: 90, droneV: G.v * 0.8, fwd: { x: Math.sin(G.hdg), z: -Math.cos(G.hdg) } });
   if (G.prevWorld && G.s > 260) { G.prevWorld.dispose(); G.prevWorld = null; }
   if (G.s >= L.L) handover();
 }
@@ -492,7 +511,7 @@ function updateOpen(dt, lean) {
     if (ch) { const wc = 1 - smoothstep(110, 230, ch.dist); G.y = damp(G.y, ch.g.position.y - 0.6, 3.2 * wc + 0.4, dt); G.v = Math.max(G.v, damp(G.v, ch.vd + 5 + (ch.g.position.y < G.y - 2 ? 9 : 0), 1.5, dt)); }
     else if (gd.st) G.y = damp(G.y, gd.y, 2.6 * gd.w, dt);
     if (!ch) G.y = damp(G.y, 0, 0.25 * (1 - gd.w), dt);                  // drifts back up to cruise altitude once nothing holds him down
-    if (G.mode === 'nudge' && !G.auto) G.y += clamp(-input.readPitch(), -1, 1) * 9 * dt;
+    if (G.mode === 'pitch' && !G.auto) G.y += clamp(-input.readPitch(), -1, 1) * 9 * dt;
   }
   G.chase = ch;
   ow.surface(G.pos.x, G.y, G.pos.z, G.surf);
@@ -626,14 +645,33 @@ function L_surf(cp) {
 }
 
 // ── HUD ──
+const gl0 = () => flying();
+const _ring = (() => { const svg = $('chrono'); let h = ''; for (let i = 0; i < 5; i++) { const a0 = -90 + i * 72 + 4, a1 = -90 + (i + 1) * 72 - 4, r = 46, p = (a) => (50 + r * Math.cos(a * Math.PI / 180)).toFixed(2) + ' ' + (50 + r * Math.sin(a * Math.PI / 180)).toFixed(2); h += '<path class="seg todo" d="M' + p(a0) + ' A' + r + ' ' + r + ' 0 0 1 ' + p(a1) + '"/>'; } svg.innerHTML = h; return [...svg.children]; })();
+let _hd = '', _commT = 0;
+function hudD2(gl) {
+  const lv = G.open ? 'SKY ' + (G.level + 1) : G.leg ? 'LEG ' + (G.legIdx + 1) + ' / ' + (G.legs ? G.legs.length : 3) : '';
+  if (lv !== $('plate-t').textContent) $('plate-t').textContent = lv;
+  $('plate').style.visibility = lv ? 'visible' : 'hidden';
+  const sk = !!G.skate, tag = sk ? 'SKATE RING' : 'DIMENSION Y';
+  if (tag !== $('plate-tag').textContent) $('plate-tag').textContent = tag;
+  const frac = G.open ? clamp(G.lvDist / ow.portalDist(), 0, 1) : G.leg && gl ? clamp(G.s / G.leg.L, 0, 1) : 0, seg = Math.min(4, Math.floor(frac * 5)), key = seg + ':' + (gl ? 1 : 0);
+  if (key !== _hd) { _hd = key; _ring.forEach((e, i) => { e.setAttribute('class', 'seg ' + (i < seg ? 'done' : i === seg ? 'now' : 'todo')); }); }
+  $('shield-fill').style.width = 'calc((100% - 6px) * ' + (clamp(G.hp, 0, 100) / 100) + ')';
+  { const ct = sk ? "Board's out. Ride it, scrap is on the deck." : 'Wings are out. Dimension Y, here we go.', ce = $('comm-t');
+    if (ce.textContent !== ct) { ce.textContent = ct; $('comm').classList.remove('off'); _commT = G.t; }
+    if (G.t - _commT > 6) $('comm').classList.add('off'); }
+  $('ab-wings').classList.toggle('on', !sk); $('ab-board').classList.toggle('on', sk); $('ab-missile').classList.toggle('on', !!combat.armed);
+}
 function updateHud(dt) {
-  $('score').textContent = Math.floor(G.score).toLocaleString();
+  $('score').textContent = $('score-chip').textContent = Math.floor(G.score).toLocaleString();
+  hudD2(gl0());
+  { const sc = G.scrap || 0; if ($('scrap-n').textContent !== String(sc)) $('scrap-n').textContent = sc; G.scrapPulse = Math.max(0, (G.scrapPulse || 0) - dt * 4); $('scrap').style.transform = 'scale(' + (1 + G.scrapPulse * 0.18) + ')'; $('scrap').style.visibility = sc > 0 || G.skate ? 'visible' : 'hidden'; }
   const gl = flying();
   $('speed').textContent = Math.round((gl ? G.v : T.runSpeed) * 3.6) + ' KM/H';
   $('progress').style.visibility = G.leg || G.open ? 'visible' : 'hidden';
   if (G.open) { $('prog-dive').textContent = 'SKY ' + (G.level + 1); $('prog-land').textContent = 'PORTAL'; }
   else if (G.leg) { $('prog-dive').textContent = 'LEG ' + (G.legIdx + 1); $('prog-land').textContent = 'NEXT'; }
-  hpEl.style.display = gl && !G.open && CHASE_FEATURE ? 'block' : 'none'; hpEl.firstChild.style.width = clamp(G.hp, 0, 100) + '%';
+  hpEl.style.display = 'none'; hpEl.firstChild.style.width = clamp(G.hp, 0, 100) + '%';
   hurtEl.style.opacity = String(clamp(G.hurtT, 0, 1) * 0.85);
   const frac = G.open ? clamp(G.lvDist / ow.portalDist(), 0, 1) : G.phase !== 'glide' ? clamp(-G.pz / DECK_LEN, 0, 1) * 0.12 * (G.phase === 'title' ? 0 : 1) : gl ? 0.12 + 0.88 * clamp(G.s / G.leg.L, 0, 1) : 1;
   $('prog-fill').style.width = (frac * 100) + '%';
@@ -647,7 +685,7 @@ function updateHud(dt) {
     $('reticle').style.setProperty('--p', locked ? clamp(combat.lockT / GUN.armAt, 0, 1) : 0);
     $('ret-msg').textContent = armed ? 'MISSILE' : '';
     let n = 0;
-    const shown = combat.drones.filter((d) => d.alive && d.on && d.dist < 230).sort((a, b) => a.dist - b.dist);
+    const shown = combat.drones.filter((d) => d.alive && d.on && d.dist < 230).sort((a, b) => a.dist - b.dist).slice(0, 1);   // one red marker at a time
     for (const d of shown) {
       if (n >= brackets.length) break;
       const b = brackets[n++]; b.style.display = 'block';
@@ -677,7 +715,7 @@ function updateHud(dt) {
   const low = gl && G.h < T.skimH - 3;
   sk.classList.toggle('on', low);
   if (low) sk.textContent = (G.surf.edge ? 'EDGE SKIM' : G.h < 8 ? 'DECK PROXIMITY' : 'LOW FLIGHT') + '  +' + Math.round(G.skimPts);
-  $('mode-tag').textContent = G.mode === 'nudge' ? 'ALT: PATH + NUDGE (W/S)' : 'ALT: PATH ONLY';
+  
   // speed lines
   fxc.clearRect(0, 0, W, H);
   const sp = gl ? clamp((G.v - 26) / 18, 0, 1) + clamp((T.skimH - G.h) / T.skimH, 0, 1) * 0.5 : 0;
@@ -690,13 +728,20 @@ function updateHud(dt) {
 }
 
 // ── buttons ──
-function setMode(m) { G.mode = m; $('mode-btn').textContent = m === 'nudge' ? 'ALT: PATH+NUDGE' : 'ALT: PATH'; }
+function setMode(m) {
+  if (m === G.mode) return;
+  try { localStorage.setItem('skyshred.mode', m); } catch (e) {}
+  const u = new URL(location.href); u.searchParams.delete('mode'); location.href = u.toString();      // a full restart: the world is built for the mode
+}
+const paintMode = () => { $('mode-btn').textContent = G.mode === 'pitch' ? 'CTRL: LEAN+PITCH' : 'CTRL: LEAN ONLY'; $('set-lr').classList.toggle('on', G.mode === 'lr'); $('set-pitch').classList.toggle('on', G.mode === 'pitch'); };
+paintMode();
+$('set-lr').addEventListener('click', () => setMode('lr')); $('set-pitch').addEventListener('click', () => setMode('pitch'));
 function setAuto(a) { G.auto = a; $('auto-btn').textContent = a ? 'AUTO: ON' : 'AUTO: OFF'; }
-$('mode-btn').addEventListener('click', () => setMode(G.mode === 'path' ? 'nudge' : 'path'));
+$('mode-btn').addEventListener('click', () => setMode(G.mode === 'lr' ? 'pitch' : 'lr'));
 $('auto-btn').addEventListener('click', () => setAuto(!G.auto));
 const togglePause = () => { if (G.phase === 'title' || G.phase === 'loading') return; G.paused = !G.paused; $('pause-overlay').hidden = !G.paused; };
 $('pause-btn').addEventListener('click', togglePause);
-window.addEventListener('keydown', (e) => { if (e.code === 'KeyP') togglePause(); if (e.code === 'KeyM') setMode(G.mode === 'path' ? 'nudge' : 'path'); if (e.code === 'KeyO') setAuto(!G.auto); if (e.code === 'KeyN') { if (G.open) { if (ow.portal) { G.pos.set(ow.portal.x - Math.sin(G.hdg) * 40, ow.portal.y, ow.portal.z + Math.cos(G.hdg) * 40); G.y = ow.portal.y; } } else if (G.leg) nextLeg(); } });
+window.addEventListener('keydown', (e) => { if (e.code === 'KeyP') togglePause(); if (e.code === 'KeyM') setMode(G.mode === 'lr' ? 'pitch' : 'lr'); if (e.code === 'KeyO') setAuto(!G.auto); if (e.code === 'KeyN') { if (G.open) { if (ow.portal) { G.pos.set(ow.portal.x - Math.sin(G.hdg) * 40, ow.portal.y, ow.portal.z + Math.cos(G.hdg) * 40); G.y = ow.portal.y; } } else if (G.leg) nextLeg(); } });
 setMode(G.mode); setAuto(G.auto);
 
 // ── main loop ──
@@ -704,6 +749,7 @@ let last = performance.now();
 function frame(now) {
   requestAnimationFrame(frame);
   let dt = Math.min(0.05, (now - last) / 1000); last = now;
+  G.tscale = damp(G.tscale === undefined ? 1 : G.tscale, G.xf > 0 ? 0.18 : 1, G.xf > 0 ? 14 : 5, dt); if (G.xf > 0) { G.xf -= dt; if (G.xf <= 0) $('xform').classList.remove('on'); } dt *= G.tscale;
   if (!G.leg && !G.open) return;
   if (G.phase === 'title') { dt = Math.min(dt, 0.033); }
   if (G.hold && !G.paused) {      // title screen over a frozen first frame of the flight

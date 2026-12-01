@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { GLOW } from './world.js';
 import { clamp, mulberry32 } from './util.js';
 
-export const SK = { W: 36, SPEED: 34, HURT: false, DROP: 14, KICK: 26, EMPTY: true };   // EMPTY: a clean plate, nothing on it (stall test)
+export const SK = { W: 36, SPEED: 34, HURT: false, DROP: 14, KICK: 26, EMPTY: false };   // EMPTY: a clean plate, nothing on it (stall test)
 
 // everything is shared (a few dozen geometries / materials instead of hundreds): fewer uploads on first sight, fewer draw-state changes
 const _c = new Map(); const memo = (k, f) => { let v = _c.get(k); if (!v) { v = f(); _c.set(k, v); } return v; };
@@ -30,7 +30,7 @@ export class Skate {
     this.leg = leg; this.group = new THREE.Group(); parent.add(this.group); this.items = []; this.t = 0; this.rnd = mulberry32(seed * 7919 + 17);
     const sec = leg.sections.find((x) => x.skate);
     this.s0 = sec.s0 + 30; this.s1 = sec.s1 - 70; this.kick = this.s1 - SK.KICK;
-    this.tmp = {}; this._deck(); if (!SK.EMPTY) this._fill();
+    this.tmp = {}; this.scrap = 0; this._deck(); this._debrisPool(); if (!SK.EMPTY) this._stuff();
   }
   top(s) { return this.leg.pathYAt(s) - SK.DROP; }
   place(g, s, lat, yy = 0, yawExtra = 0) { this.leg.at(s, lat, this.tmp); g.position.set(this.tmp.x, this.top(s) + yy, this.tmp.z); g.rotation.y = -this.leg.hdgAt(s) + yawExtra; }
@@ -72,6 +72,53 @@ export class Skate {
       else this._orbs(s, x, r);
       s += 20 + r() * 12;
     }
+  }
+  // ── SHIP STUFF: the only things on the deck.  Donnie attacks each one as he reaches it; it blasts into scrap that magnets into his bag,
+  //    and the blast sets off its neighbours and knocks hull plating loose (mayhem). All geometry / materials are shared and the debris pool is fixed. ──
+  _stuff() {
+    const r = this.rnd, L = SK.W / 2 - 5, kinds = ['crate', 'gen', 'mast', 'console', 'turret'];
+    let s = this.s0 + 60, side = r() < 0.5 ? -1 : 1;
+    while (s < this.kick - 45) {
+      side = -side; const n = 2 + Math.floor(r() * 3), x0 = side * (3 + r() * 7);      // a loose cluster, alternating sides: easy to steer into
+      for (let i = 0; i < n; i++) this._thing(kinds[Math.floor(r() * kinds.length)], s + (r() - 0.5) * 9, clamp(x0 + (i - (n - 1) / 2) * 5.2 + (r() - 0.5) * 2, -L, L));
+      s += 46 + r() * 16;                                                              // wide gaps: time to line up the next cluster
+    }
+  }
+  _thing(kind, s, lat) {
+    const g = new THREE.Group(); let pts = 200, rad = 2, col = 0xffb82e;
+    if (kind === 'crate') { g.add(this._m(box(2.4, 2.4, 2.4), mat(0xffb82e, 0x6a4206), 0, 1.2, 0)); g.add(this._m(box(2.5, 0.5, 2.5), mat(0x2e2a24, 0x080808), 0, 1.2, 0)); pts = 150; }
+    else if (kind === 'gen') { g.add(this._m(memo('genG', () => new THREE.CylinderGeometry(1.5, 1.8, 3, 10)), mat(0x30c8e8, 0x0c3c4c), 0, 1.5, 0)); g.add(this._m(memo('genC', () => new THREE.CylinderGeometry(0.9, 0.9, 0.6, 10)), basic(0x9ffcff), 0, 3.2, 0)); col = 0x66f0ff; pts = 250; rad = 2.3; }
+    else if (kind === 'mast') { g.add(this._m(box(1.6, 0.8, 1.6), mat(0x2b3b52, 0x080c14), 0, 0.4, 0)); g.add(this._m(box(0.5, 8, 0.5), mat(0xd7deef, 0x303848), 0, 4.6, 0)); g.add(this._m(box(1.8, 0.35, 0.35), mat(0xd7deef, 0x303848), 0, 7, 0)); g.add(this._m(box(0.7, 0.7, 0.7), basic(0xff4a3a), 0, 8.8, 0)); col = 0xd7deef; pts = 200; rad = 1.6; }
+    else if (kind === 'console') { g.add(this._m(box(3.4, 1.8, 1.6), mat(0x3a4a6a, 0x0c1424), 0, 0.9, 0)); g.add(this._m(box(2.8, 0.9, 0.2), basic(0x66ffe6), 0, 1.5, 0.82)); g.add(this._m(box(3.4, 0.3, 1.0), mat(0xe8344a, 0x3a0a10), 0, 2.0, -0.2)); col = 0x66ffe6; pts = 200; rad = 2.4; }
+    else { g.add(this._m(memo('turB', () => new THREE.CylinderGeometry(1.5, 1.9, 1.2, 10)), mat(0x2b3b52, 0x080c14), 0, 0.6, 0)); g.add(this._m(box(1.6, 1.1, 1.8), mat(0xe8344a, 0x3a0a10), 0, 1.7, 0)); g.add(this._m(box(0.45, 0.45, 3.0), mat(0x1a2030, 0x06080c), 0, 1.8, 1.9)); col = 0xff4a5a; pts = 300; rad = 2.2; }
+    this._add('stuff', g, lat, s, rad, 0, { pts, col, big: kind === 'turret' || kind === 'gen', wind: false, chain: -1 }, Math.PI);
+  }
+  _m(geo, m, x, y, z) { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); return o; }
+  _debrisPool() {
+    this.debris = []; const g = memo('debG', () => new THREE.BoxGeometry(0.55, 0.55, 0.55)), hg = memo('hullG', () => new THREE.BoxGeometry(2.4, 0.45, 1.8));
+    const cols = [0xffb82e, 0x30c8e8, 0xd7deef, 0xe8344a, 0x66ffe6];
+    for (let i = 0; i < 96; i++) { const m = new THREE.Mesh(g, mat(cols[i % 5], 0x181818)); m.visible = true; m.position.set(0, -500, 0); this.group.add(m); this.debris.push({ m, on: false, ph: 0, t: 0, v: new THREE.Vector3() }); }
+    this.chunks = []; for (let i = 0; i < 14; i++) { const m = new THREE.Mesh(hg, mat(0x4a5578, 0x10162a)); m.visible = true; m.position.set(0, -500, 0); this.group.add(m); this.chunks.push({ m, on: false, t: 0, v: new THREE.Vector3(), w: new THREE.Vector3() }); }
+  }
+  afterWarm() { for (const d of this.debris) d.m.visible = false; for (const c of this.chunks) c.m.visible = false; }
+  _blast(it, bag) {
+    it.alive = false; it.g.visible = false; const p = it.g.position, n = it.big ? 20 : 12, col = it.col;
+    let k = 0; for (const d of this.debris) { if (k >= n) break; if (d.on) continue; k++;
+      d.on = true; d.ph = 0; d.t = 0; d.m.visible = true; d.m.position.set(p.x, p.y + 1.4, p.z); d.m.scale.setScalar(0.6 + Math.random() * 1.1); d.m.material = mat(col, 0x181818);
+      d.v.set((Math.random() - 0.5) * 16, 5 + Math.random() * 9, (Math.random() - 0.5) * 16); }
+    let c = 0; for (const h of this.chunks) { if (c >= (it.big ? 3 : 1)) break; if (h.on) continue; c++;       // hull plating knocked loose: flies off the side and falls away
+      h.on = true; h.t = 0; h.m.visible = true; h.m.position.set(p.x, p.y + 0.4, p.z); const sd = it.lat >= 0 ? 1 : -1; h.v.set(this.tmp.hx !== undefined ? 0 : 0, 0, 0);
+      this.leg.at(it.s, it.lat + sd * 5, this.tmp); h.v.set((this.tmp.x - p.x) * 2.2 + (Math.random() - 0.5) * 4, 6 + Math.random() * 5, (this.tmp.z - p.z) * 2.2 + (Math.random() - 0.5) * 4); h.w.set(Math.random() * 6, Math.random() * 6, Math.random() * 6); }
+    for (const o of this.items) if (o.alive && o.kind === 'stuff' && o !== it && o.chain < 0 && Math.hypot(o.lat - it.lat, o.s - it.s) < (it.big ? 13 : 9)) o.chain = 0.14 + Math.hypot(o.lat - it.lat, o.s - it.s) * 0.025;   // mayhem: the blast sets off its neighbours
+  }
+  _debris(dt, bag, onScrap) {
+    for (const d of this.debris) {
+      if (!d.on) continue; d.t += dt; const m = d.m;
+      if (d.ph === 0) { d.v.y -= 26 * dt; m.position.addScaledVector(d.v, dt); m.rotation.x += 9 * dt; m.rotation.y += 7 * dt; if (d.t > 0.42) d.ph = 1; }
+      else { const to = this.tmp2 || (this.tmp2 = new THREE.Vector3()); to.subVectors(bag, m.position); const dist = to.length(), sp = 22 + (d.t - 0.42) * 70; m.position.addScaledVector(to.normalize(), Math.min(dist, sp * dt)); m.scale.multiplyScalar(1 - Math.min(0.9, dt * 2)); m.rotation.x += 11 * dt;
+        if (dist < 0.9 || d.t > 2.2) { d.on = false; m.visible = false; this.scrap++; onScrap && onScrap(); } }
+    }
+    for (const h of this.chunks) { if (!h.on) continue; h.t += dt; h.v.y -= 26 * dt; h.m.position.addScaledVector(h.v, dt); h.m.rotation.x += h.w.x * dt; h.m.rotation.z += h.w.z * dt; if (h.t > 1.8) { h.on = false; h.m.visible = false; } }
   }
   _add(kind, g, lat, s, rad, yy, extra = {}, yawExtra = 0) {
     this.place(g, s, lat, yy, yawExtra); this.group.add(g);
@@ -116,12 +163,20 @@ export class Skate {
   }
 
   /** s, lat = where the glider is.  onHit(item) for each thing he runs into */
-  update(dt, s, lat, active, onHit) {
-    this.t += dt;
+  update(dt, s, lat, active, onHit, onWind, bag, onScrap) {
+    this.t += dt; if (bag) this._debris(dt, bag, onScrap);
     for (const f of this.thr) f.material.opacity = 0.7 + Math.sin(this.t * 14 + f.position.x) * 0.1;
     for (const it of this.items) {
       if (!it.alive) {
         if (it.fly) { const k = it.fly; k.t += dt; it.g.position.x += k.vx * dt; it.g.position.z += k.vz * dt; k.vy -= 30 * dt; it.g.position.y += k.vy * dt; it.g.rotation.x += 7 * dt; it.g.rotation.z += 5 * dt; if (k.t > 1.4) { it.g.visible = false; it.fly = null; } }
+        continue;
+      }
+      if (it.kind === 'stuff') {
+        if (it.alive && it.chain >= 0) { it.chain -= dt; if (it.chain < 0) { this._blast(it, bag); onHit(it, true); continue; } }
+        if (!it.alive) continue;
+        if (active) { const ds2 = it.s - s, near = Math.abs(it.lat - lat) < it.rad + 3;
+          if (near && ds2 < 9 && ds2 > 0 && !it.wind) { it.wind = true; onWind && onWind(it); }            // he sees it and swings
+          if (near && ds2 < 2.6 && ds2 > -3) { this._blast(it, bag); onHit(it, false); continue; } }
         continue;
       }
       if (it.kind === 'orb') { it.g.rotation.y += dt * 3; }
