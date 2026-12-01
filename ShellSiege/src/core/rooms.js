@@ -25,7 +25,7 @@
 // instant is a wall, not a threat. Batches keep the horde feel: the next one
 // comes when the last is nearly dead, or after a gap, so a player cannot stall
 // by refusing to engage.
-import { BREEDS, LEVELS, poolFor, costOf } from './breeds.js';
+import { BREEDS, LEVELS, poolFor, costOf, roomsIn } from './breeds.js';
 import { makeFoe, spawnPoint, applyLevel, levelMul } from './foes.js';
 
 // Level scaling moved to core/foes.js (a summoned Slayer must be scaled too);
@@ -52,6 +52,10 @@ export const ROOM = {
   early: { 1: [1.25, 1.25, 1.2, 1.15, 1.1], 2: [1.15, 1.12, 1.08, 1.04, 1] },
   // ...and they ARRIVE more slowly (x the stagger between bodies), so a room lasts longer without being denser.
   earlyStagger: { 1: 2.6, 2: 1.6 },
+  // THE CHARGERS WERE TOO MUCH, TOO EARLY (Elad, 1 Dec: "those big runners flying at me, I can hardly dodge them"). In the first `rooms`
+  // rooms of a run (counted across levels) a room holds at most `cap(g)` of the breed, the level boss counted, and never two in the same wave.
+  // The slots it frees are paid back in Slayers of the same cost, so the room is no emptier, only less of one kind of danger.
+  charger: { breed: 'mechgolem', rooms: 12, cap: (g) => (g < 6 ? 1 : 2) },
   // MORE, SMALLER, SOONER WAVES (Elad: walk in circles and the whole room trails you in one group).
   // A wave arrives while the last is still alive, and from AHEAD of where you are heading.
   batches: 4,
@@ -102,6 +106,41 @@ export function spendBudget(budget, pool, rng = Math.random) {
   return out;
 }
 
+/** Rooms before this one, across all levels: the room's place in the whole run (0-based). */
+export const runRoomIndex = (level, roomIdx) => {
+  let g = roomIdx;
+  for (let l = 0; l < level - 1; l++) g += roomsIn(l);
+  return g;
+};
+
+/**
+ * Keep the heavy charger rare early on. `bodies` is the budget's list; returns it with at most `max` of `breed` (the rest become Slayers,
+ * as many as the cost they free). Pure, so a test can say exactly what is left.
+ */
+export function capBreed(bodies, breed, max, swapFor = 'slayer') {
+  const out = [];
+  let kept = 0;
+  const per = Math.max(1, Math.round(costOf(breed) / costOf(swapFor)));
+  for (const k of bodies) {
+    if (k !== breed) { out.push(k); continue; }
+    if (kept < max) { kept++; out.push(k); } else for (let i = 0; i < per; i++) out.push(swapFor);
+  }
+  return out;
+}
+
+/** Never two of `breed` in one wave: an extra moves to the next wave that has none (or stays when every wave has one). */
+export function spreadBreed(batches, breed) {
+  for (let i = 0; i < batches.length; i++) {
+    while (batches[i].filter((k) => k === breed).length > 1) {
+      const at = batches[i].lastIndexOf(breed);
+      const to = batches.findIndex((b, j) => j !== i && !b.includes(breed));
+      if (to < 0) break;
+      batches[i].splice(at, 1); batches[to].push(breed);
+    }
+  }
+  return batches;
+}
+
 /** Split a list into at most `n` roughly equal, non-empty batches. */
 function split(list, n) {
   const k = Math.max(1, Math.min(n, list.length));
@@ -134,7 +173,13 @@ export function createRoom(level, roomIdx, rooms, rng = Math.random) {
   const bodies = fixed
     ? Object.entries(fixed).flatMap(([k, n]) => Array(Math.max(0, n | 0)).fill(k)).filter((k) => BREEDS[k])
     : spendBudget(spend, pool, rng);
-  const batches = split(bodies, ROOM.batches);
+  // the early rooms: few chargers, and not together
+  const C = ROOM.charger;
+  const g = runRoomIndex(level, roomIdx);
+  const early = !fixed && C && g < C.rooms;
+  const capped = early ? capBreed(bodies, C.breed, Math.max(0, C.cap(g) - (boss === C.breed ? 1 : 0))) : bodies;
+  const batches = split(capped, ROOM.batches);
+  if (early) spreadBreed(batches, C.breed);
   if (boss) {
     if (batches.length) batches[batches.length - 1].push(boss);
     else batches.push([boss]);

@@ -257,7 +257,7 @@ async function boot() {
     statsEl.innerHTML = row(run.rooms, 'ROOMS') + row(kills, 'MOBS') + row(`${mm}:${ss}`, 'TIME') + row(hits, 'HITS TAKEN');
     statsEl.classList.add('on');
   }
-  function hideClearStats() { statsEl?.classList.remove('on'); }
+  function hideClearStats() { statsEl?.classList.remove('on'); hud.releaseBanner(); }
 
   /** What a run event looks like on screen. The run itself never touches the DOM. */
   function onRunEvent(e) {
@@ -269,7 +269,7 @@ async function boot() {
       // run's own clock) the iris closes on the turtle.
       slowT = e.last ? TRANS.slowS * 2.5 : TRANS.slowS;
       hud.flash(); sfx('roomClear');
-      hud.say(e.last ? 'LEVEL CLEAR' : 'ROOM CLEAR', `${kills} down`);
+      hud.say(e.last ? 'LEVEL CLEAR' : 'ROOM CLEAR', `${kills} down`, false, e.last ? 'hold' : 'long');
       if (e.last) hud.celebrate();            // confetti over the field: a level is a bigger moment than a room
     }
     else if (e.type === 'rollStart') { travelUi.hide(); hideClearStats(); if (!e.roll.done) rollUi.open(e.roll, { black: !!e.start, build: w.build, bank }); }

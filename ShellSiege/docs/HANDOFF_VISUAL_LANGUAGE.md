@@ -107,8 +107,7 @@ The boss said the PlayStation references look good but are "a bit off"; pull the
 - Lime gradient primary button (#a6ff7a to #4fd43a) with ink text; yellow tag (#ffcf3a); dark navy round buttons; white speech bubble; halftone dots on a teal-night sky.
 - It is flat and ink-outlined, so **CSS carries it; painted sprites are not needed**.
 
-Implementation: `src/look-ss.css`, linked **last** in `index.html`. Order: `style.css`, `look.css`, (`look-sprites.css` unlinked), `look-hud.css`,
-(`look-hud-sprites.css` unlinked), `look-ss.css`. Tokens swapped there (`--slant: 0deg`, `--comic: Bangers`). The PlayStation version is kept: commit
+Implementation: `src/look-ss.css`, linked **last** in `index.html`. Order: `style.css`, `look.css`, `look-hud.css`, `look-ss.css`, `look-d2.css` (the sprite CSS files and sprites were deleted 1 Dec; see bdf1dc1). Tokens swapped there (`--slant: 0deg`, `--comic: Bangers`). The PlayStation version is kept: commit
 `bdf1dc1` and the unlinked files. To compare, re-link or `git show bdf1dc1`.
 
 Gotcha: the browser serves stale CSS. Fix: `fetch('/src/look-ss.css',{cache:'reload'})` then reload with cache ignored (chrome-devtools

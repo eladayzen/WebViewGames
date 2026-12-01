@@ -355,3 +355,54 @@ html body .rb-fly:not(.choice-icon) { display: grid; place-items: center; box-si
 html body .rb-fly svg { width: 100%; height: 100%; }
 html body .rb-fly { filter: drop-shadow(0 0 10px rgba(53,224,255,.7)); }
 html body .rb-slots .slot.none { background-image: none; background-color: rgba(53,64,90,.3); box-shadow: none; border: 3px dashed rgba(170,182,207,.35); }
+
+/* ---------- CLEAN-UP PASS (1 Dec): no old art left on the level clear or the ability beat ---------- */
+/* the turtle icons are real head crops (<img>) everywhere: slots, pick cards, the wheel, the flying clone, the build stack */
+html body .head-ico { display: block; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; pointer-events: none; }
+html body .wslice span .head-ico { border: 2px solid var(--ink); box-sizing: border-box; }
+html body .slot .head-ico { position: absolute; inset: 0; }
+html body .choice-icon .head-ico { position: absolute; inset: 0; }
+html body .choice-icon { position: relative; }
+html body .rb-fly.choice-icon { padding: 0; box-shadow: inset 0 0 0 3px var(--cyan); overflow: hidden; }
+
+/* LEVEL CLEAR title: white italic caps with the cyan / magenta offset, cyan time-ticks either side (it was gold wings on an orange gradient) */
+html body #over-title.big span, html body #over-title span { background: none; -webkit-text-stroke: 0; paint-order: normal; color: #fff; -webkit-text-fill-color: #fff;
+  font: italic 700 clamp(20px, 7vh, 32px) var(--comic); letter-spacing: .06em; text-shadow: -3px 2px 0 var(--mag), 3px -2px 0 var(--cyan); filter: none; }
+html body #over-title .wings { filter: drop-shadow(0 0 4px rgba(53,224,255,.6)); }
+html body #over-title .loss-title { text-shadow: -3px 2px 0 var(--mag), 3px -2px 0 var(--cyan); }
+
+/* the NEW tray: a chamfered steel panel, not a dashed cream box */
+html body .tray { border: 0; border-radius: 0; clip-path: var(--chamfer); background: linear-gradient(180deg, var(--panel-hi), var(--panel-lo)); box-shadow: inset 0 0 0 2px var(--ink), inset 3px 0 0 0 var(--cyan); }
+html body .tray-cap { font: 700 clamp(8px, 2.8vh, 12px) var(--comic); letter-spacing: .2em; color: var(--yel); }
+html body .tray .slot { border-radius: 50%; border: 3px solid var(--ink); background-color: var(--steel); box-shadow: inset 0 0 0 2px var(--yel), 0 3px 0 rgba(0,0,0,.55); }
+html body .over-card .sheet-slots .slot.none, html body .sheet-slots .slot.none { background: rgba(18,24,38,.6); box-shadow: none; border: 2px dashed rgba(170,182,207,.35); }
+
+/* the map's runner tag (START / ROOM n): steel chip, no cream pill */
+html body #over-map .runner-tag { background: var(--steel); color: #fff; border: 0; border-radius: 0; box-shadow: inset 0 0 0 1px var(--cyan); font: 700 10px var(--comic); letter-spacing: .14em; }
+
+/* the sheet's skill sockets: steel discs with a yellow ring (banked was a lime outline) */
+html body .sheet-slots .slot.banked, html body .sheet-slots .slot.loose, html body .sheet-slots .slot.incoming { border: 3px solid var(--ink); border-radius: 50%; background-color: var(--steel); box-shadow: inset 0 0 0 2px var(--yel), 0 3px 0 rgba(0,0,0,.55); color: #fff; }
+html body .sheet-slots .slot.incoming { background-color: rgba(53,64,90,.35); box-shadow: none; border: 3px dashed var(--yel); }
+html body .sheet-slots .slot svg { color: #fff; }
+/* the START / BOSS flag over a map gate */
+html body #over-map .node .flag, html body .node .flag { background: var(--steel) !important; color: #fff !important; border: 0 !important; border-radius: 0; box-shadow: inset 0 0 0 1px var(--cyan); font-family: var(--comic); font-weight: 700; letter-spacing: .14em; }
+
+/* ---------- ROOM / LEVEL CLEAR MOMENT (1 Dec): banner, stats panel, confetti, flash in the new language ---------- */
+html body #banner.show { top: 18%; }
+html body #banner:not(.plain) { padding: 1.2vh 4vw; font-size: clamp(22px, 8vh, 44px); }
+html body #banner:not(.plain)::before { display: block; inset: 0; background: linear-gradient(180deg, var(--panel-hi), var(--panel-lo)); clip-path: var(--chamfer); }
+html body #banner:not(.plain)::after { display: block; inset: 0; background: none; clip-path: none; box-shadow: inset 0 0 0 2px var(--ink), inset 5px 0 0 0 var(--cyan); }
+html body #banner small { display: block; margin-top: .4vh; font-size: .34em; }
+/* the stats panel */
+html body #clear-stats { background: linear-gradient(180deg, var(--panel-hi), var(--panel-lo)); color: #fff; border: 0; border-radius: 0; clip-path: var(--chamfer);
+  box-shadow: inset 0 0 0 2px var(--ink), inset 5px 0 0 0 var(--cyan); padding: 3vh 3.4vw; }
+html body #clear-stats > * { background: none; border: 0; border-radius: 0; box-shadow: none; clip-path: none; color: #fff; }
+html body #clear-stats b { font: italic 700 clamp(22px, 7vh, 40px)/1 var(--comic); color: #fff; text-shadow: -2px 1px 0 var(--mag), 2px -1px 0 var(--cyan); }
+html body #clear-stats span { font: 700 clamp(8px, 2.4vh, 12px) var(--comic); letter-spacing: .2em; color: var(--cyan); opacity: 1; }
+/* confetti: thin steel-edged tiles, no cartoon outline */
+html body #confetti i { border: 0; border-radius: 0; width: 8px; height: 14px; box-shadow: 0 0 0 1px rgba(11,15,26,.6); }
+/* the clear headline stays long enough to read: a room clear about 2.6 s; the level clear stays as long as its stats panel */
+html body #banner.show.long { animation: bannerLong 2.6s ease-out both; }
+html body #banner.show.hold { animation: bannerHold .5s ease-out both; }
+@keyframes bannerLong { 0% { opacity: 0; transform: translateX(-50%) scale(.8); } 8% { opacity: 1; transform: translateX(-50%) scale(1.07); } 13% { transform: translateX(-50%) scale(1); } 85% { opacity: 1; } 100% { opacity: 0; transform: translateX(-50%) scale(1); } }
+@keyframes bannerHold { 0% { opacity: 0; transform: translateX(-50%) scale(.8); } 60% { opacity: 1; transform: translateX(-50%) scale(1.07); } 100% { opacity: 1; transform: translateX(-50%) scale(1); } }

@@ -13,8 +13,8 @@ import { levelMeta } from '../core/story.js';
 const BADGUY = '<svg class="bad" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 3c-9 0-16 7-16 17v10c0 4 2 7 5 9l4 6h14l4-6c3-2 5-5 5-9V20C40 10 33 3 24 3z" fill="#2b2f3b" stroke="#14210f" stroke-width="3"/>' +
   '<path d="M10 20c4-4 24-4 28 0l-1 8c-4 3-22 3-26 0z" fill="#12151c"/><path d="M13 22l9 3-1 3-9-2zM35 22l-9 3 1 3 9-2z" fill="#ff3b30"/><path d="M18 36h12M20 40h8" stroke="#8a93a6" stroke-width="2.2" stroke-linecap="round"/></svg>';
 
-/** Banner words that have painted lettering (tools/cut-ui.py). */
-const TITLE_ART = { 'ROOM CLEAR': 'ui_title_room_clear.png' };
+/** Banner words that have painted lettering: none now. The comic starburst art was removed in Direction 2; banners are set in CSS. */
+const TITLE_ART = {};
 
 export function createHud() {
   const strip = document.getElementById('abilities');
@@ -73,9 +73,11 @@ export function createHud() {
   }
 
   /** Show a banner. Re-triggering restarts the animation, which is the point. */
-  function say(big, small = '', plain = false) {
+  function say(big, small = '', plain = false, stay = '') {
     if (!banner) return;
     banner.classList.toggle('plain', plain);
+    banner.classList.toggle('long', stay === 'long');      // a clear moment: it stays about 2.6 s
+    banner.classList.toggle('hold', stay === 'hold');      // the level clear: it stays until releaseBanner() (the stats panel's lifetime)
     // Titles with painted lettering use their art; the rest are set in CSS until they get some.
     const art = TITLE_ART[big];
     banner.classList.toggle('art', !!art);
@@ -86,7 +88,9 @@ export function createHud() {
     banner.classList.add('show');
   }
 
-  function hideBanner() { banner?.classList.remove('show'); }
+  function hideBanner() { banner?.classList.remove('show', 'hold', 'long'); }
+  /** Let go of a held banner (the level-clear headline goes when its stats panel does). */
+  function releaseBanner() { if (banner?.classList.contains('hold')) hideBanner(); }
 
   /** A white pop over everything, for the last kill. Re-triggerable. */
   function flash() {
@@ -152,7 +156,7 @@ export function createHud() {
   function celebrate() {
     const host = document.getElementById('confetti');
     if (!host) return;
-    const colours = ['#ff7a1a', '#ffd84a', '#5fb24a', '#d6242c', '#4aa8ff', '#fff8e1'];
+    const colours = ['#35e0ff', '#e800a6', '#ffd400', '#ffffff', '#35e0ff', '#e800a6'];      // Direction 2 palette
     let html = '';
     for (let i = 0; i < 70; i++) {
       const x = Math.random() * 100, d = Math.random() * 0.6, dur = 1.8 + Math.random() * 1.6, r = Math.random() * 720 - 360;
@@ -206,5 +210,5 @@ export function createHud() {
     }
   }
 
-  return { setLevel, setCooldowns, setRooms, setLeft, say, hideBanner, flash, celebrate, setAbilities, setAllyTimers, peekUpgrades };
+  return { setLevel, setCooldowns, setRooms, setLeft, say, hideBanner, releaseBanner, flash, celebrate, setAbilities, setAllyTimers, peekUpgrades };
 }

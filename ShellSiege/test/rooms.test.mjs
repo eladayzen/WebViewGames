@@ -237,3 +237,29 @@ test('A FOE IS SUMMONED IN: harmless and untouchable while it materialises, then
   for (let t = 0; t < 0.4; t += 1 / 60) updateFoes(w, 1 / 60);
   assert.equal(f.summonT, 0);
 });
+
+// ---- the opening is gentler (1 Dec): few chargers, never together ----
+import { capBreed, spreadBreed, runRoomIndex, createRoom as _cr, ROOM as _ROOM } from '../src/core/rooms.js';
+import { test as _t } from 'node:test';
+import _assert from 'node:assert/strict';
+_t('capBreed keeps at most N chargers and pays the rest back in slayers', () => {
+  const out = capBreed(['mechgolem', 'slayer', 'mechgolem', 'mechgolem'], 'mechgolem', 1);
+  _assert.equal(out.filter((k) => k === 'mechgolem').length, 1);
+  _assert.equal(out.length, 4 + 2 * 1);      // each dropped charger (cost 2) becomes two slayers
+});
+_t('spreadBreed never leaves two chargers in one wave when another wave is free', () => {
+  const b = spreadBreed([['mechgolem', 'mechgolem', 'slayer'], ['slayer'], []], 'mechgolem');
+  for (const w of b) _assert.ok(w.filter((k) => k === 'mechgolem').length <= 1);
+});
+_t('across 300 seeded rooms, rooms 1-12 of a run never exceed the charger cap, the boss counted', () => {
+  for (let level = 1; level <= 3; level++) for (let r = 0; r < 5; r++) {
+    const g = runRoomIndex(level, r); if (g >= _ROOM.charger.rooms) continue;
+    for (let s = 0; s < 20; s++) {
+      let x = s + 1; const rng = () => (x = (x * 16807) % 2147483647) / 2147483647;
+      const room = _cr(level, r, 5, rng);
+      const n = room.batches.flat().filter((k) => k === 'mechgolem').length;
+      _assert.ok(n <= _ROOM.charger.cap(g), `level ${level} room ${r + 1} had ${n}`);
+      for (const w of room.batches) _assert.ok(w.filter((k) => k === 'mechgolem').length <= 1 || room.batches.every((b) => b.includes('mechgolem')));
+    }
+  }
+});

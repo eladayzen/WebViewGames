@@ -34,7 +34,7 @@ const WING = (dir) => [0, 1, 2].map((i) => {
 }).join('');
 const WINGS = (dir) => '<svg class="wings ' + (dir < 0 ? 'l' : 'r') + '" viewBox="0 0 92 40" aria-hidden="true">' + [0, 1, 2].map((i) => {
   const y = 12 + i * 11, len = 84 - i * 18, x0 = dir < 0 ? 90 : 2, x1 = x0 + dir * len, y1 = y - 6;
-  return `<path d="M${x0} ${y}L${x1} ${y1}" stroke="#14210f" stroke-width="10" stroke-linecap="round"/><path d="M${x0} ${y}L${x1} ${y1}" stroke="#ffd84a" stroke-width="5" stroke-linecap="round"/>`;
+  return `<path d="M${x0} ${y}L${x1} ${y1}" stroke="#0b0f1a" stroke-width="8" stroke-linecap="butt"/><path d="M${x0} ${y}L${x1} ${y1}" stroke="#35e0ff" stroke-width="4" stroke-linecap="butt"/>`;
 }).join('') + '</svg>';
 
 export const MASK = '<img class="map-turtle" src="ui/head-raph.png" alt="">';      // Raphael is always the one on the map (Direction 2: his head, not the old mask)
