@@ -25,8 +25,8 @@ import yachtUrl from '../assets/yacht_boss.webp';
 const flowAt = hh => (2.05 + (0.5 - 2.05) * Math.pow(Math.min(1, Math.max(0, hh / 0.95)) ** 2 * (3 - 2 * Math.min(1, Math.max(0, hh / 0.95))), 1.5)) / 1.778;
 const rand = ([a, b]) => a + Math.random() * (b - a);
 const INK = '#120a1e';
-const ANCHOR = { x: 0.57, y: 0.90 };   // board contact point inside the 768x638 sprite
-const TAIL = { x: 0.20, y: 0.86 };      // board tail inside the sprite
+const ANCHOR = { x: 0.562, y: 0.904 };   // board contact point inside the sprite (Tales redraw, 1 Dec: measured off the board)
+const TAIL = { x: 0.192, y: 0.864 };    // board tail inside the sprite
 
 // ---- sprite slots: the art if it loads, otherwise ink-outlined placeholders ----
 function slot(url, makePlaceholder) {
@@ -536,11 +536,10 @@ export function createSurf({ canvas, wave, control, takeBurst, inputMode, direct
       ctx.beginPath(); ctx.arc(p.x, p.y, r * (1 + 1.4 * k), 0, 7); ctx.stroke(); ctx.restore();
     }
   }
-  // Ammo clip, top centre: front (next to fire) on the left. The prototype sat it
-  // at y 92 px (1080p) to clear its level buttons; those are gone, so it moves up
-  // into the top strip, level with the X and the gear.
+  // Ammo clip, BOTTOM centre (1 Dec: Elad, "take the top UI, only ammo and life, to the
+  // bottom"); the lives row sits right above it (style.css #lives). Front (next to fire) on the left.
   function drawClip(W, H) {
-    const r = Math.max(14, 20 * H / 1080), gap = r * 2.5, x0 = W / 2 - (GAME.CLIP_MAX - 1) * gap / 2, y0 = 12 + r * 1.4;
+    const r = Math.max(14, 20 * H / 1080), gap = r * 2.5, x0 = W / 2 - (GAME.CLIP_MAX - 1) * gap / 2, y0 = H - 12 - r * 1.4;
     ctx.save();
     ctx.fillStyle = 'rgba(18,10,30,0.72)'; ctx.beginPath(); ctx.roundRect(x0 - r * 1.4, y0 - r * 1.4, GAME.CLIP_MAX * gap + r * 0.3, r * 2.8, 10); ctx.fill();
     for (let i = 0; i < GAME.CLIP_MAX; i++) {

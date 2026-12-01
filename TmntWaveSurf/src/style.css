@@ -20,9 +20,9 @@ html, body {
   display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
   pointer-events: none;
 }
-/* lives: centred under the ammo clip (drawn on the canvas at top 12px, 2.8 x r tall, r = max(14px, 20/1080 of the height)) */
+/* lives: centred right ABOVE the ammo clip, which is drawn on the canvas at the bottom (12px up, 2.8 x r tall, r = max(14px, 20/1080 of the height)) */
 #lives {
-  position: absolute; left: 50%; transform: translateX(-50%); top: calc(12px + max(39px, 5.2vh) + 6px); z-index: 20;
+  position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(12px + max(39px, 5.2vh) + 6px); z-index: 20;
   display: flex; gap: 5px; padding: 5px 10px; border-radius: 12px;
   background: rgba(18, 10, 30, 0.72); pointer-events: auto;
 }
@@ -573,7 +573,7 @@ html, body {
 /* ---- ooze power: bonus shells + the meter under the shells ---- */
 #lives .shell.bonus { filter: drop-shadow(0 0 4px #00ff1e) drop-shadow(0 0 2px #00ff1e) hue-rotate(40deg) saturate(1.6); }
 #lives .shell.bonus.gone { display: none; }
-#ooze-meter { position: absolute; left: 50%; transform: translateX(-50%); top: calc(12px + max(39px, 5.2vh) + 6px + clamp(24px, 3.4vmin, 38px) + 22px);
+#ooze-meter { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(12px + max(39px, 5.2vh) + 6px + clamp(24px, 3.4vmin, 38px) + 22px);
   z-index: 20; width: min(36vw, 340px); height: 24px; border: 3px solid var(--ink); border-radius: 12px; background: rgba(18, 10, 30, 0.8); overflow: hidden; pointer-events: none; }
 #ooze-meter.hidden { display: none; }
 #ooze-meter i { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(90deg, #00c41a, #00ff1e); box-shadow: 0 0 12px #00ff1e; }
