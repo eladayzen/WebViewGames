@@ -30,7 +30,7 @@ const DROP = { kind: 'drop', slope: -0.33, scen: 'sparse', rings: { gap: 62, amp
 const DIVEOUT = { kind: 'diveout', len: 130, slope: -0.95, scen: 'sparse' };
 const PULLUP = { kind: 'pullup', len: 150, slope: 0.04, scen: 'sparse' };
 const SKATE = { kind: 'skate', len: 640, slope: 0, scen: 'sparse', skate: true, hint: 'SMASH THE GOLD - DODGE THE RED' };
-const GATE = { kind: 'gate', len: 124, slope: -0.14, scen: 'sparse', gate: true, hint: 'SKATE RING - FLY THROUGH IT!' };
+const GATE = { kind: 'gate', len: 124, slope: -0.14, scen: 'sparse', gate: true, hint: 'DROP IN - HOLD ON!' };
 const PLUNGE = { kind: 'plunge', len: 160, slope: -1.25, scen: 'sparse' };
 // the test level: fly - skate - fly - skate (?test=skate)
 const LEG_TEST = [
@@ -318,10 +318,12 @@ export class Leg {
         const ext = 9 + rnd() * 9, lat = side * (LAT_MAX + 12 + ext + rnd() * 34);
         this.at(s, lat, tmp);
         const ty = this.pathYAt(s) + (rnd() - 0.65) * 34;
-        out.push({ kind: 'island', r: ext, x: tmp.x, z: tmp.z, ty0: ty, yaw: 0, kz: 0, seed: Math.floor(rnd() * 1e6) });
+        out.push({ kind: 'island', keep: true, r: ext, x: tmp.x, z: tmp.z, ty0: ty, yaw: 0, kz: 0, seed: Math.floor(rnd() * 1e6) });
       }
     }
-    this.structs = out;
+    // thin the sky out: keep 30% of the scenery slots (islands, zeppelin / ship slots, distant carriers); raid / skim ships and the closing-plunge islands stay
+    const KEEP = 0.3;
+    this.structs = out.filter((st) => st.keep || !['island', 'pod', 'fleet'].includes(st.kind) || ((Math.imul(st.seed || 1, 2654435761) >>> 0) % 1000) / 1000 < KEEP);
   }
 
   /** loop power-ups in each chase section, lined up on the path */

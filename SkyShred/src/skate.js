@@ -37,8 +37,8 @@ export class Skate {
 
   _deck() {
     const leg = this.leg, g = this.group, W = SK.W, SEG = 17;
-    const slabM = mat(0x4a5578, 0x10162a), topM = mat(0x2d3652, 0x0c1120), hullM = mat(0x39425f, 0x0a0e1c), railM = basic(0x66f0ff);
-    const dashM = basic(0x9fb4e8, { transparent: true, opacity: 0.55 });
+    const slabM = mat(0x7885b6, 0x1a2140), topM = mat(0x8e9bc6, 0x232c52), hullM = mat(0x56628c, 0x10162a), railM = basic(0x66f0ff);      // a light deck: Donnie stands out against it
+    const dashM = basic(0xf2f6ff, { transparent: true, opacity: 0.8 });
     const topG = memo('topG', () => new THREE.PlaneGeometry(W - 1.2, SEG + 0.4));
     this.thr = []; let k = 0;
     for (let s = this.s0 + SEG / 2; s < this.kick; s += SEG, k++) {

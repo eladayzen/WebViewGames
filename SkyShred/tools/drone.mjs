@@ -1,0 +1,14 @@
+import puppeteer from 'puppeteer-core';
+const b = await puppeteer.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: 'new', args: ['--mute-audio', '--use-angle=metal', '--enable-gpu'] });
+const p = await b.newPage(); await p.setViewport({ width: 915, height: 422, deviceScaleFactor: 2 });
+const errs = []; p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text().slice(0, 160)); }); p.on('pageerror', (e) => errs.push(e.message));
+await p.goto('http://127.0.0.1:8141/?mode=lr&test=skate'); await p.waitForFunction(() => window.__game && window.__game.G.phase === 'glide', { timeout: 60000 });
+await p.addStyleTag({ content: '#title,#go,#hud,#corner-btns,#reticle{display:none !important}' });
+await p.evaluate(async () => { const { G, scene, camera } = window.__game; G.hold = false; G.paused = true; const { makeDrone } = await import('/src/combat.js');
+  window.__ds = []; const f = new camera.position.constructor(); camera.getWorldDirection(f);
+  for (const [dx, dy, dist, rot] of [[-4.2, -0.8, 13, 0.3], [0.4, -1.2, 11, 0], [4.4, -0.6, 13, -0.35]]) { const d = makeDrone(); d.position.copy(camera.position).addScaledVector(f, dist); d.position.x += dx; d.position.y += dy; d.rotation.y = Math.PI + rot; scene.add(d); window.__ds.push(d); } });
+await p.evaluate(() => window.__game.renderer.render(window.__game.scene, window.__game.camera)); await new Promise((r) => setTimeout(r, 300));
+await p.screenshot({ path: 'shots/hud2/drone-front.png' });
+await p.evaluate(() => { for (const d of window.__ds) d.rotation.y = 0.5 + d.rotation.y * 0; window.__game.renderer.render(window.__game.scene, window.__game.camera); }); await new Promise((r) => setTimeout(r, 200));
+await p.screenshot({ path: 'shots/hud2/drone-back.png' });
+console.log(errs.join('|') || 'no errors'); await b.close();

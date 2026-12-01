@@ -196,7 +196,7 @@ const _ep = new THREE.Vector3(); let _smT = 0;
 function beginSkate(gate) {
   G.skate = { state: 'in', t: 0, gate, vy: 0, yb: 0 }; G.skCombo = 0; G.skBoost = 0;
   G.fovKick = Math.max(G.fovKick, 18); G.shake = Math.max(G.shake, 0.3);      // the dive: fast and close; the wings stay out until he is about to land (see the 'in' state in updateGlide)
-  award(500, G.pos.clone(), 'SKATE RING +500');
+  award(500, G.pos.clone(), 'DROP IN +500');
   for (const d of combat.drones) if (!d.static && d.alive) { d.alive = false; combat.scene.remove(d.g); }
 }
 const _bag = new THREE.Vector3();
@@ -345,14 +345,14 @@ function updateGlide(dt, lean) {
   G.lat += G.latV * dt;
   // the skate ring is SCRIPTED: in the last 70 m the glider is eased onto the ring's line and height, so passing through is a given (no hit-or-miss branch)
   let ringK = 0;
-  if (!G.skate && G.world.gates) for (const gt of G.world.gates) if (!gt.got && gt.s > G.s - 1 && gt.s - G.s < 70) { ringK = smoothstep(70, 8, gt.s - G.s); break; }
-  if (ringK > 0) { G.lat = lerp(G.lat, 0, Math.min(1, dt * 7 * ringK)); G.latV *= 1 - Math.min(1, dt * 6 * ringK); }
+  if (!G.skate && G.world.gates) for (const gt of G.world.gates) if (!gt.got && gt.s > G.s - 1 && gt.s - G.s < 32) { ringK = smoothstep(32, 4, gt.s - G.s); break; }
+  if (ringK > 0 && Math.abs(G.lat) > 11) { G.lat = lerp(G.lat, Math.sign(G.lat) * 11, Math.min(1, dt * 6 * ringK)); G.latV *= 1 - Math.min(1, dt * 5 * ringK); }      // only if he is wider than the deck: ease him inside it, late; otherwise he keeps his own line
   if (Math.abs(G.lat) > LM) { G.lat = Math.sign(G.lat) * LM; G.latV = Math.min(Math.abs(G.latV), 1) * Math.sign(G.latV) * 0.5; }
   G.wall = damp(G.wall || 0, Math.sign(G.lat) * edge, 5, dt); G.edgeF = edge;
   // altitude: the path (A), or the path plus a small nudge from forward/back lean (B)
   const up = G.mode === 'pitch' && !SKT ? (G.auto ? autoUp() : -input.readPitch()) : 0;
   // vertical is deliberately slower than sideways: a damped chase of the target, capped at nudgeRate m/s
-  const nT = (up > 0 ? up * T.nudgeUp : up * -T.nudgeDown) * (1 - ringK), nPrev = G.nudge;
+  const nT = (up > 0 ? up * T.nudgeUp : up * -T.nudgeDown), nPrev = G.nudge;
   const pk = L.plungeK(G.s);          // in the closing plunge the enemies dive far below the path: you may leave it to follow them
   G.nudge = damp(G.nudge, up > 0 ? nT : nT * (1 + 1.5 * pk), 2.4, dt);
   const rt = T.nudgeRate * (1 + 0.9 * pk);
@@ -620,7 +620,7 @@ function updateCamera(dt) {
     const low = 1 - smoothstep(4, 40, G.h);
     let height = lerp(6.4, 4.6, low), back = lerp(8.6, 7.2, low) + sp * 1.2, ahead = 62;      // camera up and back: Donnie rides in the lower third, below the sights
     fovG = 70 + sp * 14 + (1 - smoothstep(2, 14, G.h)) * 6;
-    { const K = G.skK || 0; height = lerp(height, 2.3, K); back = lerp(back, 4.9, K); ahead = lerp(ahead, 30, K); fovG = lerp(fovG, 60, K); }   // skating: the camera pulls in close, Donnie is big
+    { const K = G.skK || 0; height = lerp(height, 1.75, K); back = lerp(back, 3.3, K); ahead = lerp(ahead, 24, K); fovG = lerp(fovG, 56, K); }   // skating: the camera pulls in close, Donnie is big
     if (G.open) {       // heading-relative rig: behind him along his heading, swinging to the outside of a turn
       const fx = Math.sin(G.hdg), fz = -Math.cos(G.hdg), qx = Math.cos(G.hdg), qz = Math.sin(G.hdg);
       glTgt.set(G.pos.x - fx * back - qx * G.turn * 2.2, G.pos.y + height - G.tilt.y * back * 0.6, G.pos.z - fz * back - qz * G.turn * 2.2);
@@ -671,7 +671,7 @@ function hudD2(gl) {
   const lv = G.open ? 'SKY ' + (G.level + 1) : G.leg ? 'LEG ' + (G.legIdx + 1) + ' / ' + (G.legs ? G.legs.length : 3) : '';
   if (lv !== $('plate-t').textContent) $('plate-t').textContent = lv;
   $('plate').style.visibility = lv ? 'visible' : 'hidden';
-  const sk = !!(G.skate && (G.skate.flip || G.skate.state !== 'in')), tag = sk ? 'SKATE RING' : 'DIMENSION Y';
+  const sk = !!(G.skate && (G.skate.flip || G.skate.state !== 'in')), tag = sk ? 'SKATE MODE' : 'DIMENSION Y';
   if (tag !== $('plate-tag').textContent) $('plate-tag').textContent = tag;
   const frac = G.open ? clamp(G.lvDist / ow.portalDist(), 0, 1) : G.leg && gl ? clamp(G.s / G.leg.L, 0, 1) : 0, seg = Math.min(4, Math.floor(frac * 5)), key = seg + ':' + (gl ? 1 : 0);
   if (key !== _hd) { _hd = key; _ring.forEach((e, i) => { e.setAttribute('class', 'seg ' + (i < seg ? 'done' : i === seg ? 'now' : 'todo')); }); }

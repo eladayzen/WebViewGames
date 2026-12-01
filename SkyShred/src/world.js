@@ -201,10 +201,11 @@ export function makeIsland(r, rnd) {
 }
 
 // ── a Foot Clan zeppelin: a long dark hull with a red belt and nose, tail fins, a gondola with engines, and the clan's claw symbol on both sides ──
+const ZEPP_SYMBOL = false;   // the claw on the zeppelin flanks: off for now (1 Dec)
 const ZEPPELINS = true;    // half of the near islands are zeppelins (back on 1 Dec: pods and the fortress are parked instead)
 let _footTex = null;
 const CLAW = [[-0.005, -0.71], [-0.238, -0.031], [-0.311, 0.0], [-0.373, -0.114], [-0.378, -0.295], [-0.321, -0.461], [-0.549, -0.145], [-0.668, 0.207], [0, 0.71], [0.663, 0.202], [0.534, -0.166], [0.316, -0.461], [0.373, -0.295], [0.368, -0.114], [0.306, 0], [0.233, -0.031]];   // the symbol's claw, traced into code (ring radius = 1)
-function footTexture() {
+export function footTexture() {
   if (_footTex) return _footTex;
   const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'), S = 120, X = (v) => 128 + v * S;
   g.fillStyle = 'rgba(14,10,18,0.55)'; g.beginPath(); g.arc(128, 128, S * 0.95, 0, 6.2832); g.fill();
@@ -226,7 +227,7 @@ export function makeZeppelin(a, rnd) {            // a = half length, along loca
   g.add(new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })));
   // symbol on both flanks
   const emb = new THREE.MeshBasicMaterial({ map: footTexture(), transparent: true, depthWrite: false });
-  for (const sx of [-1, 1]) { const m = new THREE.Mesh(new THREE.CircleGeometry(b * 0.78, 28), emb); m.position.set(sx * (b * 0.93), b * 0.05, a * 0.12); m.rotation.y = sx * Math.PI / 2; g.add(m); }
+  for (const sx of ZEPP_SYMBOL ? [-1, 1] : []) { const m = new THREE.Mesh(new THREE.CircleGeometry(b * 0.78, 28), emb); m.position.set(sx * (b * 0.93), b * 0.05, a * 0.12); m.rotation.y = sx * Math.PI / 2; g.add(m); }
   // tail fins (cross) and a gondola with engines
   const fz = a * 0.78;
   for (const [rx, ry, w, h] of [[0, 1, 0.5, b * 1.5], [0, -1, 0.5, b * 1.2], [1, 0, b * 1.5, 0.5], [-1, 0, b * 1.5, 0.5]]) { const f = box(w, h, a * 0.22, MAT.hull, rx * (w > 1 ? w * 0.55 : 0), ry * (h > 1 ? h * 0.55 : 0), fz, g); }
@@ -294,7 +295,7 @@ export class LegWorld {
   /** a zeppelin standing in a slot, lying along the path so its flank (and the claw symbol) passes by */
   _zep(st, a, rnd) {
     const leg = this.leg, g = makeZeppelin(a, rnd);
-    let bs = 0, bd = 1e9; for (let q = 0; q < leg.L; q += 10) { leg.at(q, 0, _t); const d = Math.hypot(_t.x - st.x, _t.z - st.z); if (d < bd) { bd = d; bs = q; } }
+    let bs = 0, bd = 1e9; for (let q = -80; q < leg.L + 100; q += 8) { leg.at(q, 0, _t); const d = Math.hypot(_t.x - st.x, _t.z - st.z); if (d < bd) { bd = d; bs = q; } }
     g.position.set(st.x, st.ty0 + a * 0.1, st.z); g.rotation.y = -leg.hdgAt(bs) + (rnd() - 0.5) * 0.9;
     (this.balloons || (this.balloons = [])).push({ g, y0: g.position.y, ph: rnd() * 6.28, spin: (rnd() - 0.5) * 0.03 });
     return g;
@@ -302,8 +303,14 @@ export class LegWorld {
   /** a carrier standing in a slot (half-length hl), also lying along the path */
   _carrier(st, hl, rnd) {
     const leg = this.leg, g = makeCarrier(hl * 0.3, hl, rnd, false);
-    let bs = 0, bd = 1e9; for (let q = 0; q < leg.L; q += 10) { leg.at(q, 0, _t); const d = Math.hypot(_t.x - st.x, _t.z - st.z); if (d < bd) { bd = d; bs = q; } }
-    g.position.set(st.x, st.ty0, st.z); g.rotation.y = -leg.hdgAt(bs) + (rnd() - 0.5) * 0.7;
+    let bs = 0, bd = 1e9; for (let q = -80; q < leg.L + 100; q += 8) { leg.at(q, 0, _t); const d = Math.hypot(_t.x - st.x, _t.z - st.z); if (d < bd) { bd = d; bs = q; } }
+    // scenery ships keep their distance: pushed out to at least ~260 m from the lane (only the raid / skim ships are close)
+    leg.at(bs, 0, _t); const dx = st.x - _t.x, dz = st.z - _t.z, d = Math.hypot(dx, dz) || 1; let want = Math.max(d, 260 + (st.seed % 90));
+    let px = _t.x + dx / d * want, pz = _t.z + dz / d * want;
+    const nearest = (x, z) => { let m = 1e9, nx = 0, nz = 0; for (let q = -80; q < leg.L + 100; q += 8) { leg.at(q, 0, _t); const e = Math.hypot(_t.x - x, _t.z - z); if (e < m) { m = e; nx = _t.x; nz = _t.z; } } return { m, nx, nz }; };
+    for (let it = 0; it < 24; it++) { const n = nearest(px, pz); if (n.m >= 240) break; const ux = (px - n.nx) / (n.m || 1), uz = (pz - n.nz) / (n.m || 1), push = 250 - n.m; px += ux * push; pz += uz * push; }       // the path can curl back (raid turns): keep pushing away from whichever part of it is nearest
+    const gy = leg.groundAt(px, pz), ty = Math.max(st.ty0, gy + 45);
+    g.position.set(px, ty, pz); g.rotation.y = -leg.hdgAt(bs) + (rnd() - 0.5) * 0.7;
     this.rotors.push(...g.userData.rotors); this.thrusters.push(...g.userData.thrusters);
     return g;
   }
@@ -459,7 +466,7 @@ export class LegWorld {
       g.add(new THREE.Mesh(new THREE.CircleGeometry(R * 0.8, 36), new THREE.MeshBasicMaterial({ color: 0xff8be8, transparent: true, opacity: 0.1, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false })));
       const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW, color: 0xffa8e8, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.28 })); halo.scale.set(R * 4, R * 4, 1); g.add(halo);
       leg.at(gp.s, 0, _t); g.position.set(_t.x, leg.pathYAt(gp.s) + leg.tubeY(0) + 0.2, _t.z); g.rotation.y = -leg.hdgAt(gp.s);
-      this.group.add(g); this.gates.push({ s: gp.s, mesh: g, spin: r2, R, got: false });
+      this.gates.push({ s: gp.s, mesh: g, spin: r2, R, got: false });      // the skate trigger point: the ring is no longer shown (entry is scripted), so it is not added to the scene
     }
     for (const rp of leg.ringPlan) {
       const r = new THREE.Mesh(new THREE.TorusGeometry(rp.r, 0.34, 6, 30), mat);

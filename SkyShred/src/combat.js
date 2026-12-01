@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { clamp, mulberry32, damp, OPT } from './util.js';
 import { THROW_RELEASE } from './rider.js';
+import { footTexture, GLOW } from './world.js';
 
 const wrapPi = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
 const _aw = new THREE.Vector3(), _v = new THREE.Vector3(), _w = new THREE.Vector3(), _q = new THREE.Vector3();
@@ -74,21 +75,52 @@ export class Particles {
 // ───────────────────────── models ─────────────────────────
 const inked = (mesh, k = 1.08) => { const g = new THREE.Group(); g.add(mesh); const o = new THREE.Mesh(mesh.geometry, ink); o.scale.copy(mesh.scale).multiplyScalar(k); o.position.copy(mesh.position); o.rotation.copy(mesh.rotation); g.add(o); return g; };
 
+// the attack drone: an angular gunmetal hull with red armour panels, a glowing visor slit, twin gun pods, four rotor pods and the clan's claw on its chest.
+// It faces +z (towards the glider). userData keeps { rotors, body, eye, band } -- the combat code flashes `body` when hit.
+const DM = {
+  hull: new THREE.MeshLambertMaterial({ color: 0x3a3f55, emissive: 0x101226, flatShading: true }),
+  dark: new THREE.MeshLambertMaterial({ color: 0x1c1f2e, flatShading: true }), steel: new THREE.MeshLambertMaterial({ color: 0x59607c, flatShading: true }),
+  red: new THREE.MeshLambertMaterial({ color: 0xb3141c, emissive: 0x3a0508, flatShading: true }),
+  glow: new THREE.MeshBasicMaterial({ color: 0xff4a3a }), lamp: new THREE.MeshBasicMaterial({ color: 0xff2a2a }),
+  rot: new THREE.MeshBasicMaterial({ color: 0xbfd2ff, transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide }),
+};
 export function makeDrone() {
   const g = new THREE.Group();
-  const body = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), new THREE.MeshLambertMaterial({ color: 0x4a4d63, emissive: 0x14162a, flatShading: true })); body.scale.set(1.5, 0.62, 1.5);
-  g.add(inked(body, 1.06));
-  const band = new THREE.Mesh(new THREE.TorusGeometry(1.45, 0.12, 6, 24), new THREE.MeshBasicMaterial({ color: 0xff3b4a })); band.rotation.x = Math.PI / 2; g.add(band);
-  const eye = new THREE.Mesh(new THREE.SphereGeometry(0.42, 10, 8), new THREE.MeshBasicMaterial({ color: 0xff5a3c })); eye.position.set(0, 0.1, 1.25); g.add(eye);
-  const foot = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff })); foot.visible = false; g.add(foot);
+  const B = (w, h, d, m, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); return o; };
+  // hull: a faceted, squashed octahedron-ish body (unique material: it flashes when hit)
+  const body = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1), DM.hull.clone()); body.scale.set(1.35, 0.55, 1.6);
+  g.add(inked(body, 1.07));
+  g.add(B(1.5, 0.12, 1.8, DM.dark, 0, 0.5, -0.1));                         // dorsal armour plate (dark, with red trim)
+  for (const sx of [-1, 1]) g.add(B(0.1, 0.14, 1.8, DM.red, sx * 0.7, 0.52, -0.1));
+  g.add(B(0.14, 0.42, 1.1, DM.dark, 0, 0.78, -0.55)); g.add(B(0.16, 0.12, 1.1, DM.red, 0, 0.98, -0.55));      // tail fin with a red edge
+  const cm = new THREE.MeshBasicMaterial({ map: footTexture(), transparent: true, depthWrite: false });
+  const top = new THREE.Mesh(new THREE.CircleGeometry(0.62, 22), cm); top.rotation.x = -Math.PI / 2; top.position.set(0, 0.57, 0.35); g.add(top);        // the claw on the back (seen from above / behind)
+  const rear = new THREE.Mesh(new THREE.CircleGeometry(0.46, 20), cm); rear.rotation.y = Math.PI; rear.position.set(0, 0.0, -1.5); g.add(rear);          // and on the tail
+  g.add(B(1.0, 0.22, 0.3, DM.dark, 0, -0.14, -1.45)); g.add(B(0.8, 0.08, 0.12, DM.glow, 0, -0.14, -1.62));      // rear exhaust vent
+  const ex = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW, color: 0xff7a3a, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.5 })); ex.scale.set(1.3, 1.3, 1); ex.position.set(0, -0.14, -1.9); g.add(ex);
+  for (const sx of [-1, 1]) g.add(B(0.18, 0.12, 1.5, DM.dark, sx * 0.62, 0.22, 0.2));       // side rails
+  // the visor: a dark housing with a glowing red slit, and a halo
+  g.add(B(1.55, 0.34, 0.3, DM.dark, 0, 0.12, 1.42));
+  const eye = B(1.2, 0.13, 0.12, DM.glow, 0, 0.14, 1.6); g.add(eye);
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW, color: 0xff3a2a, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.45 })); halo.scale.set(1.5, 1.5, 1); halo.position.set(0, 0.14, 1.7); g.add(halo);
+  // the clan's claw on the chest
+  const emb = new THREE.Mesh(new THREE.CircleGeometry(0.5, 20), new THREE.MeshBasicMaterial({ map: footTexture(), transparent: true, depthWrite: false })); emb.position.set(0, -0.02, 1.43); emb.rotation.x = -0.35; g.add(emb);
+  // a red belt ring
+  const band = new THREE.Mesh(new THREE.TorusGeometry(1.4, 0.07, 6, 28), new THREE.MeshBasicMaterial({ color: 0xff3b4a })); band.rotation.x = Math.PI / 2; band.scale.set(1, 1.2, 1); band.position.y = 0.0; g.add(band);
+  // twin gun pods under the nose, pointing at the target
+  for (const sx of [-1, 1]) { const gun = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 1.1, 6), DM.steel); gun.rotation.x = Math.PI / 2; gun.position.set(sx * 0.5, -0.32, 1.25); g.add(gun); const tip = B(0.14, 0.14, 0.1, DM.lamp, sx * 0.5, -0.32, 1.82); g.add(tip); }
+  // four rotor pods on swept arms
   const rotors = [];
-  for (const sx of [-1, 1]) {
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.14, 0.14), new THREE.MeshLambertMaterial({ color: 0x2c2f44 })); arm.position.set(sx * 1.9, 0.15, 0.2); g.add(arm);
-    const rot = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.15, 0.05, 14), new THREE.MeshBasicMaterial({ color: 0xbfd2ff, transparent: true, opacity: 0.4, depthWrite: false })); rot.position.set(sx * 2.6, 0.3, 0.2); g.add(rot); rotors.push(rot);
+  for (const [sx, sz] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) {
+    const arm = B(1.5, 0.1, 0.12, DM.dark, sx * 1.5, 0.22, sz * 0.7); arm.rotation.y = -sx * sz * 0.35; g.add(arm);
+    g.add(B(0.28, 0.24, 0.28, DM.steel, sx * 2.15, 0.28, sz * 0.9));
+    const rot = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 0.03, 16), DM.rot); rot.position.set(sx * 2.15, 0.46, sz * 0.9);
+    rot.add(B(1.9, 0.02, 0.1, DM.dark, 0, 0.02, 0)); rot.add(B(0.1, 0.02, 1.9, DM.dark, 0, 0.02, 0));        // blades (they turn with the disc)
+    g.add(rot); rotors.push(rot);
+    g.add(B(0.12, 0.12, 0.12, DM.lamp, sx * 2.15, 0.22, sz * 0.9 + sz * 0.22));
   }
-  const fin = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.9, 0.9), new THREE.MeshLambertMaterial({ color: 0xb3262e })); fin.position.set(0, 0.7, 1.0); g.add(fin);
   g.userData = { rotors, body, eye, band };
-  g.scale.setScalar(2.1);
+  g.scale.setScalar(1.9);
   return g;
 }
 
