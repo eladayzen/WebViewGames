@@ -36,6 +36,8 @@ const LEG0 = [
   { kind: 'rings', len: 620, slope: -0.11, scen: 'sparse', rings: { gap: 100, amp: 8, r: 7.2 }, turn: 0.5, hint: 'FLY THROUGH THE RINGS' },
   { ...DROP, len: 150, hint: 'DROP!' },
   { kind: 'fight', len: 300, slope: -0.09, scen: 'sparse', cap: 1, one: true, turn: -0.5, hint: 'ENEMY AHEAD - AIM!' },
+  { kind: 'fight', len: 260, slope: -0.09, scen: 'sparse', cap: 1, turn: 0.4, hint: 'ANOTHER ONE!' },
+  { kind: 'fight', len: 260, slope: -0.09, scen: 'sparse', cap: 1, turn: -0.4 },
   GATE, SKATE,
   { ...DROP, len: 140, hint: 'DROP!' },
   { kind: 'raid',  len: 300, slope: -0.08, scen: 'sparse', ships: 1, turn: 0.9, hint: 'ENEMY SHIP - SHOOT ITS TARGETS' },

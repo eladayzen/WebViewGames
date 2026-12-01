@@ -76,11 +76,11 @@ body.dev .pill-btn { display: block; border: 0; border-radius: 0; background: va
 
 /* wings -> skateboard transformation cut */
 #xform { position: fixed; inset: 0; z-index: 3; pointer-events: none; opacity: 0; overflow: hidden; font-family: var(--comic); }
-#xform.on { opacity: 1; animation: xfOut 1.15s linear forwards; }
-@keyframes xfOut { 0%,78% { opacity: 1; } 100% { opacity: 0; } }
+#xform.on { opacity: 1; animation: xfOut 3.3s linear forwards; }
+@keyframes xfOut { 0%,88% { opacity: 1; } 100% { opacity: 0; } }
 .xf-bg { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 50%, rgba(232,0,166,.0) 30%, rgba(11,15,26,.78) 100%); }
 .xf-lines { position: absolute; inset: -20%; background: repeating-conic-gradient(from 0deg at 50% 50%, rgba(53,224,255,.0) 0 5deg, rgba(53,224,255,.22) 5deg 6deg); opacity: 0; }
-#xform.on .xf-lines { animation: xfLines 1.15s ease-out forwards; }
+#xform.on .xf-lines { animation: xfLines 3.3s ease-out forwards; }
 @keyframes xfLines { 0% { opacity: 0; transform: scale(.6) rotate(0); } 25% { opacity: 1; } 100% { opacity: .4; transform: scale(1.5) rotate(8deg); } }
 .xf-p { position: absolute; top: 50%; width: min(36vw, 46vh * 1.78); aspect-ratio: 16 / 9; margin-top: calc(min(36vw, 46vh * 1.78) * -.28); background: var(--steel) center / cover no-repeat; clip-path: polygon(7% 0, 100% 0, 93% 100%, 0 100%); box-shadow: inset 0 0 0 3px var(--ink); opacity: 0; filter: drop-shadow(0 0 0 var(--cyan)); }
 .xf-p.p1 { left: 4%; background-image: url(/ui/tf-1.jpg); } .xf-p.p2 { left: 32%; background-image: url(/ui/tf-2.jpg); } .xf-p.p3 { right: 4%; background-image: url(/ui/tf-3.jpg); }
@@ -88,10 +88,26 @@ body.dev .pill-btn { display: block; border: 0; border-radius: 0; background: va
 #xform.on .p1 { animation: xfP .9s .00s cubic-bezier(.2,.9,.2,1) forwards; } #xform.on .p2 { animation: xfP .9s .16s cubic-bezier(.2,.9,.2,1) forwards; } #xform.on .p3 { animation: xfP .9s .32s cubic-bezier(.2,.9,.2,1) forwards; }
 @keyframes xfP { 0% { opacity: 0; transform: translateY(-40px) skewX(-8deg) scale(1.15); } 22% { opacity: 1; transform: none; } 100% { opacity: 1; transform: translateY(6px) scale(.98); } }
 .xf-title { position: absolute; left: 50%; bottom: 9%; transform: translateX(-50%); text-align: center; opacity: 0; }
-#xform.on .xf-title { animation: xfT 1.1s .28s cubic-bezier(.2,.9,.2,1) forwards; }
+#xform.on .xf-title { animation: xfT 3s .28s cubic-bezier(.2,.9,.2,1) forwards; }
 @keyframes xfT { 0% { opacity: 0; transform: translateX(-50%) scale(1.5); } 20% { opacity: 1; transform: translateX(-50%) scale(1); } 100% { opacity: 1; transform: translateX(-50%) scale(1.04); } }
 .xf-title small { display: block; font: 700 clamp(9px,2.8vh,12px) var(--comic); letter-spacing: .28em; color: var(--cyan); margin-bottom: 4px; }
 .xf-title b { display: block; font: italic 700 clamp(34px,13vh,72px)/1 var(--comic); letter-spacing: .06em; color: #fff; text-shadow: -4px 3px 0 var(--mag), 4px -3px 0 var(--cyan), 0 6px 0 var(--ink); }
 .xf-flash { position: absolute; inset: 0; background: #fff; opacity: 0; }
 #xform.on .xf-flash { animation: xfF .5s .02s ease-out; }
 @keyframes xfF { 0% { opacity: .85; } 100% { opacity: 0; } }
+
+/* ---------- title screen: the key art, the logo in the Action lettering, the story, one button ---------- */
+#title { padding: 0; place-content: stretch; justify-items: stretch; text-align: left; background: #0b0f1a; gap: 0; }
+.tt-bg { position: absolute; inset: 0; background: #1c1a33 url(/ui/title.jpg) 70% center / cover no-repeat; }
+.tt-shade { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(11,15,26,.92) 0%, rgba(11,15,26,.7) 38%, rgba(11,15,26,0) 68%), linear-gradient(0deg, rgba(11,15,26,.7), transparent 30%); }
+.tt-main { position: relative; z-index: 1; align-self: center; margin-left: max(6vw, env(safe-area-inset-left)); width: min(52vw, 520px); display: grid; gap: min(1.8vh, 12px); justify-items: start; }
+.tt-kick { font: 700 clamp(9px, 2.8vh, 13px) var(--comic); letter-spacing: .3em; color: var(--cyan); }
+#title h1 { margin: 0; font: italic 700 clamp(44px, 20vh, 112px)/.9 var(--comic); letter-spacing: .02em; color: #fff; -webkit-text-stroke: 0; paint-order: normal; text-shadow: -5px 4px 0 var(--mag), 5px -4px 0 var(--cyan), 0 8px 0 var(--ink); }
+#title h1 span { color: var(--yel); }
+.tt-tag { font: italic 700 clamp(12px, 4vh, 20px) var(--comic); letter-spacing: .18em; color: #fff; background: var(--mag); padding: .4vh 2vw; clip-path: var(--cham6); }
+.tt-story { display: grid; gap: 3px; padding: 1.2vh 2vw 1.4vh 1.6vw; max-width: 100%; clip-path: var(--chamfer); background: repeating-linear-gradient(0deg, rgba(0,0,0,.18) 0 1px, transparent 1px 4px), rgba(27,36,51,.94); box-shadow: inset 0 0 0 2px var(--cyan); }
+.tt-story b { font: 700 clamp(8px, 2.6vh, 11px) var(--comic); letter-spacing: .2em; color: var(--cyan); }
+.tt-story span { font: 500 clamp(11px, 3.6vh, 15px)/1.35 var(--comic); color: #fff; }
+.tt-how { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; font: 500 clamp(10px, 3.2vh, 14px) var(--comic); letter-spacing: .08em; color: var(--mute); }
+.tt-how b { color: var(--yel); letter-spacing: .14em; }
+#go { margin-top: .6vh; padding: 1.4vh 4vw; border: 0; border-radius: 0; background: var(--org, #f15a24); color: #fff; clip-path: var(--chamfer); box-shadow: inset 0 0 0 3px var(--ink), inset 0 -8px 0 -2px rgba(11,15,26,.35); font: italic 700 clamp(15px, 5vh, 24px) var(--comic); letter-spacing: .14em; animation: bob 1s infinite alternate ease-in-out; }

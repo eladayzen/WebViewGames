@@ -202,7 +202,8 @@ function beginSkate(gate) {
 const _bag = new THREE.Vector3();
 // the wings -> hoverboard cut: the game slows to a crawl under three Donnie panels (wings, mid-transform, riding) and a SKATE MODE title; it also covers the skate section's first frames
 function transformCut() {
-  const el = $('xform'); if (!el || G.xfOff) return; el.classList.remove('on'); void el.offsetWidth; el.classList.add('on'); G.xf = 1.15;
+  const el = $('xform'); if (!el || G.xfOff) return;
+  setTimeout(() => { el.classList.remove('on'); void el.offsetWidth; el.classList.add('on'); G.xf = 3.3; }, 500);      // half a second after the ring, then it holds for 3.3 s
 }
 function skateHit(it, chained) {
   if (it.kind === 'bad') {
@@ -268,6 +269,18 @@ function autoLean() {
     return aim === null ? 0 : clamp((aim - G.lat) * 0.25 - G.latV * 0.05, -1, 1);
   }
   return 0;
+}
+
+// Drones shoot at you (slow red bolts you can swing out of the way of) until you get them into the aiming zone; then they turn tail and run.
+function droneShooters(dt) {
+  for (const d of combat.drones) {
+    if (!d.alive || d.static || d.small || !d.on) continue;
+    if (d === combat.candidate) d.fleeT = 2; else if (d.fleeT > 0) d.fleeT -= dt;
+    if (d.fleeT > 0) { d.tele = 0; continue; }                         // running away: no shooting
+    if (d.dist < 40 || d.dist > 185) continue;
+    if (d.tele > 0) { d.tele -= dt; d.flash = Math.max(d.flash, 0.7); if (d.tele <= 0) { enemy.fire(d.pos, G.pos, G.vel, 70, 8); d.fireCD = 2 + rnd() * 1.2; } }   // it flashes red first: the warning
+    else { d.fireCD = (d.fireCD === undefined ? 1.2 + rnd() * 1.5 : d.fireCD) - dt; if (d.fireCD <= 0) d.tele = 0.55; }
+  }
 }
 
 // ── per-phase updates ──
@@ -436,7 +449,7 @@ function updateGlide(dt, lean) {
   // dogfight
   const fightOpen = (sec.kind === 'fight' && !sec.rings && G.s < sec.s1 - 40 || sec.kind === 'plunge' && G.s < sec.s0 + 12 || (L.plungeK(G.s) > 0 && G.s < L.L - 150)) && !G.loopOn;
   if (G.loopOn) combat.updateEffects(dt);
-  else combat.glideUpdate(dt, { aimAt, leg: L, s: G.s, lat: G.lat, pos: G.pos, camera, W, H, time: G.t, rnd, fightOpen, cap: sec.cap === 2 ? 2 : 1, speed: G.v, spawnAhead: 90, droneV: G.v * 0.8, fwd: { x: Math.sin(G.hdg), z: -Math.cos(G.hdg) } });
+  else { droneShooters(dt); combat.glideUpdate(dt, { aimAt, leg: L, s: G.s, lat: G.lat, pos: G.pos, camera, W, H, time: G.t, rnd, fightOpen, cap: sec.cap === 2 ? 2 : 1, speed: G.v, spawnAhead: 90, droneV: G.v * 0.8, fwd: { x: Math.sin(G.hdg), z: -Math.cos(G.hdg) } }); }
   if (G.prevWorld && G.s > 260) { G.prevWorld.dispose(); G.prevWorld = null; }
   if (G.s >= L.L) handover();
 }
