@@ -133,7 +133,7 @@ function startLeg(index, rb = null) {
     camera.position.sub(O); lookNow.sub(O); clouds.shift(O);
     G.pos.sub(O); G.pp.sub(O); G.y = G.pos.y;
   } else if (prev) prev.dispose();
-  G.world = new LegWorld(G.leg, scene, null); warmSkate(G.world);
+  G.world = new LegWorld(G.leg, scene, null); G.world.cam = camera; warmSkate(G.world);
   combat.reset(); enemy.reset(); registerRaid();
   G.secKind = ''; G.loopOn = false;
   if (rb) { G.s = 0; G.lat = G.pos.x; G.phase = 'glide'; banner('LEG ' + (index + 1), '#ffd24a'); return; }

@@ -155,43 +155,53 @@ export function makeCarrier(hx, hl, rnd, low = false) {
   return g;
 }
 
-// ── a floating base island: top at y = 0 ──
+// ── a floating base island: top at y = 0.  Layered stylised rock with a warm-to-indigo gradient, a bright grass cap with a thin glowing rim, floating shards, crystals, a lit outpost with a clan banner ──
+const jit = (geo, k, seed = 1) => { const p = geo.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i); if (Math.hypot(x, z) > 0.1) { const f = 1 + (Math.sin(i * 12.9898 * seed) * 43758.5453 % 1) * k; p.setX(i, x * f); p.setZ(i, z * f); } } return geo; };
+const gradient = (geo, yTop, yBot, cTop, cBot, noise = 0.1) => {         // vertex colours: warm rock at the top, deep indigo at the bottom
+  const p = geo.attributes.position, col = [], a = new THREE.Color(), t = new THREE.Color(cTop), b = new THREE.Color(cBot);
+  for (let i = 0; i < p.count; i++) { const k = clamp((p.getY(i) - yTop) / (yBot - yTop), 0, 1), n = (Math.sin(i * 4.1) * 0.5 + 0.5) * noise; a.copy(t).lerp(b, clamp(k + n - noise / 2, 0, 1)); col.push(a.r, a.g, a.b); }
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); return geo;
+};
+const VCOL = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+const GRASS = [L(0x86d65a), L(0x6cc86a), L(0x9ad65f)], SOIL = L(0x8a5560), CRY = [B(0x7ff6ff), B(0xff7be8)];
 export function makeIsland(r, rnd) {
   const g = new THREE.Group();
-  const top = new THREE.CylinderGeometry(r, r * 0.93, 2.6, 10, 1);
-  const pos = top.attributes.position;
-  for (let i = 0; i < pos.count; i++) { const x = pos.getX(i), z = pos.getZ(i); if (Math.hypot(x, z) > 0.1) { const k = 1 + (Math.sin(i * 12.9898) * 43758.5453 % 1) * 0.08; pos.setX(i, x * k); pos.setZ(i, z * k); } }
-  top.translate(0, -1.3, 0);
-  g.add(new THREE.Mesh(top, [MAT.rock2, rnd() < 0.5 ? MAT.grass : MAT.grass2, MAT.rock]));
-  const body = new THREE.ConeGeometry(r * 0.93, r * (1.0 + rnd() * 0.7), 9, 3).rotateX(Math.PI);
-  const bp = body.attributes.position, bh = r * 1.0;
-  for (let i = 0; i < bp.count; i++) { const k = 1 + (Math.sin(i * 78.233) * 12345.678 % 1) * 0.22; bp.setX(i, bp.getX(i) * k); bp.setZ(i, bp.getZ(i) * k); bp.setY(i, bp.getY(i) + (Math.sin(i * 3.1) * 0.5) * 2); }
-  body.computeBoundingBox(); body.translate(0, -2.6 - body.boundingBox.max.y, 0);
-  g.add(new THREE.Mesh(body, MAT.rock));
-  const bb = body.boundingBox, tipY = -2.6 + bb.min.y - bb.max.y;
-  const crystal = new THREE.Mesh(new THREE.ConeGeometry(r * 0.1, r * 0.45, 5).rotateX(Math.PI), B(0x7ff0ff)); crystal.position.y = tipY - r * 0.1; g.add(crystal);
-  glowAt(g, 0, tipY - r * 0.2, 0, r * 1.2);
-  // trees
-  const nTrees = Math.round(r / 3.2);
-  for (let i = 0; i < nTrees; i++) {
-    const a = rnd() * 6.28, d = Math.sqrt(rnd()) * r * 0.78, h = 2.4 + rnd() * 3.6;
-    const t = new THREE.Mesh(new THREE.ConeGeometry(h * 0.36, h, 5), L(new THREE.Color().setHSL(0.22 + rnd() * 0.08, 0.42, 0.34 + rnd() * 0.1)));
-    t.position.set(Math.cos(a) * d, h / 2, Math.sin(a) * d); g.add(t);
+  // the cap: soil slab with a bright grass top
+  const cap = jit(new THREE.CylinderGeometry(r, r * 0.9, 2.6, 9, 1), 0.07, 1.3); cap.translate(0, -1.3, 0);
+  g.add(new THREE.Mesh(cap, [SOIL, GRASS[Math.floor(rnd() * 3)], SOIL]));
+  const rim = new THREE.Mesh(new THREE.CylinderGeometry(r * 1.005, r * 1.005, 0.45, 9, 1, true), B(0x8ff3ff, { transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false })); rim.position.y = -0.15; g.add(rim);
+  // the rock below: ONE tier (it used to be three stacked cones) narrowing to a tip, with a colour gradient
+  let y = -2.6;
+  { const rr = r * 0.9, h = r * (1.15 + rnd() * 0.4), tier = jit(new THREE.ConeGeometry(rr, h, 9, 3).rotateX(Math.PI), 0.14, 2); tier.translate(0, y - h / 2, 0); tier.rotateY(rnd() * 6);
+    gradient(tier, -2.6, -2.6 - h, 0x9a5a62, 0x2c2a52, 0.12); g.add(new THREE.Mesh(tier, VCOL)); y -= h; }
+  // floating shards around and below
+  for (let k = 0; k < 3 + Math.round(r / 12); k++) {
+    const a = rnd() * 6.28, d = r * (0.7 + rnd() * 0.7), s = 0.9 + rnd() * r * 0.07, sh = new THREE.Mesh(gradient(new THREE.IcosahedronGeometry(s, 0), s, -s, 0x9a5a62, 0x3a2f5a, 0), VCOL);
+    sh.position.set(Math.cos(a) * d, -2 - rnd() * r * 0.9, Math.sin(a) * d); sh.scale.y = 1.4; sh.rotation.set(rnd() * 3, rnd() * 3, 0); g.add(sh);
   }
-  // a little Foot Clan outpost
-  if (r > 20 || rnd() < 0.5) {
-    const ox = (rnd() - 0.5) * r * 0.5, oz = (rnd() - 0.5) * r * 0.5;
-    box(8, 4.2, 7, MAT.hull, ox, 2.1, oz, g); box(8.2, 0.9, 7.2, MAT.win, ox, 3.2, oz, g); box(8.8, 0.6, 7.8, MAT.steel2, ox, 4.5, oz, g);
-    box(0.4, 8, 0.4, MAT.steel2, ox + 2.5, 8, oz, g); glowAt(g, ox + 2.5, 12.4, oz, 4.5, MAT.glowRed);
-    const dish = new THREE.Mesh(new THREE.ConeGeometry(1.8, 1.0, 10, 1, true).rotateX(Math.PI * 0.8), MAT.steel2); dish.position.set(ox - 2, 5.6, oz + 1); g.add(dish);
-    box(1.4, 8.0, 1.4, MAT.red, ox - 5.2, 4, oz - 3.6, g).scale.set(0.4, 1, 3.2);
+  // (no crystals or glow under the tip any more: plain rock)
+  // round bushes and a few pines
+  for (let k = 0; k < Math.round(r / 3); k++) {
+    const a = rnd() * 6.28, d = Math.sqrt(rnd()) * r * 0.8;
+    if (rnd() < 0.55) { const s = 1.1 + rnd() * 1.6, b = new THREE.Mesh(new THREE.IcosahedronGeometry(s, 0), L(new THREE.Color().setHSL(0.3 + rnd() * 0.08, 0.55, 0.38 + rnd() * 0.1))); b.position.set(Math.cos(a) * d, s * 0.6, Math.sin(a) * d); g.add(b); }
+    else { const h = 2.6 + rnd() * 3.4, t = new THREE.Mesh(new THREE.ConeGeometry(h * 0.34, h, 6), L(new THREE.Color().setHSL(0.36 + rnd() * 0.06, 0.5, 0.26 + rnd() * 0.08))); t.position.set(Math.cos(a) * d, h / 2, Math.sin(a) * d); g.add(t); }
   }
-  for (let i = 0; i < Math.round(r / 9); i++) { const a = rnd() * 6.28, d = r * (0.3 + rnd() * 0.5), s = 1 + rnd() * 2.2; const rk = new THREE.Mesh(new THREE.IcosahedronGeometry(s, 0), MAT.steel2); rk.position.set(Math.cos(a) * d, s * 0.4, Math.sin(a) * d); rk.rotation.set(rnd(), rnd(), rnd()); g.add(rk); }
+  // broken pillars near the edge
+  for (let k = 0; k < 1 + Math.round(r / 22); k++) { const a = rnd() * 6.28, h = 2 + rnd() * 3.5, c = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.75, h, 6), MAT.white); c.position.set(Math.cos(a) * r * 0.75, h / 2, Math.sin(a) * r * 0.75); c.rotation.z = (rnd() - 0.5) * 0.25; g.add(c); }
+  // a Foot Clan outpost: lit windows, a roof lamp, a dish and a red banner with the claw symbol
+  if (r > 20 || rnd() < 0.55) {
+    const ox = (rnd() - 0.5) * r * 0.45, oz = (rnd() - 0.5) * r * 0.45;
+    box(8, 4.4, 7, MAT.hull, ox, 2.2, oz, g); box(8.2, 0.9, 7.2, MAT.win, ox, 3.2, oz, g); box(8.8, 0.6, 7.8, MAT.steel2, ox, 4.7, oz, g); box(5, 2.2, 4.5, MAT.hull2, ox - 0.4, 6.1, oz, g); box(5.2, 0.5, 4.7, MAT.red, ox - 0.4, 7.4, oz, g);
+    box(0.4, 8, 0.4, MAT.steel2, ox + 2.8, 9, oz, g); glowAt(g, ox + 2.8, 13.4, oz, 5, MAT.glowRed);
+    const dish = new THREE.Mesh(new THREE.ConeGeometry(1.8, 1.0, 10, 1, true).rotateX(Math.PI * 0.8), MAT.steel2); dish.position.set(ox - 2.4, 8.2, oz + 1); g.add(dish);
+    const ban = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 3.6), new THREE.MeshBasicMaterial({ map: footTexture(), transparent: true, side: THREE.DoubleSide, depthWrite: false })); ban.position.set(ox, 9.5, oz + 3.8); g.add(ban);
+    box(0.25, 7.5, 0.25, MAT.steel2, ox, 5.8, oz + 3.8, g);
+  }
   return g;
 }
 
 // ── a Foot Clan zeppelin: a long dark hull with a red belt and nose, tail fins, a gondola with engines, and the clan's claw symbol on both sides ──
-const ZEPPELINS = false;   // parked 1 Dec: Elad liked the look and the symbol but not how it plays in the scene; code kept
+const ZEPPELINS = true;    // half of the near islands are zeppelins (back on 1 Dec: pods and the fortress are parked instead)
 let _footTex = null;
 const CLAW = [[-0.005, -0.71], [-0.238, -0.031], [-0.311, 0.0], [-0.373, -0.114], [-0.378, -0.295], [-0.321, -0.461], [-0.549, -0.145], [-0.668, 0.207], [0, 0.71], [0.663, 0.202], [0.534, -0.166], [0.316, -0.461], [0.373, -0.295], [0.368, -0.114], [0.306, 0], [0.233, -0.031]];   // the symbol's claw, traced into code (ring radius = 1)
 function footTexture() {
@@ -228,7 +238,41 @@ export function makeZeppelin(a, rnd) {            // a = half length, along loca
   return g;
 }
 
-const _t = {};
+// ── a Foot Clan hover pod: a dark faceted orb with a red belt, a glowing eye, thrusters underneath and the claw symbol (always facing the camera) ──
+export function makePod(R, rnd) {
+  const g = new THREE.Group();
+  const geo = new THREE.IcosahedronGeometry(R, 1).toNonIndexed(); geo.scale(1, 0.82, 1);
+  const pos = geo.attributes.position, col = [], c1 = new THREE.Color(0x3a4052), c2 = new THREE.Color(0x2b3042), red = new THREE.Color(0xb3141c);
+  for (let i = 0; i < pos.count; i += 3) { const y = (pos.getY(i) + pos.getY(i + 1) + pos.getY(i + 2)) / 3; const c = Math.abs(y + R * 0.02) < R * 0.13 ? red : (i / 3) % 2 ? c1 : c2; for (let q = 0; q < 3; q++) col.push(c.r, c.g, c.b); }
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.add(new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })));
+  const eye = new THREE.Mesh(new THREE.SphereGeometry(R * 0.2, 10, 8), B(0xff4a3a)); eye.position.y = R * 0.82; g.add(eye); g.userData.eye = eye; glowAt(g, 0, R * 0.82, 0, R * 1.5, MAT.glowRed);
+  box(0.25, R * 0.7, 0.25, MAT.steel2, 0, R * 1.1, 0, g);
+  for (const [x, z] of [[-0.45, -0.3], [0.45, -0.3], [0, 0.5]]) glowAt(g, x * R, -R * 0.78, z * R, R * 0.9);
+  const emb = new THREE.Sprite(new THREE.SpriteMaterial({ map: footTexture(), transparent: true })); emb.scale.set(R * 1.15, R * 1.15, 1); g.add(emb); g.userData.emb = emb; g.userData.R = R;
+  return g;
+}
+
+// ── the fortress: a huge dark sphere with a red eye, a ring of spikes and a slowly turning ring (eye faces +z) ──
+const MATF = { spike: new THREE.MeshLambertMaterial({ color: 0x6a6f96, flatShading: true, fog: false }) };
+export function makeDome(R, rnd) {
+  const g = new THREE.Group();
+  const geo = new THREE.IcosahedronGeometry(R, 2).toNonIndexed(), pos = geo.attributes.position, col = [], a = new THREE.Color(0x5a5f86), b = new THREE.Color(0x3a3a62);
+  for (let i = 0; i < pos.count; i += 3) { const n = (Math.sin(i * 1.7) * 0.5 + 0.5), c = a.clone().lerp(b, n); for (let q = 0; q < 3; q++) col.push(c.r, c.g, c.b); }
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.add(new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, fog: false })));
+  const eye = new THREE.Mesh(new THREE.CircleGeometry(R * 0.3, 28), B(0xff3a2a, { fog: false })); eye.position.set(0, R * 0.12, R * 0.985); g.add(eye);
+  const pupil = new THREE.Mesh(new THREE.CircleGeometry(R * 0.12, 20), B(0xfff0d0, { fog: false })); pupil.position.set(0, R * 0.12, R * 0.99 + 0.3); g.add(pupil);
+  glowAt(g, 0, R * 0.12, R * 1.02, R * 1.5, MAT.glowRed);
+  for (let k = 0; k < 14; k++) { const t = k / 14 * 6.2832, sp = new THREE.Mesh(new THREE.ConeGeometry(R * 0.07, R * 0.34, 6), MATF.spike); sp.position.set(Math.sin(t) * R * 1.02, Math.cos(t) * R * 1.02 * 0.0 + (k % 2 ? R * 0.1 : -R * 0.1), Math.cos(t) * R * 1.02); sp.lookAt(Math.sin(t) * R * 3, sp.position.y, Math.cos(t) * R * 3); sp.rotateX(Math.PI / 2); g.add(sp); }
+  const ring = new THREE.Group(); ring.rotation.x = 1.2; ring.rotation.z = 0.35;
+  const tor = new THREE.Mesh(new THREE.TorusGeometry(R * 1.3, R * 0.04, 6, 48), MATF.spike); ring.add(tor);
+  for (let k = 0; k < 10; k++) { const t = k / 10 * 6.2832; glowAt(ring, Math.cos(t) * R * 1.3, Math.sin(t) * R * 1.3, 0, R * 0.14, MAT.glowRed); }
+  g.add(ring); g.userData.ring = ring;
+  return g;
+}
+
+const _t = {}, _bv = new THREE.Vector3();
 export class LegWorld {
   constructor(leg, scene, adoptShip = null) {
     this.leg = leg; this.scene = scene;
@@ -247,6 +291,23 @@ export class LegWorld {
     this.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
   }
 
+  /** a zeppelin standing in a slot, lying along the path so its flank (and the claw symbol) passes by */
+  _zep(st, a, rnd) {
+    const leg = this.leg, g = makeZeppelin(a, rnd);
+    let bs = 0, bd = 1e9; for (let q = 0; q < leg.L; q += 10) { leg.at(q, 0, _t); const d = Math.hypot(_t.x - st.x, _t.z - st.z); if (d < bd) { bd = d; bs = q; } }
+    g.position.set(st.x, st.ty0 + a * 0.1, st.z); g.rotation.y = -leg.hdgAt(bs) + (rnd() - 0.5) * 0.9;
+    (this.balloons || (this.balloons = [])).push({ g, y0: g.position.y, ph: rnd() * 6.28, spin: (rnd() - 0.5) * 0.03 });
+    return g;
+  }
+  /** a carrier standing in a slot (half-length hl), also lying along the path */
+  _carrier(st, hl, rnd) {
+    const leg = this.leg, g = makeCarrier(hl * 0.3, hl, rnd, false);
+    let bs = 0, bd = 1e9; for (let q = 0; q < leg.L; q += 10) { leg.at(q, 0, _t); const d = Math.hypot(_t.x - st.x, _t.z - st.z); if (d < bd) { bd = d; bs = q; } }
+    g.position.set(st.x, st.ty0, st.z); g.rotation.y = -leg.hdgAt(bs) + (rnd() - 0.5) * 0.7;
+    this.rotors.push(...g.userData.rotors); this.thrusters.push(...g.userData.thrusters);
+    return g;
+  }
+
   _structs() {
     const leg = this.leg;
     for (const st of leg.structs) {
@@ -260,12 +321,22 @@ export class LegWorld {
         this.rotors.push(...g.userData.rotors); this.thrusters.push(...g.userData.thrusters);
         if (st.raid) this._raidKit(st, g, rnd);
         if (st.targets) this._deckTargets(st, g);
+      } else if (st.kind === 'fleet') {
+        g = makeCarrier(st.hx, st.hl, rnd, false); g.position.set(st.x, st.ty0, st.z); g.rotation.y = st.yaw;
+        this.rotors.push(...g.userData.rotors); this.thrusters.push(...g.userData.thrusters);
+      } else if (st.kind === 'pod') {                    // a small slot beside the lane: a small zeppelin or a small ship
+        const v = (st.seed || 0) % 10;
+        g = v < 5 ? this._zep(st, clamp(st.r * 2.4, 15, 22), rnd) : this._carrier(st, clamp(st.r * 4, 24, 36), rnd);
+      } else if (st.kind === 'dome') {
+        g = makeDome(st.r, rnd); g.position.set(st.x, st.ty0, st.z);
+        leg.at(st.s, 0, _t); g.rotation.y = Math.atan2(_t.x - st.x, _t.z - st.z);          // the eye looks at the lane
+        (this.balloons || (this.balloons = [])).push({ g, y0: st.ty0, ph: 0, spin: 0, amp: 0.6 });
       } else {
-        if (ZEPPELINS && (st.seed || 0) % 2 === 0) {     // (parked) half the floating islands are Foot Clan zeppelins instead
-          const a = clamp(st.r * 1.5, 22, 36); g = makeZeppelin(a, rnd);
-          let bs = 0, bd = 1e9; for (let q = 0; q < leg.L; q += 10) { leg.at(q, 0, _t); const d = Math.hypot(_t.x - st.x, _t.z - st.z); if (d < bd) { bd = d; bs = q; } }
-          g.position.set(st.x, st.ty0 + a * 0.1, st.z); g.rotation.y = -leg.hdgAt(bs) + (rnd() - 0.5) * 0.9;          // lying along the path, so its flank (and the symbol) passes by
-          (this.balloons || (this.balloons = [])).push({ g, y0: g.position.y, ph: rnd() * 6.28, spin: (rnd() - 0.5) * 0.03 });
+        const v = (st.seed || 0) % 10;                   // what stands in a near slot: 20% island, 40% zeppelin, 40% ship (the huge far ones stay islands)
+        if (ZEPPELINS && !st.far && v >= 2 && v < 6) {
+          g = this._zep(st, clamp(st.r * 1.5, 22, 36), rnd);
+        } else if (!st.far && v >= 6) {
+          g = this._carrier(st, clamp(st.r * 1.7, 28, 62), rnd);
         } else {
           g = makeIsland(st.r, rnd);
           g.position.set(st.x, st.ty0, st.z); g.rotation.y = rnd() * 6;
@@ -412,7 +483,13 @@ export class LegWorld {
 
   update(dt, t, s = 0, edge = 0) {
     if (this.tubeMats) for (const m of this.tubeMats) { m.uniforms.uS.value = s; m.uniforms.uEdge.value = edge; m.uniforms.uK.value = this.tubeK === undefined ? 1 : this.tubeK; }
-    if (this.balloons) for (const b of this.balloons) { b.g.position.y = b.y0 + Math.sin(t * 0.5 + b.ph) * 1.1; b.g.rotation.y += dt * b.spin; for (const pr of b.g.userData.props) pr.rotation.z += dt * 30; }
+    if (this.balloons) for (const b of this.balloons) {
+      const u = b.g.userData; b.g.position.y = b.y0 + Math.sin(t * 0.5 + b.ph) * (b.amp || 1.1); b.g.rotation.y += dt * b.spin;
+      if (u.props) for (const pr of u.props) pr.rotation.z += dt * 30;
+      if (u.ring) u.ring.rotation.y += dt * 0.12;
+      if (u.eye) u.eye.scale.setScalar(1 + Math.sin(t * 3 + b.ph) * 0.18);
+      if (u.emb && this.cam) { const R = u.R; _bv.copy(this.cam.position); b.g.worldToLocal(_bv); _bv.normalize().multiplyScalar(R * 1.05); u.emb.position.copy(_bv); }
+    }
     for (const th of this.thrusters) { const k = 1 + Math.sin(t * 17 + th.position.z * 0.7 + th.position.x) * 0.07; th.material.opacity = 0.85 + (k - 1) * 1.5; }
     for (const gt of this.gates || []) { gt.spin.rotation.z += dt * 1.6; gt.mesh.children[0].rotation.z -= dt * 0.5; }
     for (let i = 0; i < this.rotors.length; i++) this.rotors[i].rotation.y += dt * 11;

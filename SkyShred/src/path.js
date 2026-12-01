@@ -15,6 +15,7 @@ export const DECK_W = 15;
 export const LAND_Z = 8;           // the touchdown point sits this far in front of the landing deck's rear section
 export const TUBE_R = 46;            // the lane is a tube: sliding sideways rides up its wall (a circle of this radius)
 const CLEAR = { dive: 90, rings: 62, fight: 48, drop: 26, raid: 44, skim: 46, chase: 48, gate: 46, skate: 64, plunge: 52, diveout: 50, pullup: 38 };   // how far under the tube's bottom the ground is
+const PODS = true, DOME = false;   // PODS = the small slots along the sides (filled with small zeppelins or ships in world.js); DOME = the fortress, parked
 export const CHASE_FEATURE = false;   // pilots on your tail + the loop power-up: paused for now (code kept)
 export const DS = 2;               // table step, metres
 export const LAT_MAX = 30;         // how far either side of the centreline the glider may go (a soft edge, see main.js)
@@ -268,7 +269,7 @@ export class Leg {
       }
     }
     // peaceful islands to the sides
-    const gapOf = { dense: 80, sparse: 135, sparse2: 190, none: 1e9 };
+    const gapOf = { dense: 80, sparse: 135, sparse2: 190, none: 1e9 };      // the old spacing is back; what stands in each slot is chosen in world.js (zeppelins and ships mostly, islands less)
     for (let s = -120; s < this.L + 160; s += 0) {
       const sec = this._secAt(clamp(s, 0, this.L));
       s += (gapOf[sec.scen] || 135) * (0.6 + rnd() * 0.8);
@@ -282,7 +283,7 @@ export class Leg {
       out.push({ kind: 'island', r: ext, x: tmp.x, z: tmp.z, ty0: ty, yaw: 0, kz: 0, seed: Math.floor(rnd() * 1e6) });
     }
     // a few huge ones far off, for scale and depth
-    for (let i = 0; i < 9; i++) {
+    for (let i = 0; i < 6; i++) {
       const s = rnd() * (this.L + 200) - 80, sy = clamp(s, 0, this.L), side = i % 2 ? 1 : -1;
       const ext = 46 + rnd() * 50;
       this.at(s, side * (240 + rnd() * 260), tmp);
@@ -291,6 +292,25 @@ export class Leg {
       if (this.groundAt(tmp.x, tmp.z) > ty - ext * 1.7 - 4) continue;
       out.push({ kind: 'island', r: ext, x: tmp.x, z: tmp.z, ty0: ty, yaw: 0, kz: 0, seed: Math.floor(rnd() * 1e6), far: true });
     }
+    // big carriers far off to the sides, lying along the path: ships in the distance for scale and depth
+    for (let s = 120; s < this.L + 100; s += 230 + rnd() * 200) {
+      const side = (Math.floor(s / 380) % 2) ? 1 : -1, lat = side * (230 + rnd() * 260); this.at(s, lat, tmp);
+      const ty = this.pathYAt(clamp(s, 0, this.L)) + (rnd() - 0.45) * 90, hx = 18 + rnd() * 8, hl = 70 + rnd() * 30;
+      if (this.groundAt(tmp.x, tmp.z) > ty - 40) continue;
+      out.push({ kind: 'fleet', hx, hl, x: tmp.x, z: tmp.z, ty0: ty, yaw: -this.hdgAt(clamp(s, 0, this.L)) + (rnd() - 0.5) * 0.4, kz: 0, seed: Math.floor(rnd() * 1e6), s });
+    }
+    // Foot Clan hover pods along both sides of the lane: small, round, a glowing eye, the claw symbol
+    for (let s = -40; PODS && s < this.L + 100;) {
+      s += 130 * (0.6 + rnd() * 0.9);
+      const sec = this._secAt(clamp(s, 0, this.L)); if (sec.skate) continue;
+      const side = rnd() > 0.5 ? 1 : -1, r = 6 + rnd() * 3, lat = side * (40 + rnd() * 75);
+      this.at(s, lat, tmp); const ty = this.pathYAt(clamp(s, 0, this.L)) + (rnd() - 0.35) * 42;
+      if (this.groundAt(tmp.x, tmp.z) > ty - r * 2 - 6) continue;
+      out.push({ kind: 'pod', r, x: tmp.x, z: tmp.z, ty0: ty, yaw: 0, kz: 0, seed: Math.floor(rnd() * 1e6) });
+    }
+    // one giant Technodrome-style fortress far off to one side of each leg: a landmark to fly towards
+    if (DOME) { const s = this.L * (0.38 + rnd() * 0.25), side = rnd() > 0.5 ? 1 : -1, r = 95 + rnd() * 20; this.at(s, side * (560 + rnd() * 120), tmp);
+      out.push({ kind: 'dome', r, x: tmp.x, z: tmp.z, ty0: this.pathYAt(clamp(s, 0, this.L)) + 60 + rnd() * 40, yaw: 0, kz: 0, seed: Math.floor(rnd() * 1e6), s }); }
     // floating islands all around the closing plunge, so the dive reads as speed
     const pl = this.sections[this.sections.length - 1];
     if (pl.kind === 'plunge') {
