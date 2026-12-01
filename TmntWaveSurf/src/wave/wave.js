@@ -330,10 +330,19 @@ export function createWave(canvas) {
         }
         // right-to-left flow: slow at the crest, fast at the trough (multiplier on the base scroll)
         float u = vW.x + uScroll*1.1;
-        float row = floor(t*38.), tq = (row+0.5)/38.;
-        float uq = vW.x + uScroll*mix(4.6, 1.1, pow(smoothstep(0.03, 0.85, tq), 1.5));
-        // horizontal streaks that scroll (sells speed)
-        float st = vn(vec2(uq*mix(0.18,0.35,tq), t*38.));
+        // horizontal streaks that scroll (sells speed). The speed varies smoothly down the face
+        // (fast at the trough). It used to be quantised into 38 rows, each scrolling at its own
+        // speed, which tore every band into blocky stair-steps at the row seams ("pixelation").
+        // Continuous speed would shear the pattern without limit as uScroll grows, so use two
+        // flow layers that reset half a period apart and crossfade (standard flow-map trick):
+        // the shear never exceeds one short period and there are no seams.
+        float sp = mix(4.6, 1.1, pow(smoothstep(0.03, 0.85, t), 1.5)), kq = mix(0.18,0.35,t);
+        const float FP = 12.;
+        float c1 = uScroll/FP, c2 = c1 + 0.5, p1 = fract(c1), p2 = fract(c2);
+        float n1 = vn(vec2((vW.x + p1*FP*sp)*kq + 37.*floor(c1), t*38.));
+        float n2 = vn(vec2((vW.x + p2*FP*sp)*kq + 53.*floor(c2), t*38.));
+        float fw = abs(2.*p1 - 1.);                                   // layer 1 is invisible as it resets
+        float st = 0.5 + (mix(n1, n2, fw) - 0.5) / sqrt(fw*fw + (1.-fw)*(1.-fw));   // keep contrast through the blend
         col = mix(col, lite, step(0.83, st)*step(t,0.6)*0.7);
         // thin speed streaks on the lower face
         float srow = floor(t*120.); float sr = fract(sin(srow*12.9898)*43758.5453);
@@ -341,7 +350,9 @@ export function createWave(canvas) {
         float sxx = fract(uqs*0.045 + sr*13.);
         col = mix(col, mix(lite, vec3(1.), 0.4), step(0.78, sr)*step(sxx, 0.25)*smoothstep(0.5, 0.1, t)*step(0.02,t));
         // foam flecks whipping past
-        vec2 fg = vec2(uqs*0.9, t*55.); vec2 fcell = floor(fg), ff = fract(fg)-0.5;
+        float frow = floor(t*55.);   // flecks scroll by THEIR row: on the 120-row streak speeds a fleck straddled two rows and tore in half
+        float uqf = vW.x + uScroll*mix(5.0, 1.2, pow(smoothstep(0.03, 0.85, (frow+0.5)/55.), 1.5));
+        vec2 fg = vec2(uqf*0.9, t*55.); vec2 fcell = floor(fg), ff = fract(fg)-0.5;
         float fleck = step(length(ff*vec2(0.5,2.2)), 0.3)*step(0.88, h21(fcell+17.))*smoothstep(0.45,0.08,t);
         col = mix(col, vec3(0.95,0.99,0.96), fleck);
         // lip foam: noise threshold, grows with stage
