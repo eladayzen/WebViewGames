@@ -367,6 +367,7 @@ function updateGlide(dt, lean) {
     if (SKT.state === 'in') {
       const u = clamp((G.s - SKT.gate.s) / (K.s0 - SKT.gate.s), 0, 1), drop = deckY - flyY;
       y = flyY + drop * Math.pow(u, 2.3); SKT.dyds = drop * 2.3 * Math.pow(u, 1.3) / (K.s0 - SKT.gate.s);      // an ease-IN dive: it gets steeper the closer he is
+      if (!SKT.spin && (K.s0 - G.s) < G.v * 0.6) { SKT.spin = true; rider.startFlip(0.58); G.fovKick = Math.max(G.fovKick, 8); }      // a forward somersault through the last half second: the gear transforms mid-flip, he lands upright
       if (!SKT.flip && (K.s0 - G.s) < G.v * 0.28) { SKT.flip = true; rider.setMode('skate'); G.fovKick = Math.max(G.fovKick, 6); }       // the gear transforms as the deck rushes up
       if (G.s >= K.s0) {            // TOUCHDOWN
         SKT.state = 'ride'; SKT.t = 0; SKT.dyds = 0; if (!SKT.flip) { SKT.flip = true; rider.setMode('skate'); }

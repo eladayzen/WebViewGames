@@ -263,6 +263,8 @@ export class Rider {
 
   handWorld(out) { return this.hand ? this.hand.getWorldPosition(out) : out.copy(this.root.position); }
 
+  startFlip(dur = 0.55) { this.flip = { t: 0, dur }; }
+
   /** mode: 'run' | 'glide'. d = wing deploy target */
   setMode(mode) {
     this.mode = mode;
@@ -285,6 +287,8 @@ export class Rider {
     this.pivot.rotation.set(0, 0, 0);
     this.pivot.rotation.x = -Math.PI / 2 * p + pose.pitch * p;
     this.pivot.rotation.z = pose.roll * p;
+    // the landing flip: a full forward somersault about the hips, finishing upright at touchdown (flip = { t, dur })
+    if (this.flip) { const f = this.flip; f.t += dt; const k = clamp(f.t / f.dur, 0, 1), e = k * k * (3 - 2 * k); this.pivot.rotation.x -= Math.PI * 2 * e; if (f.t >= f.dur) this.flip = null; }
     // animation: glide uses the air pose, run uses the run cycle (unless an attack / roll is playing)
     if (!this.attackOn) {
       if (this.mode === 'glide') this.fade(this.actions.air, 0.2);
