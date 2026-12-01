@@ -43,6 +43,17 @@
         (function nativeLoop() { nativeRAF(function () { window.__pumpFrames(); nativeLoop(); }); })();
       })();
     </script>
+    <script>
+      // ABILITY SHOWCASE (1 Dec): ?showcase=1 is a preset for showing off every turtle ability, with nothing saved: every ability at its cap
+      // (the turtle allies Leo, Mikey and Donnie included), a hard-to-kill Raph, every enemy type in one big room, no pick screens.
+      // It reuses the test-room switches (kit, php, pool, budget, fresh, choice). Expanded before the game's modules read the URL.
+      (function () {
+        var q = new URLSearchParams(location.search);
+        if (q.get('showcase') && !q.get('kit')) {
+          location.replace(location.pathname + '?showcase=1&kit=max&php=500&pool=all&budget=70&fresh=1&level=1&room=1&choice=off');
+        }
+      })();
+    </script>
     <title>Loading</title>
     <link rel="stylesheet" href="/src/style.css" />
     <!-- the comic-night look (docs/STYLE_DNA.md): a pure reskin, delete this one line to get the old look back -->
