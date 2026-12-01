@@ -23,10 +23,13 @@ import { createBuild, ABILITIES } from './abilities.js';
 
 // ?kit=max starts the run with EVERY ability at its cap, to see them all working at once.
 const kitParam = () => (typeof location !== 'undefined' ? new URLSearchParams(location.search).get('kit') : null);
-const kitMax = () => kitParam() === 'max' || kitParam() === 'allies';
+const kitMax = () => ['max', 'allies', 'showcase'].includes(kitParam());
+// ?kit=showcase: the three turtle allies at base level, double daggers and two spinning blades. A modest build, to feel the main vibe without the mess.
+const SHOWCASE_KIT = { leo: 1, mikey: 1, donnie: 1, multi: 1, orbit: 2 };
 // ?kit=allies is ONLY the turtle allies -- no stat upgrades -- to judge them on their own.
 const maxBuild = () => {
   const b = createBuild();
+  if (kitParam() === 'showcase') { for (const k of Object.keys(SHOWCASE_KIT)) b[k] = SHOWCASE_KIT[k]; return b; }
   for (const k of Object.keys(ABILITIES)) if (kitParam() === 'allies') { if (['leo', 'mikey', 'donnie'].includes(k)) b[k] = 1; }       // base level: judge the timers as a new player sees them
     else b[k] = ABILITIES[k].max;
   return b;

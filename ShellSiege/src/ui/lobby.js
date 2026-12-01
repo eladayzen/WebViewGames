@@ -166,7 +166,7 @@ export function showTitle() {
     `<div class="tt-text"><div class="tt-name"><span data-t="SHELLSIEGE">SHELLSIEGE</span></div><div class="tt-sub">TIME BREAK</div>` +
     `<div class="tt-comm"><img src="ui/head-donnie.png" alt=""><div><b>DONNIE // COMM</b><span>Raph, the time machine is online. Ready to break in?</span></div></div>` +
     `<button id="tt-go" type="button">ENTER THE TECHNODROME</button><div class="tt-hint">TAP TO START</div>` +
-    `<a class="tt-show" href="?showcase=1">ABILITY SHOWCASE</a></div></div>`;      // every turtle ability at once, nothing saved
+    (import.meta.env.DEV ? `<a class="tt-show" href="?showcase=1">ABILITY SHOWCASE</a>` : '') + '</div></div>';      // dev server only: never in the build
   return new Promise((resolve) => {
     root.querySelector('#tt-go').addEventListener('click', () => { closeRoot(root); resolve(); });
   });
