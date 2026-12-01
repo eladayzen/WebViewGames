@@ -190,6 +190,44 @@ export function makeIsland(r, rnd) {
   return g;
 }
 
+// ── a Foot Clan zeppelin: a long dark hull with a red belt and nose, tail fins, a gondola with engines, and the clan's claw symbol on both sides ──
+const ZEPPELINS = false;   // parked 1 Dec: Elad liked the look and the symbol but not how it plays in the scene; code kept
+let _footTex = null;
+const CLAW = [[-0.005, -0.71], [-0.238, -0.031], [-0.311, 0.0], [-0.373, -0.114], [-0.378, -0.295], [-0.321, -0.461], [-0.549, -0.145], [-0.668, 0.207], [0, 0.71], [0.663, 0.202], [0.534, -0.166], [0.316, -0.461], [0.373, -0.295], [0.368, -0.114], [0.306, 0], [0.233, -0.031]];   // the symbol's claw, traced into code (ring radius = 1)
+function footTexture() {
+  if (_footTex) return _footTex;
+  const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'), S = 120, X = (v) => 128 + v * S;
+  g.fillStyle = 'rgba(14,10,18,0.55)'; g.beginPath(); g.arc(128, 128, S * 0.95, 0, 6.2832); g.fill();
+  g.strokeStyle = '#d3141c'; g.lineWidth = S * 0.085; g.beginPath(); g.arc(128, 128, S * 0.93, 0, 6.2832); g.stroke();
+  g.fillStyle = '#d3141c'; g.beginPath(); CLAW.forEach(([x, y], k) => (k ? g.lineTo(X(x), X(y)) : g.moveTo(X(x), X(y)))); g.closePath(); g.fill();
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; _footTex = t; return t;
+}
+export function makeZeppelin(a, rnd) {            // a = half length, along local z
+  const g = new THREE.Group(), b = a * 0.3;
+  const geo = new THREE.SphereGeometry(1, 18, 10).toNonIndexed(); geo.scale(b, b, a);
+  const pos = geo.attributes.position, col = [], hull = new THREE.Color(0x3a4052), hull2 = new THREE.Color(0x30364a), red = new THREE.Color(0xb3141c), dark = new THREE.Color(0x1d1f2b);
+  for (let i = 0; i < pos.count; i += 3) {
+    const z = (pos.getZ(i) + pos.getZ(i + 1) + pos.getZ(i + 2)) / 3 / a, x = (pos.getX(i) + pos.getX(i + 1) + pos.getX(i + 2)) / 3, y = (pos.getY(i) + pos.getY(i + 1) + pos.getY(i + 2)) / 3;
+    const belt = Math.abs(z + 0.28) < 0.07, nose = z < -0.82, k = Math.floor(((Math.atan2(y, x) / 6.2832 + 1) % 1) * 18);
+    const c = belt || nose ? red : y < -b * 0.55 ? dark : (k % 2 ? hull2 : hull);
+    for (let q = 0; q < 3; q++) col.push(c.r, c.g, c.b);
+  }
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.add(new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })));
+  // symbol on both flanks
+  const emb = new THREE.MeshBasicMaterial({ map: footTexture(), transparent: true, depthWrite: false });
+  for (const sx of [-1, 1]) { const m = new THREE.Mesh(new THREE.CircleGeometry(b * 0.78, 28), emb); m.position.set(sx * (b * 0.93), b * 0.05, a * 0.12); m.rotation.y = sx * Math.PI / 2; g.add(m); }
+  // tail fins (cross) and a gondola with engines
+  const fz = a * 0.78;
+  for (const [rx, ry, w, h] of [[0, 1, 0.5, b * 1.5], [0, -1, 0.5, b * 1.2], [1, 0, b * 1.5, 0.5], [-1, 0, b * 1.5, 0.5]]) { const f = box(w, h, a * 0.22, MAT.hull, rx * (w > 1 ? w * 0.55 : 0), ry * (h > 1 ? h * 0.55 : 0), fz, g); }
+  box(b * 1.5, b * 0.2, a * 0.27, MAT.red, 0, b * 1.0, fz, g);
+  const gy = -b * 1.12; box(b * 0.62, b * 0.34, a * 0.34, MAT.hull, 0, gy, -a * 0.1, g); box(b * 0.66, b * 0.12, a * 0.3, MAT.win, 0, gy + b * 0.05, -a * 0.1, g);
+  g.userData.props = [];
+  for (const sx of [-1, 1]) { box(0.5, 0.5, a * 0.1, MAT.steel2, sx * b * 0.55, gy, a * 0.1, g); const pr = box(b * 0.95, 0.12, 0.12, MAT.steel2, sx * b * 0.55, gy, a * 0.1 + a * 0.06, g); g.userData.props.push(pr); glowAt(g, sx * b * 0.55, gy, a * 0.1 - a * 0.07, b * 0.4, MAT.glowRed); }
+  glowAt(g, 0, b * 0.5, -a * 1.0, b * 0.9, MAT.glowRed);
+  return g;
+}
+
 const _t = {};
 export class LegWorld {
   constructor(leg, scene, adoptShip = null) {
@@ -223,8 +261,15 @@ export class LegWorld {
         if (st.raid) this._raidKit(st, g, rnd);
         if (st.targets) this._deckTargets(st, g);
       } else {
-        g = makeIsland(st.r, rnd);
-        g.position.set(st.x, st.ty0, st.z); g.rotation.y = rnd() * 6;
+        if (ZEPPELINS && (st.seed || 0) % 2 === 0) {     // (parked) half the floating islands are Foot Clan zeppelins instead
+          const a = clamp(st.r * 1.5, 22, 36); g = makeZeppelin(a, rnd);
+          let bs = 0, bd = 1e9; for (let q = 0; q < leg.L; q += 10) { leg.at(q, 0, _t); const d = Math.hypot(_t.x - st.x, _t.z - st.z); if (d < bd) { bd = d; bs = q; } }
+          g.position.set(st.x, st.ty0 + a * 0.1, st.z); g.rotation.y = -leg.hdgAt(bs) + (rnd() - 0.5) * 0.9;          // lying along the path, so its flank (and the symbol) passes by
+          (this.balloons || (this.balloons = [])).push({ g, y0: g.position.y, ph: rnd() * 6.28, spin: (rnd() - 0.5) * 0.03 });
+        } else {
+          g = makeIsland(st.r, rnd);
+          g.position.set(st.x, st.ty0, st.z); g.rotation.y = rnd() * 6;
+        }
       }
       st.group = g;
       this.group.add(g);
@@ -367,6 +412,7 @@ export class LegWorld {
 
   update(dt, t, s = 0, edge = 0) {
     if (this.tubeMats) for (const m of this.tubeMats) { m.uniforms.uS.value = s; m.uniforms.uEdge.value = edge; m.uniforms.uK.value = this.tubeK === undefined ? 1 : this.tubeK; }
+    if (this.balloons) for (const b of this.balloons) { b.g.position.y = b.y0 + Math.sin(t * 0.5 + b.ph) * 1.1; b.g.rotation.y += dt * b.spin; for (const pr of b.g.userData.props) pr.rotation.z += dt * 30; }
     for (const th of this.thrusters) { const k = 1 + Math.sin(t * 17 + th.position.z * 0.7 + th.position.x) * 0.07; th.material.opacity = 0.85 + (k - 1) * 1.5; }
     for (const gt of this.gates || []) { gt.spin.rotation.z += dt * 1.6; gt.mesh.children[0].rotation.z -= dt * 0.5; }
     for (let i = 0; i < this.rotors.length; i++) this.rotors[i].rotation.y += dt * 11;

@@ -269,7 +269,7 @@ export class Rider {
   setMode(mode) {
     this.mode = mode;
     this.deployTarget = mode === 'glide' ? 1 : 0;
-    this.staff.visible = mode === 'run';
+    this.staff.visible = mode === 'run' || mode === 'skate';      // the bo staff comes out when he is on the ground or on the board
   }
 
   /** pose: { yaw, pitch, roll } */
