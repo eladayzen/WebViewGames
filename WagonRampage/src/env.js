@@ -7,6 +7,7 @@
 //   neon   colours of the four shopfront neon spills
 //   tint   multipliers on the existing textures: upper floors, shopfronts, towers, road, sidewalk,
 //          window glow, neon signs, paint (centre / edge lines), the ground plane under it all
+//   weather  'rain' | 'embers' (optional; one object that follows the camera, see Weather in fx.js)
 //   kit    the shape of the street: floors, widths, gaps, props, lamp spacing, backdrop
 //
 // Level 1 is the original Midtown night: empty look overrides, kit defaults.
@@ -61,6 +62,7 @@ export const ENVS = {
   // 3 SAVE APRIL: a rain-soaked Chinatown. Narrow low shopfronts, red lanterns, glossy road.
   3: {
     name: 'Chinatown rain',
+    weather: 'rain',
     look: {
       exposure: 1.7, saturation: 1.2, contrast: 1.0, vignette: 0.7,
       bloomStrength: 0.85, bloomRadius: 0.8, bloomThreshold: 1.0,
@@ -97,6 +99,7 @@ export const ENVS = {
   // 5 BOSS RUN: the Foot Clan's district. Red sky, black towers, banners and spikes.
   5: {
     name: 'Foot Clan district',
+    weather: 'embers',
     look: {
       exposure: 1.5, saturation: 1.15, contrast: 1.1, vignette: 0.8,
       bloomStrength: 0.95, bloomRadius: 0.9, bloomThreshold: 1.0,

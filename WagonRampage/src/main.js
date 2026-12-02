@@ -11,7 +11,7 @@ import { World, HW, FAC, LANES, FORK_MID, path, pointAt, frameAt, yawAt, forkPoi
 import { Car, KINDS, FOOT_LOOK, loadCarModels } from './cars.js';
 import { envFor } from './env.js';
 import { Backdrop } from './backdrop.js';
-import { FX } from './fx.js';
+import { FX, Weather } from './fx.js';
 import { Audio } from './audio.js';
 import { Input } from './input.js';
 import { devPanelWanted, loadSavedLook, buildDevPanel } from './devpanel.js';
@@ -270,7 +270,7 @@ function render() {
 }
 
 const sunOff = new THREE.Vector3(-22, 40, 12);
-let backdrop, devGui;
+let backdrop, devGui, weather;
 // The place a level happens in (env.js): look overrides, sky + fog, lamp and neon colours, tints
 // and the street kit. Called at level start BEFORE world.reset(), so the new street is built in it.
 function applyEnv(n) {
@@ -282,6 +282,7 @@ function applyEnv(n) {
   NEON_COLS.splice(0, NEON_COLS.length, ...env.neon);
   if (world) world.setEnv(env);
   if (backdrop) backdrop.set(env.kit.backdrop, env.sky, LV && LV.dist);
+  if (weather) weather.set(env.weather || null);
   applyLook();
   if (devGui) devGui.controllersRecursive().forEach((c) => c.updateDisplay());
 }
@@ -346,6 +347,8 @@ const input = new Input(canvas);
   for (const k of ['raph', 'leo', 'mike', 'donnie', 'saws', 'shield', 'nitro', 'harpoon']) { headTex[k] = await tl.loadAsync(`/ui/${k}.webp`); headTex[k].colorSpace = THREE.SRGBColorSpace; }
   world = new World(stage, tex);
   fx = new FX(stage);
+  weather = new Weather(stage);
+  weather.set(G.env && G.env.weather || null);
   models = await loadCarModels();
   player = new Car('wagon', models.wagon, stage);
   for (let i = 0; i < 5; i++) enemies.push(new Car('racer', models.racer, stage));
@@ -2345,6 +2348,7 @@ function step(dt, realDt) {
     if (Math.random() < dt * 9) fx.steam(v.pos);
   }
   fx.update(dt);
+  if (weather) weather.update(realDt, camera);
   G.shake = Math.max(0, G.shake - realDt * 2.2);
   flashV = Math.max(0, flashV - realDt * 3);
   $('flash').style.opacity = flashV.toFixed(2);

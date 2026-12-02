@@ -104,6 +104,62 @@ class Debris {
   }
 }
 
+// Weather: one object that follows the camera. 'rain' = a field of thin streaks (one LineSegments),
+// 'embers' = slow glowing sparks drifting up (one Points). Positions wrap inside a box around the
+// camera, so the cost is fixed and nothing is ever spawned or freed.
+const RAIN_N = 700, EMBER_N = 170, BOX = 22, TALL = 20;
+export class Weather {
+  constructor(scene) {
+    this.kind = null;
+    const rp = new Float32Array(RAIN_N * 6);
+    this.rx = new Float32Array(RAIN_N * 3);
+    for (let i = 0; i < RAIN_N; i++) { this.rx[i * 3] = Math.random(); this.rx[i * 3 + 1] = Math.random(); this.rx[i * 3 + 2] = Math.random(); }
+    const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.BufferAttribute(rp, 3));
+    this.rain = new THREE.LineSegments(rg, new THREE.LineBasicMaterial({ color: 0xa8c8d8, transparent: true, opacity: 0.32, depthWrite: false, fog: false }));
+    this.rain.frustumCulled = false; this.rain.visible = false; scene.add(this.rain);
+    const ep = new Float32Array(EMBER_N * 3), ec = new Float32Array(EMBER_N * 4), es = new Float32Array(EMBER_N);
+    this.ex = new Float32Array(EMBER_N * 4);
+    for (let i = 0; i < EMBER_N; i++) {
+      this.ex.set([Math.random(), Math.random(), Math.random(), Math.random() * 6.28], i * 4);
+      ec.set([2.2, 0.8 + Math.random() * 0.6, 0.25, 0.7 + Math.random() * 0.3], i * 4); es[i] = 0.3 + Math.random() * 0.45;
+    }
+    const eg = new THREE.BufferGeometry();
+    eg.setAttribute('position', new THREE.BufferAttribute(ep, 3)); eg.setAttribute('col', new THREE.BufferAttribute(ec, 4)); eg.setAttribute('size', new THREE.BufferAttribute(es, 1));
+    this.embers = new THREE.Points(eg, new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+    this.embers.frustumCulled = false; this.embers.visible = false; scene.add(this.embers);
+    this.t = 0;
+  }
+  set(kind) { this.kind = kind; this.rain.visible = kind === 'rain'; this.embers.visible = kind === 'embers'; }
+  update(dt, cam) {
+    if (!this.kind) return;
+    this.t += dt;
+    const cx = cam.position.x, cy = cam.position.y, cz = cam.position.z;
+    // wrap a unit value u (advanced by `d`) into [0,1)
+    const wrap = (u) => u - Math.floor(u);
+    if (this.kind === 'rain') {
+      const p = this.rain.geometry.attributes.position.array, r = this.rx;
+      for (let i = 0; i < RAIN_N; i++) {
+        r[i * 3 + 1] = wrap(r[i * 3 + 1] - dt * (30 + (i % 7) * 2) / TALL);
+        const x = cx + (r[i * 3] - 0.5) * BOX * 2, y = r[i * 3 + 1] * TALL, z = cz + (r[i * 3 + 2] - 0.5) * BOX * 2.4 - 6;
+        p[i * 6] = x; p[i * 6 + 1] = y + 0.9; p[i * 6 + 2] = z;
+        p[i * 6 + 3] = x - 0.1; p[i * 6 + 4] = y; p[i * 6 + 5] = z;
+      }
+      this.rain.geometry.attributes.position.needsUpdate = true;
+    } else {
+      const g = this.embers.geometry, p = g.attributes.position.array, c = g.attributes.col.array, e = this.ex;
+      for (let i = 0; i < EMBER_N; i++) {
+        e[i * 4 + 1] = wrap(e[i * 4 + 1] + dt * (1.6 + (i % 5) * 0.4) / TALL);
+        const k = e[i * 4 + 1], ph = e[i * 4 + 3];
+        p[i * 3] = cx + (e[i * 4] - 0.5) * BOX * 2 + Math.sin(this.t * 0.9 + ph) * 1.2;
+        p[i * 3 + 1] = k * TALL * 0.8;
+        p[i * 3 + 2] = cz + (e[i * 4 + 2] - 0.5) * BOX * 2.4 - 6 + Math.cos(this.t * 0.7 + ph) * 1.2;
+        c[i * 4 + 3] = Math.sin(k * Math.PI) * (0.6 + 0.4 * Math.sin(this.t * 5 + ph));
+      }
+      g.attributes.position.needsUpdate = g.attributes.col.needsUpdate = true;
+    }
+  }
+}
+
 const C = (h) => new THREE.Color(h);
 const rnd = (a) => (Math.random() - 0.5) * a;
 const _p = new THREE.Vector3(), _v = new THREE.Vector3();

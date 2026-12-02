@@ -93,6 +93,9 @@ textures were generated. The traps:
   rebuilds identically after a fork. Don't add `Math.random()` to world generation.
 - Foot cars must stay readable in each place: `footRim`, `footRimColor` and the car tints are part of
   levels 5 and 6's `look`.
+- Weather: `weather: 'rain' | 'embers'` on an env entry (level 3 rain, level 5 embers). `Weather` in
+  `src/fx.js` is one `LineSegments` or one `Points` that wraps inside a box around the camera, so the
+  cost is fixed (measured: no frame-time change, 16.9 / 18.2 ms headless vs 16.4 on level 1).
 - `?env=N` forces environment N on any level (screenshots, tuning). The dev panel edits the current
   level's values; "Copy values (JSON)" gives numbers to paste into that level's entry.
 - Technodrome: fixed at the goal's world position, drawn at 460 m and scaled to its true angular
