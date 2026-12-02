@@ -355,6 +355,7 @@ export function createScene(canvas, world, runner) {
   const playBoards = pool(spriteMat(tex.billboard));
   const playProps = pool(spriteMat(tex.props, DIMROOF));
   const foes = pool(spriteMat(tex.foot));
+  const foeEyes = [], foeEyeMat = new THREE.MeshBasicMaterial({ map: neonTex, color: 0xff2020, transparent: true, opacity: 1, depthWrite: false, fog: false, blending: THREE.AdditiveBlending });
   const foeGlows = [], foeGlowMat = new THREE.MeshBasicMaterial({ map: neonTex, color: 0xff5a2a, transparent: true, opacity: 1.0, depthWrite: false, fog: false, blending: THREE.AdditiveBlending });
 
   // ---------------------------------------------------------------- hazards
@@ -451,11 +452,18 @@ export function createScene(canvas, world, runner) {
   // DOWN to whatever is below (the roof or the next floor), a guard rail at the back. The ones that MOVE are
   // construction hoists, and look unmistakably different: yellow guide masts, a hazard-striped edge, cables from a
   // top beam, and a blinking orange beacon.
-  const deckTex = canvasTex(128, 64, (g, w, h) => {
-    g.fillStyle = '#4a3446'; g.fillRect(0, 0, w, h);
-    ['#6c5048', '#5c4440', '#74564c', '#624a44'].forEach((c, i) => { g.fillStyle = c; g.fillRect(0, i * 16 + 1, w, 14); g.fillStyle = '#1c1020'; g.fillRect(0, i * 16, w, 1.5); });
-    g.fillStyle = 'rgba(20,10,20,0.5)'; for (let k = 0; k < 14; k++) g.fillRect(Math.random() * w, Math.random() * h, 5 + Math.random() * 8, 1);
-    g.fillStyle = '#150c18'; g.fillRect(41, 0, 1.5, h); g.fillRect(105, 0, 1.5, h);
+  const deckTex = canvasTex(128, 64, (g, w, h) => {            // WOOD planks: warm boards, grain, knots, nails
+    g.fillStyle = '#2a170c'; g.fillRect(0, 0, w, h);
+    const tones = ['#9b6a3b', '#8a5a30', '#a7743f', '#946336'];
+    tones.forEach((c, i) => {
+      const y = i * 16; g.fillStyle = c; g.fillRect(0, y + 1, w, 14);
+      g.fillStyle = 'rgba(255,214,150,0.18)'; g.fillRect(0, y + 2, w, 2);            // lit top edge of each board
+      g.strokeStyle = 'rgba(50,26,10,0.45)'; g.lineWidth = 0.8;
+      for (let k = 0; k < 5; k++) { const gy = y + 3 + Math.random() * 10; g.beginPath(); g.moveTo(0, gy); g.bezierCurveTo(w * 0.3, gy + (Math.random() - 0.5) * 2.5, w * 0.6, gy + (Math.random() - 0.5) * 2.5, w, gy); g.stroke(); }
+      const kx = 10 + Math.random() * 100; g.fillStyle = 'rgba(50,26,10,0.65)'; g.beginPath(); g.ellipse(kx, y + 8, 3, 2, 0, 0, 7); g.fill();   // a knot
+      g.fillStyle = '#2a170c'; g.fillRect((i % 2 ? 41 : 85), y, 1.5, 16);                                                                     // board end joints
+      g.fillStyle = '#40260f'; g.fillRect(8, y + 7, 1.6, 1.6); g.fillRect(w - 10, y + 7, 1.6, 1.6);                                         // nails
+    });
   });
   deckTex.wrapS = THREE.RepeatWrapping;
   const stripeTex = canvasTex(64, 16, (g, w, h) => {
@@ -463,19 +471,27 @@ export function createScene(canvas, world, runner) {
     for (let x = -h; x < w + h; x += 16) { g.beginPath(); g.moveTo(x, h); g.lineTo(x + 8, h); g.lineTo(x + 8 + h, 0); g.lineTo(x + h, 0); g.fill(); }
   });
   stripeTex.wrapS = THREE.RepeatWrapping;
-  const steelMat = new THREE.MeshLambertMaterial({ color: 0x6a7498, emissive: 0x161c38 });
+  const steelMat = new THREE.MeshLambertMaterial({ color: 0xb0703c, emissive: 0x4e2a12 });   // (name kept) the scaffold frame is now TIMBER
   const hazardMat = new THREE.MeshLambertMaterial({ color: 0xc8940f, emissive: 0x2c1e02 });
   const beaconMat = new THREE.MeshBasicMaterial({ color: 0xff7a1a });
   const beaconGlowMat = new THREE.MeshBasicMaterial({ map: neonTex, color: 0xff8a2a, transparent: true, opacity: 0.9, depthWrite: false, fog: false, blending: THREE.AdditiveBlending });
+  const holeTex = canvasTex(64, 32, (g, w, h) => {              // a ragged break: dark gap with splintered pale-wood edges
+    g.clearRect(0, 0, w, h);
+    const ring = (inset, col) => { g.fillStyle = col; g.beginPath(); const n = 14; for (let i = 0; i < n; i++) { const t = (i / n) * Math.PI * 2, r = (0.9 + Math.random() * 0.1) - inset; const x = w / 2 + Math.cos(t) * w / 2 * r * (0.85 + Math.random() * 0.15), y = h / 2 + Math.sin(t) * h / 2 * r * (0.85 + Math.random() * 0.2); i ? g.lineTo(x, y) : g.moveTo(x, y); } g.closePath(); g.fill(); };
+    ring(0, '#d9a766'); ring(0.1, '#0b0508');
+  });
+  const holeMat = new THREE.MeshBasicMaterial({ map: holeTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+  const holeTopGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
   const unit = (w, h, d, mat) => new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);              // centred
   const pole = (w, mat) => new THREE.Mesh(new THREE.BoxGeometry(w, 1, w).translate(0, 0.5, 0), mat);   // y 0..1, scale.y = height
   const SC_Z = -1.35, MAXL = 6, LVL = 3.0;
   const pads = objPool(() => {
     const g = new THREE.Group(), u = g.userData;
-    u.deckMat = new THREE.MeshLambertMaterial({ map: deckTex.clone(), emissive: 0x2a1c26 }); u.deckMat.map.wrapS = THREE.RepeatWrapping; u.deckMat.map.needsUpdate = true;
+    u.deckMat = new THREE.MeshLambertMaterial({ map: deckTex.clone(), emissive: 0x3a2412 }); u.deckMat.map.wrapS = THREE.RepeatWrapping; u.deckMat.map.needsUpdate = true;
     u.stripeMat = new THREE.MeshLambertMaterial({ map: stripeTex.clone(), emissive: 0x3a3008 }); u.stripeMat.map.wrapS = THREE.RepeatWrapping; u.stripeMat.map.needsUpdate = true;
     u.deck = new THREE.Mesh(new THREE.BoxGeometry(1, 0.26, 2.8).translate(0, -0.13, 0), u.deckMat); g.add(u.deck);
     u.edge = unit(1, 0.3, 0.05, steelMat); u.edge.position.set(0, -0.15, 1.42); g.add(u.edge);                    // toe-board at the front edge
+    u.holes = [0, 1, 2, 3].map(() => { const front = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), holeMat), top = new THREE.Mesh(holeTopGeo, holeMat); front.position.z = 1.46; front.position.y = -0.14; front.scale.set(1.0, 0.34, 1); top.position.y = 0.012; top.scale.set(1.0, 1, 2.2); g.add(front); g.add(top); return { front, top }; });
     u.beam = unit(1, 0.12, 0.12, steelMat); u.beam.position.set(0, -0.32, SC_Z); g.add(u.beam);                    // the steel under the back of the deck
     // standards (vertical poles) down to what is below, at the back plane
     u.poles = [0, 1, 2].map(() => { const m = pole(0.13, steelMat); m.position.z = SC_Z; g.add(m); return m; });
@@ -498,6 +514,7 @@ export function createScene(canvas, world, runner) {
     u.deck.scale.x = len; u.deckMat.map.repeat.x = len / 3;
     u.edge.scale.x = len; u.edge.material = moving ? u.stripeMat : steelMat; u.stripeMat.map.repeat.x = len / 1.2;
     u.beam.scale.x = len;
+    u.holes.forEach((h, i) => { const dx = pd.holes && pd.holes[i]; const on = dx !== undefined; h.front.visible = h.top.visible = on; if (on) h.front.position.x = h.top.position.x = dx; });   // holes punched by jumping up through
     const lowY = below, drop = Math.max(0.5, pd.y - below), x0 = -len / 2 + 0.4, x1 = len / 2 - 0.4, span = x1 - x0;
     const showStd = !moving, n = len > 7.5 ? 3 : 2;
     u.poles.forEach((m, i) => { m.visible = showStd && i < n; if (m.visible) { m.position.x = i === 2 ? 0 : (i ? x1 : x0); m.scale.y = drop; m.position.y = -drop; } });
@@ -635,13 +652,20 @@ export function createScene(canvas, world, runner) {
       if (f.x < a || f.x > b) continue;
       if (!f.alive) continue;                          // slashed: gone (the particles are spawned by onKO)
       const h = ENEMY.DRAW_H, bob = 1 + Math.sin(f.t * 5) * 0.02;
-      const m = put(foes, 'foot', f.x, f.y, 0.1, h, true);    // art faces right; he must face the turtle (left) m.scale.y = h * bob;
+      const m = put(foes, 'foot', f.x, f.y, 0.1, h, true);    // art faces right; he must face the turtle (left)
+      m.scale.y = h * bob;                                   // breathing
+      m.rotation.z = Math.sin(f.t * 3.1 + f.x) * 0.035;      // a restless ready-stance sway (the sprite pivots at its feet)
+      shadow(f.x, f.y, 0.1, 1.5, 1.4);                       // contact shadow: plants him on the roof
+      { // glowing red eye: the Foot Clan stare
+        let e = foeEyes[fg]; if (!e) { e = foeEyes[fg] = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), foeEyeMat); e.renderOrder = 2; scene.add(e); }
+        const w = h * ASPECT.foot, ek = 0.5 + 0.5 * Math.sin(f.t * 4 + f.x * 3);
+        e.visible = true; e.position.set(f.x - 0.3 * w, f.y + 0.917 * h * bob, 0.15); e.scale.setScalar(0.12 + 0.05 * ek);
+      }
       { // a hot red-orange aura behind every enemy: the playable thing in a dark city
         let g = foeGlows[fg]; if (!g) { g = foeGlows[fg] = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), foeGlowMat); g.renderOrder = 1; scene.add(g); }
         fg++; g.visible = true; g.position.set(f.x, f.y + 0.85, 0.05); g.scale.setScalar(4.6 + Math.sin(time * 5 + f.x) * 0.35);
       }
-      if (f.alive) m.rotation.z = 0;
-      else { const k = f.ko; m.position.set(f.x + k * 9, f.y + k * 7 - k * k * 9, 0.1 + k * 3); m.rotation.z = -k * 9; }
+      if (!f.alive) { const k = f.ko; m.position.set(f.x + k * 9, f.y + k * 7 - k * k * 9, 0.1 + k * 3); m.rotation.z = -k * 9; }
       if (f.shield) {                                 // the shield rides with him, held out toward the turtle
         const sh = shields.take(), c = Math.cos(m.rotation.z), sn = Math.sin(m.rotation.z), ox = -0.5, oy = 0.85;
         sh.position.set(m.position.x + ox * c - oy * sn, m.position.y + ox * sn + oy * c, m.position.z + 0.05);
@@ -649,6 +673,7 @@ export function createScene(canvas, world, runner) {
       }
     }
     for (let k = fg; k < foeGlows.length; k++) foeGlows[k].visible = false;
+    for (let k = fg; k < foeEyes.length; k++) foeEyes[k].visible = false;
     foes.end(); crates.end(); signs.end(); lifts.end(); shields.end(); pads.end(); hearts.end();
     // pizza: a soft hover and breathing, nothing that turns it edge-on
     pizzas.begin();

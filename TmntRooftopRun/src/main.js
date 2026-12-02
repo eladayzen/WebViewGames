@@ -52,7 +52,13 @@ function boot() {
       if (lives === 0) pendingDeath = true;
     },
     onRespawn() { renderer.resetCamera(); },
-    onBonk(q, under, through) { renderer.bonk(runner.p.x, under); audio.bonk(); },
+    onBonk(q, under, through) {
+      renderer.bonk(runner.p.x, under); audio.bonk();
+      if (through) {                                   // jumping up through a floor leaves a hole in it
+        const dx = runner.p.x - (q.x0 + q.x1) / 2; q.holes = q.holes || [];
+        if (!q.holes.some((h) => Math.abs(h - dx) < 0.9)) { q.holes.push(dx); if (q.holes.length > 4) q.holes.shift(); }
+      }
+    },
     onSmash(b) { renderer.smash(b.x, b.y); audio.smash(); },
     onKO(f) {                                   // slashed to bits
       const now = performance.now() / 1000; slashCombo = now - slashAt < 1.6 ? slashCombo + 1 : 1; slashAt = now; audio.slash(slashCombo);

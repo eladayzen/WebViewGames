@@ -12,7 +12,8 @@ import { PLAYER, SPEED, RUN, ENEMY, HAZARD, PICKUP } from './constants.js';
 import { airTime } from './world.js';
 
 const PAD_UNDER = 0.3;   // thickness of a scaffold deck + its steel
-const BONK_V = 3;        // how hard a head-bump knocks him back down
+const BONK_V = 3;
+const BONK_SAFE_S = 0.9; // after bumping a floor he drops back; a crate under him must not punish the bump        // how hard a head-bump knocks him back down
 
 export function createRunner(world, hooks = {}) {
   const p = {};
@@ -21,7 +22,7 @@ export function createRunner(world, hooks = {}) {
       x: 0, y: 0, vy: 0, grounded: true, roofY: 0,
       speed: SPEED.START, t: 0, buffer: 0, coyote: 0, invuln: 0, freeze: 0,
       dist: 0, pizzas: 0, hearts: 0, kos: 0, jumps: 0, falls: 0, hits: 0,
-      airJumps: 0, wall: false, off: false, airT: 0, landT: 9, doubleT: 9, hurtT: 9, slashT: 9, still: true, onPad: false, rollT: 9, rolls: 0,
+      airJumps: 0, wall: false, off: false, airT: 0, landT: 9, doubleT: 9, hurtT: 9, slashT: 9, blinkT: 0, safeT: 0, still: true, onPad: false, rollT: 9, rolls: 0,
     });
   }
 
@@ -39,8 +40,8 @@ export function createRunner(world, hooks = {}) {
 
 
   function hurt() {
-    if (p.invuln > 0) return;
-    p.invuln = RUN.INVULN_S; p.hits++; p.hurtT = 0;
+    if (p.invuln > 0 || p.safeT > 0) return;
+    p.invuln = RUN.INVULN_S; p.blinkT = RUN.INVULN_S; p.hits++; p.hurtT = 0;
     hooks.onDamage && hooks.onDamage('hit');
   }
 
@@ -51,7 +52,7 @@ export function createRunner(world, hooks = {}) {
     Object.assign(p, {
       x: r.x0 + 1.5, y: r.y, roofY: r.y, vy: 0, grounded: true, wall: false,
       buffer: 0, coyote: 0, freeze: RUN.RESPAWN_FREEZE_S,
-      invuln: RUN.INVULN_S + RUN.RESPAWN_FREEZE_S,
+      invuln: RUN.INVULN_S + RUN.RESPAWN_FREEZE_S, blinkT: RUN.INVULN_S + RUN.RESPAWN_FREEZE_S, safeT: 0,
     });
     const near = (o) => o.x > r.x0 && o.x < r.x0 + p.speed * 1.5;
     for (const f of world.foes) if (f.alive && near(f)) f.alive = false;
@@ -64,7 +65,7 @@ export function createRunner(world, hooks = {}) {
   function frame(dt, action, live) {
     if (action) action = 'jump';                    // any tap, left or right, is a jump
     p.still = !live || p.freeze > 0;      // standing in place: countdown, respawn freeze, game over
-    p.invuln = Math.max(0, p.invuln - dt);
+    p.invuln = Math.max(0, p.invuln - dt); p.blinkT = Math.max(0, p.blinkT - dt); p.safeT = Math.max(0, p.safeT - dt);
     p.landT += dt; p.doubleT += dt; p.hurtT += dt; p.slashT += dt;
     for (const f of world.foes) { f.t += dt; if (f.ko >= 0) f.ko += dt; }
     if (!live) return;
@@ -113,7 +114,7 @@ export function createRunner(world, hooks = {}) {
           if (p.x < q.x0 || p.x > q.x1) continue;
           const under = q.y - PAD_UNDER;
           if (was <= under + 0.05 && top > under) {
-            if (world.solidPads) { p.y = under - PLAYER.H; p.vy = -BONK_V; p.bonkT = 0; }
+            if (world.solidPads) { p.y = under - PLAYER.H; p.vy = -BONK_V; p.safeT = BONK_SAFE_S; }       // a head-bump is not a hit: for a moment nothing can cost a shell (no blink either)
             hooks.onBonk && hooks.onBonk(q, under, !world.solidPads);
             break;
           }

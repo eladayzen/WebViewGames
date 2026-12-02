@@ -179,7 +179,7 @@ export class Turtle {
     const sq = (p.landT < 0.12 ? 1 - 0.18 * Math.sin((p.landT / 0.12) * Math.PI) : 1) * (1 - tuck);
     this.body.scale.set(1 + (1 - sq) * 0.5, sq, 1 + (1 - sq) * 0.5);
     // hurt blink
-    const blink = p.invuln > 0 && p.freeze <= 0 && Math.sin(time * 40) > 0.3;
+    const blink = p.blinkT > 0 && p.invuln > 0 && p.freeze <= 0 && Math.sin(time * 40) > 0.3;
     this.body.visible = !blink;
   }
 }
