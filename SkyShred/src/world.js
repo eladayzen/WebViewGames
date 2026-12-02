@@ -3,7 +3,10 @@
 import * as THREE from 'three';
 import { DECK_LEN, DECK_BACK, DECK_W, LAND_Z, LAT_MAX, TUBE_R } from './path.js';
 import { Skate } from './skate.js';
-import { mulberry32, clamp, smoothstep } from './util.js';
+import { mulberry32, clamp, smoothstep, OPT } from './util.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { buildCity } from './city.js';
+const HIP = 0.95;   // = rider.js HIP (not imported: rider.js imports this file)
 
 export function makeSkyTexture(stops = ['#6f78dc', '#b894dc', '#f0b0cf', '#f8d3c8', '#fbe4cf']) {
   const c = document.createElement('canvas'); c.width = 4; c.height = 256;
@@ -283,7 +286,7 @@ export class LegWorld {
     this.ship = null;
     if (!leg.air) { this.ship = adoptShip || buildHoverDeck({ pad: false }); this.group.add(this.ship); this.thrusters.push(...this.ship.userData.thrusters); }
     if (new URLSearchParams(location.search).get('ground') === '1') this._ground();
-    this._structs(); this._rings(); this._orbs(); this._tube();
+    this._structs(); this._rings(); this._orbs(); this._tube(); if (OPT.env === 'city') this.city = buildCity(this.leg, this.group, this.leg.pathYAt(0) - HIP);
     this.skate = leg.sections.some((x) => x.skate) ? new Skate(leg, this.group, leg.index + 1) : null;
   }
 
@@ -490,6 +493,7 @@ export class LegWorld {
 
   update(dt, t, s = 0, edge = 0) {
     if (this.tubeMats) for (const m of this.tubeMats) { m.uniforms.uS.value = s; m.uniforms.uEdge.value = edge; m.uniforms.uK.value = this.tubeK === undefined ? 1 : this.tubeK; }
+    if (this.city) this.city.update(dt, t, s, this.cam);
     if (this.balloons) for (const b of this.balloons) {
       const u = b.g.userData; b.g.position.y = b.y0 + Math.sin(t * 0.5 + b.ph) * (b.amp || 1.1); b.g.rotation.y += dt * b.spin;
       if (u.props) for (const pr of u.props) pr.rotation.z += dt * 30;

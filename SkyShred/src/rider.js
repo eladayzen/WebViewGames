@@ -97,7 +97,7 @@ export class Rider {
     this.holder.updateMatrixWorld(true); this.root.updateMatrixWorld(true);
     const kw = bone.getWorldScale(new THREE.Vector3()).x;
     bone.add(pack);
-    pack.scale.setScalar(1.15 / kw);
+    pack.scale.setScalar(1.15 / kw); this.pack = pack;
     pack.position.set(0, -0.05 / kw, -0.33 / kw);
     pack.rotation.set(0, Math.PI, 0);        // its +Z points out of his back
     this.pack = pack;
@@ -225,8 +225,10 @@ export class Rider {
     // rocket flames: bloom as the wings lock, then flicker
     for (const f of this.flames) {
       const on = clamp((d - 0.5) / 0.5, 0, 1), fl = 0.85 + Math.sin(time * 38 + f.k * 9) * 0.15 + Math.sin(time * 23 + f.k) * 0.08;
-      f.fl.visible = f.fc.visible = false;     // no fire: the wings leave a smoke trail instead (see main.js emitTrail)
-      f.fl.scale.set(0.3 * on * fl * (0.6 + f.k), 0.85 * on * fl * (0.6 + f.k), 1); f.fc.scale.set(0.16 * on * fl * (0.7 + f.k * 0.5), 0.4 * on * fl * (0.7 + f.k * 0.5), 1);
+      const E = this.engine || 0;       // the engine burn (take-off from the street): big flickering flames; otherwise no fire, the wings leave a smoke trail (main.js emitTrail)
+      f.fl.visible = f.fc.visible = E > 0.02;
+      const g = E * (f.k > 0.7 ? 2.2 : 1.6);
+      f.fl.scale.set(0.3 * on * fl * (0.6 + f.k) * g, 0.85 * on * fl * (0.6 + f.k) * g * 1.5, 1); f.fc.scale.set(0.12 * on * fl * (0.7 + f.k * 0.5) * g, 0.3 * on * fl * (0.7 + f.k * 0.5) * g * 1.4, 1);
     }
     w.scale.setScalar(0.4 + 0.6 * Math.min(1, d * 1.4));
     this.packScreen.material.color.setHex(d > 0.5 ? 0x9fffe8 : 0x5ff2ff);
@@ -263,13 +265,34 @@ export class Rider {
 
   handWorld(out) { return this.hand ? this.hand.getWorldPosition(out) : out.copy(this.root.position); }
 
+  /** THE HERO LOOK (city): he has to read against a busy city at any distance.  Self-lit colours (he never goes dark in a shadowed canyon), a cyan rim light
+   *  (the Tales look), a dark ink outline around the body, a soft halo behind him, and a bigger model. */
+  heroLook(scale = 1.35) {
+    const rim = (m, k) => { if (m.userData.rim) return; m.userData.rim = true; m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      { float rimF = pow(1.0 - clamp(dot(normalize(vViewPosition), normalize(normal)), 0.0, 1.0), 2.4); totalEmissiveRadiance += vec3(0.30, 0.92, 1.0) * rimF * ${k.toFixed(2)}; }`); }; m.needsUpdate = true; };
+    const skinned = [];
+    this.root.traverse((o) => {
+      if (!o.isMesh || !o.material || !o.material.isMeshLambertMaterial) return;
+      if (o.isSkinnedMesh) { o.material.emissiveIntensity = 1.0; o.material.emissive.setHex(0xc8b8a8); rim(o.material, 1.1); skinned.push(o); }
+      else { const m = o.material; if (!m.userData.lift) { m.userData.lift = true; const hsl = {}; m.color.getHSL(hsl); if (hsl.l < 0.3) m.color.lerp(new THREE.Color(0x6fa8e6), 0.5); m.emissive.lerp(m.color, 0.5); } rim(m, 0.9); }      // gear (wings, pack, board): dark navy becomes a lighter steel blue, self-lit
+    });
+    for (const o of skinned) {                    // ink outline: the same skinned mesh, back faces only, pushed out along the normals
+      const om = new THREE.MeshBasicMaterial({ color: 0x0b0f1a, side: THREE.BackSide });
+      om.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed += normalize(objectNormal) * ' + (0.03 / o.getWorldScale(new THREE.Vector3()).x).toFixed(4) + ';'); };
+      const ol = new THREE.SkinnedMesh(o.geometry, om); ol.bind(o.skeleton, o.bindMatrix); ol.frustumCulled = false; o.parent.add(ol); ol.position.copy(o.position); ol.quaternion.copy(o.quaternion); ol.scale.copy(o.scale);
+    }
+    const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW, color: 0xbfeaff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.3 })); halo.scale.set(6.5, 6.5, 1); halo.position.set(0, 0.2, 0); this.pivot.add(halo); this.halo = halo;
+    if (this.pack) this.pack.scale.multiplyScalar(0.5);      // the backpack was most of what you saw from behind: half the size now
+    this.root.scale.setScalar(scale);
+  }
+
   startFlip(dur = 0.55) { this.flip = { t: 0, dur }; }
 
   /** mode: 'run' | 'glide'. d = wing deploy target */
   setMode(mode) {
     this.mode = mode;
     this.deployTarget = mode === 'glide' ? 1 : 0;
-    this.staff.visible = mode === 'run' || mode === 'skate';      // the bo staff comes out when he is on the ground or on the board
+    this.staff.visible = mode === 'run' || mode === 'skate' || mode === 'stand';      // the bo staff comes out when he is on the ground or on the board
   }
 
   /** pose: { yaw, pitch, roll } */
@@ -294,6 +317,7 @@ export class Rider {
       if (this.mode === 'glide') this.fade(this.actions.air, 0.2);
       else if (this.mode === 'skate') this.fade(this.actions.ride, 0.2);
       else if (this.rolling) { /* roll plays itself, handed back below */ }
+      else if (this.mode === 'stand') this.fade(this.actions.idle, 0.2);      // standing on the tower before the jump
       else this.fade(this.actions.run, 0.12);
     }
     this.actions.run.timeScale = damp(this.actions.run.timeScale, runRate, 10, dt);

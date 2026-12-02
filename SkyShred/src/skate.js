@@ -5,7 +5,7 @@
 // The platform ends in a kicker that launches him back into the sky (wings out) and the leg carries on.
 import * as THREE from 'three';
 import { GLOW } from './world.js';
-import { clamp, mulberry32 } from './util.js';
+import { clamp, mulberry32, OPT } from './util.js';
 
 export const SK = { W: 36, SPEED: 34, DIVE: 62, HURT: false, DROP: 14, KICK: 26, EMPTY: false };   // EMPTY: a clean plate, nothing on it (stall test)
 
@@ -24,13 +24,23 @@ function stripeTexture() {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
+// The road run's vehicles are the Wagon Rampage models: the Foot truck is the obstacle, the Foot racer is the enemy you smash.  Loaded once at boot (loadRoadModels).
+const CARS = {};
+export async function loadRoadModels() {
+  const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js'), L = new GLTFLoader();
+  for (const [k, file, len] of [['truck', 'foot_truck', 6.6], ['racer', 'foot_racer', 4.6]]) {
+    try { const g = (await L.loadAsync('/models/' + file + '.glb')).scene, bb = new THREE.Box3().setFromObject(g), sz = bb.getSize(new THREE.Vector3()), sc = len / Math.max(sz.x, sz.z);
+      const h = new THREE.Group(); g.scale.setScalar(sc); g.position.y = -bb.min.y * sc; if (sz.x > sz.z) g.rotation.y = Math.PI / 2; h.add(g); h.traverse((o) => { if (o.isMesh) o.frustumCulled = true; }); CARS[k] = h; } catch (e) { /* boxes are used if a model is missing */ }
+  }
+}
 export class Skate {
   /** the platform + everything on it, built along the leg's own path in the 'skate' section (so no teleport: it is just more of the sky) */
   constructor(leg, parent, seed = 1) {
     this.leg = leg; this.group = new THREE.Group(); parent.add(this.group); this.items = []; this.t = 0; this.rnd = mulberry32(seed * 7919 + 17);
     const sec = leg.sections.find((x) => x.skate);
     this.s0 = sec.s0 + 12; this.s1 = sec.s1 - 70; this.kick = this.s1 - SK.KICK;
-    this.tmp = {}; this.scrap = 0; this._deck(); this._debrisPool(); if (!SK.EMPTY) this._stuff();
+    this.tmp = {}; this.scrap = 0; this.city = OPT.env === 'city';
+    if (this.city) { this._road(); this._debrisPool(); this._traffic(); } else { this._deck(); this._debrisPool(); if (!SK.EMPTY) this._stuff(); }
   }
   top(s) { return this.leg.pathYAt(s) - SK.DROP; }
   place(g, s, lat, yy = 0, yawExtra = 0) { this.leg.at(s, lat, this.tmp); g.position.set(this.tmp.x, this.top(s) + yy, this.tmp.z); g.rotation.y = -this.leg.hdgAt(s) + yawExtra; }
@@ -58,6 +68,53 @@ export class Skate {
     const ramp = new THREE.Mesh(box(W - 6, 0.8, SK.KICK), mat(0xffb23a, 0x4a3008)); ramp.rotation.x = 0.2; ramp.position.y = 2.2; rp.add(ramp);
     for (const sx of [-1, 1]) { const a = glow(0xffd24a, 14, 0.9); a.position.set(sx * (W / 2 - 4), 3.4, 6); rp.add(a); }
     rp.rotation.order = 'YXZ';
+  }
+
+  // ── THE ROAD RUN (city): the deck is the street itself.  Cars drive ahead of him in four lanes (hit one: lose energy and speed), energy cells sit in the gaps;
+  //    two glowing kerb lines mark the part of the street he can use; at the end the wings come out and he takes off on the engines. ──
+  _road() {
+    const g = this.group, W = SK.W, SEG = 20, kerb = basic(0x66f0ff), dash = basic(0xf2f6ff, { transparent: true, opacity: 0.85 });
+    this.thr = [];
+    for (let s = this.s0 + SEG / 2; s < this.kick; s += SEG) {
+      const part = new THREE.Group(); this.place(part, s, 0); g.add(part);
+      for (const sx of [-1, 1]) { const r = new THREE.Mesh(box(0.45, 0.16, SEG + 0.4), kerb); r.position.set(sx * (W / 2 - 0.3), 0.1, 0); part.add(r); }
+      for (const lx of [-9, 0, 9]) { const d = new THREE.Mesh(box(0.28, 0.04, 6), dash); d.position.set(lx, 0.05, 0); part.add(d); }
+    }
+    // no ramp at the end: the wings come out and the engines lift him off the street (main.js, the 'ign' state)
+  }
+  _traffic() {
+    const r = this.rnd, LANES = [-13.5, -4.5, 4.5, 13.5], COLS = [0xf2c21a, 0xf2c21a, 0xf2c21a, 0xe8e8e8, 0x2a2a30, 0xa02a2a, 0x2a4a8a];
+    const car = (lat, s, taxi) => {
+      const g = new THREE.Group(), c = taxi ? 0xf2c21a : COLS[Math.floor(r() * COLS.length)];
+      if (CARS.truck) { g.add(CARS.truck.clone()); const gl = glow(0xff4a3a, 5.5, 0.7); gl.position.set(0, 1.2, 3.4); g.add(gl); this._add('car', g, lat, s, 0, 0, { hw: 2.0, v: 13 + r() * 6, col: 0x5b4a78 }, 0); return; }
+      g.add(this._m(box(2.2, 0.9, 4.8), mat(c, 0x221a04), 0, 0.85, 0)); g.add(this._m(box(1.9, 0.75, 2.5), mat(0x1c2230, 0x06080c), 0, 1.65, -0.2));
+      g.add(this._m(box(1.9, 0.22, 0.12), basic(0xff3a3a), 0, 0.95, 2.42)); g.add(this._m(box(1.9, 0.22, 0.12), basic(0xfff2c8), 0, 0.95, -2.42));
+      if (c === 0xf2c21a) g.add(this._m(box(0.7, 0.22, 0.4), basic(0xfff6c0), 0, 2.13, -0.2));
+      const gl = glow(0xff4a3a, 4.4, 0.75); gl.position.set(0, 1.0, 2.6); g.add(gl);
+      this._add('car', g, lat, s, 0, 0, { hw: 1.75, v: 13 + r() * 6, col: c }, 0);
+    };
+    const cell = (lat, s) => {
+      const g = new THREE.Group(); g.add(this._m(memo('cellG', () => new THREE.OctahedronGeometry(0.75, 0)), basic(0x8ffcff), 0, 0, 0)); g.add(glow(0x4fe6ff, 4.6, 0.9));
+      this._add('cell', g, lat, s, 2.3, 1.5, { pts: 40 });
+    };
+    // rows of cars: he closes on them at about 35 m/s, so rows 30 m apart arrive under a second apart.  Never more than two of the four lanes blocked.
+    let prevFree = 1;
+    for (let s = this.s0 + 90, k = 0; s < this.kick - 210; s += 27 + r() * 8, k++) {
+      const n = k < 2 ? 1 : (r() < 0.45 ? 2 : 1), a = Math.floor(r() * 4); let b = (a + 1 + Math.floor(r() * 3)) % 4;
+      const blocked = n === 2 ? [a, b] : [a]; for (const i of blocked) car(LANES[i], s + (r() - 0.5) * 3, r() < 0.55);
+      const free = [0, 1, 2, 3].filter((i) => !blocked.includes(i)), f = free.includes(prevFree) ? prevFree : free[Math.floor(r() * free.length)]; prevFree = f;
+      if (k % 2 === 1) {            // a Foot biker in a free lane, a little behind the row: ride into him and Donnie swings
+        const g = new THREE.Group(), dk = mat(0x1c1a22, 0x06060a), pr = mat(0x5a2a8a, 0x1a0a2a);
+        if (CARS.racer) { g.add(CARS.racer.clone()); const gl = glow(0xe800a6, 6.5, 0.8); gl.position.set(0, 1.2, 0); g.add(gl); this._add('stuff', g, LANES[free[Math.floor(r() * free.length)]], s + 13, 2.4, 0, { pts: 300, col: 0x8a3ad0, big: true, wind: false, chain: -1, v: 15 + r() * 4, biker: true }, 0); continue; }
+        g.add(this._m(box(0.5, 0.7, 2.6), dk, 0, 0.75, 0)); for (const z of [-1.15, 1.15]) { const w = this._m(memo('whG', () => new THREE.CylinderGeometry(0.55, 0.55, 0.3, 10)), dk, 0, 0.55, z); w.rotation.z = Math.PI / 2; g.add(w); }
+        g.add(this._m(box(0.8, 1.0, 0.6), pr, 0, 1.7, 0.2)); g.add(this._m(box(0.55, 0.5, 0.55), dk, 0, 2.45, 0.15)); g.add(this._m(box(0.6, 0.14, 0.2), basic(0xff3a4a), 0, 2.5, -0.14)); g.add(this._m(box(0.9, 0.2, 0.1), basic(0xff3a3a), 0, 0.95, 1.32));
+        const gl = glow(0xe800a6, 5.2, 0.8); gl.position.set(0, 1.6, 0); g.add(gl);
+        this._add('stuff', g, LANES[free[Math.floor(r() * free.length)]], s + 13, 2.0, 0, { pts: 300, col: 0x8a3ad0, big: false, wind: false, chain: -1, v: 15 + r() * 4, biker: true }, 0);
+      }
+      this._cellPlan = this._cellPlan || []; this._cellPlan.push([f, k]);
+    }
+    // energy: a trail down the deck, weaving between lanes (static, so he reads it early)
+    for (let s = this.s0 + 55, i = 0; s < this.kick - 20; s += 11, i++) { const lane = Math.round(1.5 + 1.5 * Math.sin(i * 0.33 + 1)); cell(LANES[clamp(lane, 0, 3)] * 0.98, s); }
   }
 
   _fill() {
@@ -171,7 +228,17 @@ export class Skate {
         if (it.fly) { const k = it.fly; k.t += dt; it.g.position.x += k.vx * dt; it.g.position.z += k.vz * dt; k.vy -= 30 * dt; it.g.position.y += k.vy * dt; it.g.rotation.x += 7 * dt; it.g.rotation.z += 5 * dt; if (k.t > 1.4) { it.g.visible = false; it.fly = null; } }
         continue;
       }
+      if (it.kind === 'car') {
+        if (active) { it.s += it.v * dt; this.place(it.g, it.s, it.lat, 0, 0); if (it.s > this.kick - 8) { it.alive = false; it.g.visible = false; continue; }
+          if (Math.abs(it.lat - lat) < it.hw && Math.abs(it.s - s) < 3.3) { it.alive = false; it.fly = { vx: (lat < it.lat ? 1 : -1) * 9, vy: 11, vz: -14, t: 0 }; onHit(it); } }
+        continue;
+      }
+      if (it.kind === 'cell') {
+        it.g.rotation.y += dt * 3; if (active && Math.hypot(it.lat - lat, it.s - s) < it.rad * (SK.MAGNET || 1)) { it.alive = false; it.g.visible = false; onHit(it); }
+        continue;
+      }
       if (it.kind === 'stuff') {
+        if (it.alive && it.v && active) { it.s += it.v * dt; this.place(it.g, it.s, it.lat, 0, 0); if (it.s > this.kick - 8) { it.alive = false; it.g.visible = false; continue; } }
         if (it.alive && it.chain >= 0) { it.chain -= dt; if (it.chain < 0) { this._blast(it, bag); onHit(it, true); continue; } }
         if (!it.alive) continue;
         if (active) { const ds2 = it.s - s, near = Math.abs(it.lat - lat) < it.rad + 3;

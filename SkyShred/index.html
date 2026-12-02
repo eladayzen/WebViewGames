@@ -45,6 +45,7 @@
     <div id="plate"><b id="plate-t">LEG 1 / 3</b><em id="plate-tag">DIMENSION Y</em></div>
     <div id="kills"><small>SCORE</small><b id="score-chip">0</b></div>
     <div id="scrap"><small>SCRAP</small><b id="scrap-n">0</b></div>
+    <div id="energy"><small>ENERGY</small><i><b id="energy-fill"></b></i></div>
     <div id="abilities">
       <div class="slot cy on" id="ab-wings"><svg viewBox="0 0 24 24"><path d="M2 14c5-1 8-4 10-9 2 5 5 8 10 9-4 1-7 3-10 6-3-3-6-5-10-6z"/></svg></div>
       <div class="slot mg" id="ab-board"><svg viewBox="0 0 24 24"><rect x="2" y="12" width="20" height="5" rx="2.5"/><circle cx="7" cy="19" r="1.6"/><circle cx="17" cy="19" r="1.6"/></svg></div>
@@ -64,6 +65,7 @@
     <div class="xf-title"><small>DIMENSION Y // TRANSFORM</small><b>SKATE MODE</b></div></div>
     <div class="xf-flash"></div>
   </div>
+  <div id="shop" hidden><div class="shop-in"><small>ROOFTOP WORKSHOP</small><h2>BUILD ONE UPGRADE</h2><div id="shop-cards"></div><p>LEAN to choose &nbsp;·&nbsp; HOLD to assemble &nbsp;·&nbsp; or tap</p></div></div>
   <div id="flash"></div>
   <div id="title">
     <div class="tt-bg"></div><div class="tt-shade"></div>
@@ -76,7 +78,7 @@
       <button id="go">TAP TO START</button>
     </div>
   </div>
-  <div id="pause-overlay" hidden><h2>PAUSED</h2><p>tap the pause button to resume</p><div id="settings"><small>CONTROLS (restarts the game)</small><button id="set-lr">LEAN LEFT / RIGHT</button><button id="set-pitch">LEAN + UP / DOWN</button></div></div>
+  <div id="pause-overlay" hidden><div class="pz"><h2>PAUSED</h2><button id="resume-btn">RESUME</button><div id="settings"><small>STEERING FEEL (city, changes at once)</small><span class="row3"><button data-steer="rate">RATE</button><button data-steer="direct">DIRECT</button><button data-steer="snappy">SNAPPY</button></span><small>CONTROLS (restarts the game)</small><button id="set-lr">LEAN LEFT / RIGHT</button><button id="set-pitch">LEAN + UP / DOWN</button></div></div></div>
   <script type="module" src="/src/main.js"></script>
 </body>
 </html>

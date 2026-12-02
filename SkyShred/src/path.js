@@ -16,6 +16,7 @@ export const LAND_Z = 8;           // the touchdown point sits this far in front
 export const TUBE_R = 46;            // the lane is a tube: sliding sideways rides up its wall (a circle of this radius)
 const CLEAR = { dive: 90, rings: 62, fight: 48, drop: 26, raid: 44, skim: 46, chase: 48, gate: 46, skate: 64, plunge: 52, diveout: 50, pullup: 38 };   // how far under the tube's bottom the ground is
 const PODS = true, DOME = false;   // PODS = the small slots along the sides (filled with small zeppelins or ships in world.js); DOME = the fortress, parked
+export const CITY_ROAD_DROP = 14;      // = SK.DROP in skate.js: the path is this far above the surface he rides
 export const CHASE_FEATURE = false;   // pilots on your tail + the loop power-up: paused for now (code kept)
 export const DS = 2;               // table step, metres
 export const LAT_MAX = 30;         // how far either side of the centreline the glider may go (a soft edge, see main.js)
@@ -39,6 +40,27 @@ const LEG_TEST = [
   { kind: 'rings', len: 300, slope: -0.06, scen: 'sparse', rings: { gap: 90, amp: 6, r: 7 }, hint: 'FLY' },
   GATE, { ...SKATE, len: 380 },
   { ...DROP, len: 100 }, PLUNGE,
+];
+// THE NEW YORK LEG (?env=city).  Start standing on a tower, dive a few floors, glide the avenues at tower height with real 90-degree corners (the city is a street
+// grid built around this route, see city.js), fly over a low district (rooftops below), drop to the street for the road run (dodge cars, grab energy), boost back up.
+// Turns add up to zero.  half = how far the building line is from the lane centre (the lane itself is 30 m each side).
+const Q90 = Math.PI / 2;
+const LEG_CITY = [
+  { kind: 'ledge', len: 40, slope: -0.04, scen: 'none' },
+  { kind: 'dive', len: 130, slope: -1.15, scen: 'none', hint: 'JUMP!' },
+  { kind: 'rings', len: 520, slope: 0, scen: 'none', rings: { gap: 150, amp: 7, r: 7.2 }, hint: 'LEAN TO STEER' },
+  { kind: 'corner', len: 150, slope: 0, scen: 'none', turn: Q90, half: 44 },
+  { kind: 'fight', len: 400, slope: 0, scen: 'none', cap: 1, hint: 'ENEMY AHEAD - AIM!' },
+  { kind: 'corner', len: 150, slope: 0, scen: 'none', turn: -Q90, half: 44 },
+  { kind: 'rings', len: 560, slope: 0, scen: 'none', low: true, rings: { gap: 150, amp: 7, r: 7.2 } },
+  { kind: 'corner', len: 150, slope: 0, scen: 'none', turn: -Q90, half: 44 },
+  { kind: 'descend', len: 160, slope: -0.85, scen: 'none', hint: 'DROP TO THE STREET!' },
+  { kind: 'gate', len: 124, slope: 0, scen: 'none', gate: true },
+  { kind: 'skate', len: 640, slope: 0, scen: 'none', skate: true, hint: 'DODGE THE CARS - GRAB THE ENERGY' },
+  { kind: 'boost', len: 190, slope: 0.85, scen: 'none' },
+  { kind: 'corner', len: 150, slope: 0, scen: 'none', turn: Q90, half: 44 },
+  { kind: 'fight', len: 420, slope: 0, scen: 'none', cap: 2 },
+  { kind: 'land', len: 190, slope: -0.16, scen: 'none', hint: 'LAND ON THE ROOF' },
 ];
 const LEG0 = [
   { kind: 'dive',  len: 170, slope: -0.17, scen: 'sparse', hint: 'LEAN TO STEER' },
@@ -84,7 +106,8 @@ export class Leg {
     this.tutorial = index === 0;
     this.sections = [];
     let s0 = 0;
-    for (const sec of (OPT.test ? LEG_TEST : this.tutorial ? LEG0 : index % 2 ? LEG_A : LEG_B)) { const len = sec.kind === 'fight' ? Math.round(sec.len * 1.3) : sec.kind === 'raid' ? Math.round(sec.len * 1.15) : sec.len; this.sections.push({ turn: 0, clear: CLEAR[sec.kind] || 45, ...sec, len, s0, s1: s0 + len }); s0 += len; }
+    const mirror = OPT.env === 'city' && index % 2 ? -1 : 1;      // odd city legs are the mirror image: the corners go the other way
+    for (const sec of (OPT.env === 'city' ? LEG_CITY : OPT.test ? LEG_TEST : this.tutorial ? LEG0 : index % 2 ? LEG_A : LEG_B)) { const len = sec.kind === 'fight' ? Math.round(sec.len * 1.3) : sec.kind === 'raid' ? Math.round(sec.len * 1.15) : sec.len; this.sections.push({ clear: CLEAR[sec.kind] || 45, ...sec, turn: (sec.turn || 0) * mirror, len, s0, s1: s0 + len }); s0 += len; }
     this.L = s0;                                   // hand-over at s = L
     this.sMin = -80; this.sMax = this.L + 100;
     const n = Math.round((this.sMax - this.sMin) / DS) + 1;
@@ -98,7 +121,7 @@ export class Leg {
       const s = this.sMin + i * DS;
       if (s > 0) y += this._slopeAt(s) * DS;
       this.py[i] = y;
-      this.xc[i] = this._xcRaw(s);
+      this.xc[i] = OPT.env === 'city' ? 0 : this._xcRaw(s);      // the city route follows straight streets: no sideways wander
     }
     this._integrateHeading();
     this._buildGround();
@@ -109,6 +132,7 @@ export class Leg {
     this.gatePlan = this.sections.filter((x) => x.gate).map((x) => ({ s: x.s0 + 50, got: false }));
     this._planRings();
     this._planStructs();
+    if (OPT.env === 'city') { const sk = this.sections.find((x) => x.skate); this.cityGroundY = this.pathYAt(sk.s0 + 80) - CITY_ROAD_DROP; }      // street level = the road he rides in the road run; everything in the city is built up from it
     this._planChase();
   }
 
@@ -122,7 +146,14 @@ export class Leg {
     for (let i = 0; i < secs.length - 1; i++) k = lerp(k, v(secs[i + 1]), smoothstep(secs[i].s1 - 30, secs[i].s1 + 30, s));
     return k;
   }
-  _slopeAt(s) { return this._blend(s, 'slope', false); }
+  _slopeAt(s) {
+    let k = this._blend(s, 'slope', false);
+    if (OPT.env === 'city') {                // swing arcs: the lane climbs over rooftops and dives into the canyons (rings and fights only)
+      const sec = this._secAt(clamp(s, 0, this.L));
+      if (sec.kind === 'rings' || sec.kind === 'fight') { const per = sec.len / Math.max(1, Math.round(sec.len / 560)), t = (s - sec.s0) / per; k += -0.26 * Math.sin(t * 6.2832) * smoothstep(0, 60, s - sec.s0) * smoothstep(0, 60, sec.s1 - s); }      // down into the canyon first, then up over the rooftops
+    }
+    return k;
+  }
   _clearAt(s) { return this._blend(clamp(s, 0, this.L), 'clear', false); }
   _kappaAt(s) { return s > 0 ? this._blend(s, 'turn', true) : 0; }
   /** heading and centreline from the curvature of each section; a small correction near the end makes the heading end at exactly 0 */
@@ -167,6 +198,7 @@ export class Leg {
   descent(s) { return -(this.pathYAt(s + 4) - this.pathYAt(s - 4)) / 8; }
   dxds(s) { return (this.center(s + 4) - this.center(s - 4)) / 8; }
   sectionAt(s) { return this._secAt(s); }
+  halfAt(s) { return this._secAt(clamp(s, 0, this.L)).half || 48; }
   /** world x, z of the point `lat` metres to the right of the lane centre at path distance s */
   at(s, lat, out) {
     const h = this.hdgAt(s), off = this.center(s) + lat;
@@ -321,6 +353,7 @@ export class Leg {
         out.push({ kind: 'island', keep: true, r: ext, x: tmp.x, z: tmp.z, ty0: ty, yaw: 0, kz: 0, seed: Math.floor(rnd() * 1e6) });
       }
     }
+    if (OPT.env === 'city') out.length = 0, out.push(...this.raidShips);      // no islands, zeppelins or ships between the towers
     // thin the sky out: keep 30% of the scenery slots (islands, zeppelin / ship slots, distant carriers); raid / skim ships and the closing-plunge islands stay
     const KEEP = 0.3;
     this.structs = out.filter((st) => st.keep || !['island', 'pod', 'fleet'].includes(st.kind) || ((Math.imul(st.seed || 1, 2654435761) >>> 0) % 1000) / 1000 < KEEP);
