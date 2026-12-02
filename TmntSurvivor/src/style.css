@@ -592,3 +592,22 @@ body::after {
   text-shadow: 0.8vmin 0.9vmin 0 var(--ink); transform: rotate(-2deg);
 }
 .pause-sub { color: #b9c8de; font-weight: 700; }
+
+/* --- waiting for rest (core/ready.js) -------------------------------------- */
+#ready-hint {
+  position: fixed; left: 0; right: 0; top: 34%; z-index: 26;
+  display: flex; flex-direction: column; align-items: center; gap: 1.2vmin;
+  pointer-events: none; text-align: center;
+  animation: gift-title-in 320ms cubic-bezier(.2,1.6,.4,1) both;
+}
+#ready-hint.hidden { display: none; }
+#ready-hint b {
+  font-family: 'Bangers', system-ui, sans-serif; font-weight: 400; letter-spacing: 0.05em;
+  font-size: 9vmin; line-height: 1; color: var(--pop-yellow);
+  -webkit-text-stroke: 0.6vmin var(--ink); paint-order: stroke fill;
+  text-shadow: 0.8vmin 0.9vmin 0 var(--ink); transform: rotate(-2deg);
+}
+#ready-hint small {
+  font: 800 max(15px, 3vmin)/1.2 system-ui, sans-serif; color: #fff;
+  background: var(--ink); border-radius: 999px; padding: 0.8vmin 2.4vmin;
+}

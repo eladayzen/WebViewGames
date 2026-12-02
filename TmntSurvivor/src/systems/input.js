@@ -74,6 +74,20 @@ export const TUNING = {
   // rather than a hunt through the input module.
   sensorXSign: num('sxs', 1),   // lateral confirmed correct on the board
   sensorYSign: num('sys', -1),
+
+  // SMOOTHING ON THE TILT, a time constant in seconds (0 turns it off).
+  //
+  // Added 2 Dec for PHONE-ALONE play: with no board connected the app feeds
+  // the phone's own tilt through the same __gbSensor path, and a phone in
+  // two hands reaches full deflection with a 12-degree flick and jitters
+  // with every heartbeat. The board never needed this -- a rider on a
+  // cushion physically cannot move that fast -- so the value is kept small
+  // enough to be invisible there: 0.07 s settles a full swing in about a
+  // fifth of a second, well under the half-second a board takes to shift
+  // weight anyway (see core/pace.js). The game cannot tell a phone from a
+  // board (the SDK has no flag for it), so whatever is chosen here applies
+  // to both, and it must stay a number the board does not feel.
+  smoothS: num('smooth', 0.07),
 };
 
 const keys = new Set();
@@ -92,6 +106,18 @@ function deadzone(v, dz) {
   const a = Math.abs(v);
   if (a <= dz) return 0;
   return Math.sign(v) * Math.min(1, (a - dz) / (1 - dz));
+}
+
+// The smoothed tilt, or null before the first sensor reading.
+let smooth = null;
+
+/** Low-pass the tilt. Frame-rate independent: the same feel at 30 and 60 fps. */
+export function smoothTilt(t, dt) {
+  if (!smooth || TUNING.smoothS <= 0) { smooth = { x: t.x, y: t.y }; return smooth; }
+  const k = 1 - Math.exp(-dt / TUNING.smoothS);
+  smooth.x += (t.x - smooth.x) * k;
+  smooth.y += (t.y - smooth.y) * k;
+  return smooth;
 }
 
 /** The board's raw axes, turned the way the screen means them. */
@@ -129,8 +155,9 @@ function boardTilt() {
  * judged.
  */
 export function readInput(dt) {
-  const t = boardTilt();
-  if (t) {
+  const raw = boardTilt();
+  if (raw) {
+    const t = smoothTilt(raw, dt);
     return {
       x: deadzone(t.x, TUNING.deadzoneX),
       y: deadzone(t.y, TUNING.deadzoneY),
@@ -150,9 +177,13 @@ export function readInput(dt) {
   return { x: ramp.x, y: ramp.y, source: 'keyboard' };
 }
 
+/** Testing only: forget the smoothed tilt, so the next read snaps to the sensor. */
+export function __resetSmoothing() { smooth = null; }
+
 /** Testing only. */
 export function __setKeys(codes) {
   keys.clear();
   for (const c of codes || []) keys.add(c);
   ramp = { x: 0, y: 0 };
+  smooth = null;
 }

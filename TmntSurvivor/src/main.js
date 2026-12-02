@@ -16,6 +16,7 @@ import { loadGround, createGround } from './systems/ground.js';
 import { Fx } from './systems/fx.js';
 import { initHud, updateHud, clock } from './ui/hud.js';
 import { banner, clearBanners } from './ui/banner.js';
+import { createReady, updateReady, showReadyHint } from './core/ready.js';
 import {
   loadArt, makePlayer, makeKatana, faceSprite, pointAt, playLocomotion, EnemyPool, ShurikenPool,
   PickupPool,
@@ -207,7 +208,9 @@ async function boot() {
     banner('GO!', { kind: 'go', ms: 900 });
     banner('SURVIVE THE DREAM!', { kind: 'info', ms: 1500 });
   }
-  startBanners();
+  // The run starts only from rest -- see core/ready.js. GO! fires when it does.
+  let ready = createReady();
+  const readyHint = document.getElementById('ready-hint');
   const panel = document.getElementById('levelup');
   const over = document.getElementById('gameover-overlay');
   const overStats = document.getElementById('gameover-stats');
@@ -283,7 +286,8 @@ async function boot() {
     lastY = w.player.y;
     over.classList.add('hidden');
     closeLevelUp();
-    startBanners();
+    clearBanners();
+    ready = createReady();
   });
 
   // Gifts in a row so far -- see GIFT.maxStreak. Reset by every real choice.
@@ -444,6 +448,16 @@ async function boot() {
       placePlayer(0);
       drawFrame(0);
       return;
+    }
+
+    if (!ready.done) {
+      if (updateReady(ready, input, dt)) {
+        readyHint.classList.add('hidden');
+        startBanners();
+      } else {
+        readyHint.classList.toggle('hidden', !showReadyHint(ready));
+        placePlayer(0); drawFrame(0); return;
+      }
     }
 
     if (w.dead) { placePlayer(0); drawFrame(0); return; }

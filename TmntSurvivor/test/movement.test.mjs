@@ -12,15 +12,17 @@ globalThis.window = { addEventListener() {} };
 globalThis.location = { search: '' };
 
 const { createWorld, updateWorld, __setSpeedSource, WORLD } = await import('../src/core/world.js');
-const { readInput, initInput, __setKeys, TUNING } = await import('../src/systems/input.js');
+const { readInput, initInput, __setKeys, TUNING, __resetSmoothing } = await import('../src/systems/input.js');
 
 __setSpeedSource(() => 500);
 initInput();
 
 test('the deadzone swallows a small lean and rescales what is past it', () => {
   globalThis.window.__gbSensor = { x: TUNING.deadzoneX * 0.9, y: 0 };
+  __resetSmoothing();
   assert.equal(readInput(0.016).x, 0, 'inside the deadzone is not movement');
   globalThis.window.__gbSensor = { x: 1, y: 1 };
+  __resetSmoothing();   // a one-frame read; smoothing is tested in ready.test.mjs
   const full = readInput(0.016);
   assert.equal(full.x, 1, 'a full lean still reaches full speed');
   // MAGNITUDE, not sign. The board's y is negated on the way in (it reports

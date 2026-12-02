@@ -106,6 +106,13 @@
          never something to read -- see src/ui/banner.js. -->
     <div id="banner" aria-live="polite"></div>
 
+    <!-- WAITING FOR REST: only shown if the run cannot start because the
+         input is not centred -- see src/core/ready.js. -->
+    <div id="ready-hint" class="hidden">
+      <b>STAND IN THE MIDDLE!</b>
+      <small>On a phone? Lay it flat, screen up.</small>
+    </div>
+
     <!-- THE REQUIRED DOM CONTRACT. #gameover-overlay and #restart-button are
          named by GOBALANCE_SDK.md; the app looks for this shape, so the ids
          are not ours to rename however the game styles them. -->

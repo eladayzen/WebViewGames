@@ -12,9 +12,10 @@ import assert from 'node:assert/strict';
 globalThis.window = { addEventListener() {} };
 globalThis.location = { search: '' };
 
-const { readInput, TUNING } = await import('../src/systems/input.js');
+const { readInput, TUNING, __resetSmoothing } = await import('../src/systems/input.js');
 
-const clearBoard = () => { delete window.__gbSensor; delete window.__gbPlayers; };
+// Each test reads ONE frame, so the tilt smoothing must start fresh each time.
+const clearBoard = () => { delete window.__gbSensor; delete window.__gbPlayers; __resetSmoothing(); };
 
 test('LEANING FORWARD WALKS YOU UP THE SCREEN, not down', () => {
   clearBoard();
