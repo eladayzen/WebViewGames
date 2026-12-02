@@ -15,8 +15,9 @@ import { Application, Container, Graphics } from 'pixi.js';
 import { loadGround, createGround } from './systems/ground.js';
 import { Fx } from './systems/fx.js';
 import { initHud, updateHud, clock } from './ui/hud.js';
+import { banner, clearBanners } from './ui/banner.js';
 import {
-  loadArt, makePlayer, makeKatana, faceSprite, playLocomotion, EnemyPool, ShurikenPool,
+  loadArt, makePlayer, makeKatana, faceSprite, pointAt, playLocomotion, EnemyPool, ShurikenPool,
   PickupPool,
   EnemyShotPool, ShadowPool, SHADOW,
   muzzleAt, makeBarrelStar, barrelStarScale, setBarrelStar,
@@ -27,11 +28,12 @@ import {
   createWorld, updateWorld, __setSpeedSource, WORLD, DESIGN_W, DESIGN_H,
 } from './core/world.js';
 import { createBuild, stats, draw, take, xpForLevel, ABILITIES } from './core/abilities.js';
-import { createChoice, updateChoice, holdProgress, CHOOSE } from './core/levelup.js';
+import { createChoice, updateChoice, holdProgress, CHOOSE, GIFT, isGift, reelSchedule, reelAt } from './core/levelup.js';
+import { offerable } from './core/abilities.js';
 import {
   updateHorde, updateGems, updateHearts, updateEnemyShots, compactEnemies,
 } from './systems/horde.js';
-import { updateFiring, updateBullets, updateKatana, KATANA, katanaState } from './systems/combat.js';
+import { updateFiring, updateBullets, updateKatana, nearestEnemy, KATANA, katanaState } from './systems/combat.js';
 import { updateSurvival, blinking, heal, SURVIVAL } from './systems/survival.js';
 import './style.css';
 
@@ -111,6 +113,8 @@ function startingLives(max) {
     typeof location === 'undefined' ? '' : location.search).get('hp'));
   return Number.isFinite(n) && n > 0 ? Math.min(max, Math.round(n)) : max;
 }
+
+const AIM_FLIP = new URLSearchParams(typeof location === 'undefined' ? '' : location.search).get('aimflip') !== '0';
 
 async function boot() {
   installGbSdk();
@@ -196,6 +200,14 @@ async function boot() {
   w.speedMul = st.speedPxS;
 
   initHud();
+  // THE RUN STARTS WITH A WORD. "GO!" is the instruction; the second line
+  // is the story -- Raph is asleep on the sofa and this is his dream.
+  function startBanners() {
+    clearBanners();
+    banner('GO!', { kind: 'go', ms: 900 });
+    banner('SURVIVE THE DREAM!', { kind: 'info', ms: 1500 });
+  }
+  startBanners();
   const panel = document.getElementById('levelup');
   const over = document.getElementById('gameover-overlay');
   const overStats = document.getElementById('gameover-stats');
@@ -224,6 +236,7 @@ async function boot() {
     // behind an overlay with no run underneath to go back to.
     if (w.dead) return;
     paused = on;
+    if (on) clearBanners();
     pausedOverlay.classList.toggle('hidden', !on);
   }
 
@@ -251,6 +264,7 @@ async function boot() {
     setPaused(false);
   });
   document.getElementById('confirm-quit').addEventListener('click', leave);
+  document.getElementById('gameover-quit').addEventListener('click', leave);
 
   // #gameover-overlay and #restart-button are the SDK's required DOM
   // contract, not a choice -- see GOBALANCE_SDK.md. The ids matter even
@@ -262,20 +276,39 @@ async function boot() {
     build = createBuild();
     st = stats(build);
     w.speedMul = st.speedPxS;
+    giftStreak = 0;
     // lastX/lastY would still point at wherever the last run ended, and the
     // jump back to the spawn point would read as a frame of enormous speed.
     lastX = w.player.x;
     lastY = w.player.y;
     over.classList.add('hidden');
     closeLevelUp();
+    startBanners();
   });
+
+  // Gifts in a row so far -- see GIFT.maxStreak. Reset by every real choice.
+  let giftStreak = 0;
+  const PIZZA_URL = new URL('../assets/pizza.webp', import.meta.url).href;
 
   function openLevelUp() {
     const options = draw(build);
     if (!options.length) return;                 // everything maxed: keep playing
+    clearBanners();
+    if (new URLSearchParams(location.search).get('levelup') !== '1'
+        && isGift(w.level, giftStreak)) {
+      giftStreak += 1;
+      openGift(options[0]);
+      return;
+    }
+    giftStreak = 0;
     w.choice = createChoice(options);
     panel.innerHTML = '';
+    panel.className = 'choosing';
     panel.classList.remove('hidden');
+    const title = document.createElement('div');
+    title.className = 'choose-title';
+    title.textContent = 'PICK ONE!';
+    panel.appendChild(title);
     options.forEach((key, i) => {
       const a = ABILITIES[key];
       const card = document.createElement('div');
@@ -290,19 +323,76 @@ async function boot() {
         // time and a sentence is not. The key drives it through CSS rather
         // than a src here, so the sheet is one request and one decode for
         // all eight rather than eight separate images.
-        `<i class="card-icon" data-k="${key}"></i>` +
+        `<div class="card-ring"><i class="card-icon" data-k="${key}"></i></div>` +
         `<div class="card-name">${a.label}</div>` +
         `<div class="card-blurb">${a.blurb}</div>` +
         `<div class="card-have">${build[key] > 0 ? `you have ${build[key]}` : ''}</div>` +
         `</div>` +
-        `<div class="card-lean">${['LEAN LEFT', 'LEAN RIGHT'][i]}</div>`;
+        `<div class="card-lean">${['&#9664; LEAN', 'LEAN &#9654;'][i]}</div>`;
       panel.appendChild(card);
     });
   }
 
+  // THE SURPRISE GIFT. Same pause as a choice, no input at all: the box
+  // shakes, pops, the reel spins and lands, the run resumes by itself. See
+  // GIFT in core/levelup.js for why half the level-ups do this.
+  function openGift(prize) {
+    const keys = offerable(build);
+    w.gift = { prize, t: 0, schedule: reelSchedule(prize, keys), shown: null, phase: '' };
+    panel.innerHTML =
+      `<div class="gift">` +
+        `<div class="gift-rays"></div>` +
+        `<div class="gift-burst"></div>` +
+        `<div class="gift-title">WHAT'S INSIDE?</div>` +
+        `<div class="gift-stage">` +
+          `<img class="gift-box" src="${PIZZA_URL}" alt="">` +
+          `<i class="card-icon gift-icon"></i>` +
+        `</div>` +
+        `<div class="gift-name"></div>` +
+        `<div class="gift-blurb"></div>` +
+      `</div>`;
+    panel.className = 'gifting';
+  }
+
+  function updateGift(dt) {
+    const g = w.gift;
+    g.t += dt;
+    const phase = g.t < GIFT.shakeS ? 'shake' : g.t < GIFT.spinEndS ? 'spin' : 'won';
+    if (phase !== g.phase) {
+      g.phase = phase;
+      panel.dataset.phase = phase;
+      if (phase === 'spin') panel.querySelector('.gift-title').textContent = 'SURPRISE!';
+      if (phase === 'won') {
+        const a = ABILITIES[g.prize];
+        panel.querySelector('.gift-title').textContent = 'YOU GOT';
+        panel.querySelector('.gift-name').textContent = a.label + '!';
+        panel.querySelector('.gift-blurb').textContent = a.blurb;
+        w.fx.push({ t: 'levelup' });
+      }
+    }
+    const k = reelAt(g.schedule, g.t);
+    if (k && k !== g.shown) {
+      g.shown = k;
+      const icon = panel.querySelector('.gift-icon');
+      icon.dataset.k = k;
+      // Restart the tick animation on every swap, so each icon visibly
+      // clicks into place instead of the reel reading as a flicker.
+      icon.classList.remove('tick'); void icon.offsetWidth; icon.classList.add('tick');
+    }
+    if (g.t >= GIFT.endS) {
+      build = take(build, g.prize);
+      st = stats(build);
+      w.speedMul = st.speedPxS;
+      closeLevelUp();
+    }
+  }
+
   function closeLevelUp() {
     panel.classList.add('hidden');
+    panel.className = 'hidden';
+    delete panel.dataset.phase;
     w.choice = null;
+    w.gift = null;
   }
 
   // ?levelup=1 opens the choice screen the moment the game boots.
@@ -312,6 +402,8 @@ async function boot() {
   // you cannot open on demand is a screen nobody reviews, and nobody can
   // screenshot. Same reasoning as every other hook in this repo.
   if (new URLSearchParams(location.search).get('levelup') === '1') openLevelUp();
+  // ?giftnow=1 opens the surprise gift on boot, for the same reason.
+  if (new URLSearchParams(location.search).get('giftnow') === '1') openGift(draw(build)[0]);
 
   app.ticker.add((ticker) => {
     const dt = Math.min(ticker.deltaMS / 1000, 1 / 20);
@@ -326,13 +418,22 @@ async function boot() {
     // PAUSED ON A CHOICE. The horde does not move, nothing fires, and the
     // lean drives the picker instead of the player. Freezing the field is not
     // politeness -- a player reading three cards cannot also be dodging.
+    if (w.gift) {
+      updateGift(dt);
+      fx.update(dt);
+      placePlayer(0);
+      drawFrame(0);
+      return;
+    }
+
     if (w.choice) {
       const took = updateChoice(w.choice, input.x, dt);
       const cards = panel.querySelectorAll('.card');
       cards.forEach((c, i) => {
         c.classList.toggle('sel', i === w.choice.zone);
-        c.querySelector('.card-fill').style.transform =
-          `scaleX(${i === w.choice.zone ? holdProgress(w.choice) : 0})`;
+        const h = i === w.choice.zone ? holdProgress(w.choice) : 0;
+        c.querySelector('.card-fill').style.transform = `scaleX(${h})`;
+        c.style.setProperty('--hold', h.toFixed(3));
       });
       if (took) {
         build = take(build, took);
@@ -371,14 +472,21 @@ async function boot() {
     updateHearts(w, () => heal(w, 1));
     compactEnemies(w);
 
+    const livesBefore = w.lives;
     if (updateSurvival(w, dt)) {
       // TIME FIRST. In this genre how long you lasted IS the score, and it
       // is the number people say out loud to each other afterwards.
       overStats.innerHTML =
-        `<b>${clock(w.timeS)}</b><small>survived</small>`
-        + `<b>${w.kills}</b><small>knocked out</small>`
-        + `<b>${w.level}</b><small>level reached</small>`;
+        `<span class="stat"><b>${clock(w.timeS)}</b><small>survived</small></span>`
+        + `<span class="stat"><b>${w.kills}</b><small>knocked out</small></span>`
+        + `<span class="stat"><b>${w.level}</b><small>level</small></span>`;
+      clearBanners();
       over.classList.remove('hidden');
+    }
+    // ONE HEART LEFT is the one warning worth a word: it changes what the
+    // player should do (go and find pizza), and nothing else on screen says it.
+    if (!w.dead && livesBefore > 1 && w.lives === 1) {
+      banner('LAST HEART!', { kind: 'warn', sub: 'FIND PIZZA!', ms: 1600 });
     }
     drawFrame(dt);
   });
@@ -408,7 +516,19 @@ async function boot() {
     // never reads exactly zero, so only real movement may count as walking.
     playLocomotion(sprPlayer, dt > 0 ? moved / dt : 0,
                    dt, w.timeS, w.player.y);
-    faceSprite(sprPlayer, w.player.facing);
+    // FACE THE TARGET, not the heading. She flips to whichever side the
+    // nearest enemy in range is on -- the way she is shooting -- and only
+    // falls back to the travel direction when there is nothing to shoot.
+    // Decided HERE, before updateFiring, so the muzzle read below is already
+    // on the correct side for the shot that is about to leave. A dead zone
+    // stops her flickering between mirrors when a target is almost level.
+    // ?aimflip=0 turns it off (heading-only, the old behaviour).
+    const tgt = AIM_FLIP ? nearestEnemy(w, st.rangePx) : null;
+    if (tgt && Math.abs(tgt.x - w.player.x) > 28) {
+      pointAt(sprPlayer, tgt.x < w.player.x ? -1 : 1);
+    } else {
+      faceSprite(sprPlayer, w.player.facing);
+    }
     w.muzzle = muzzleAt(sprPlayer);
   }
 

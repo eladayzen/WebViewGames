@@ -119,3 +119,76 @@ export function holdProgress(choice) {
   if (choice.graceS > 0) return 0;
   return Math.min(1, choice.heldS / CHOOSE.holdS);
 }
+
+// THE SURPRISE GIFT: half the level-ups pick FOR the player.
+//
+// Elad, 2 Dec: picking one of two with a balance board is annoying. It is the
+// one moment in the run where the body has to do something fiddly and slow
+// (lean, hold, don't wobble) instead of something big. Halving how often it
+// happens is the cheapest fix -- and the other half becomes a reward in its
+// own right: a box shakes, pops, a reel of icons spins and lands. Children
+// love a reveal more than a menu, and nobody has to hold still for it.
+//
+// THE FIRST LEVEL-UP IS ALWAYS A CHOICE. It is the one that teaches the
+// player that levelling gives them something and that they can lean to pick
+// it. A gift first would teach that level-ups happen TO you.
+//
+// NEVER THREE GIFTS IN A ROW. Pure coin flips do that one run in eight, and
+// a player who has not chosen anything for half a minute starts to wonder
+// whether the choice screen still exists.
+//
+// ?gift=0 turns gifts off (always choose), ?gift=1 makes every level after
+// the first a gift. Anything between is the chance.
+
+const GQS = new URLSearchParams(typeof location === 'undefined' ? '' : location.search);
+const giftQ = Number(GQS.get('gift'));
+
+export const GIFT = {
+  chance: GQS.get('gift') !== null && Number.isFinite(giftQ) ? giftQ : 0.5,
+  maxStreak: 2,
+  // Timeline, seconds from the moment the screen opens.
+  shakeS: 0.9,     // the box drops in and wobbles: "what's inside?"
+  spinEndS: 2.3,   // the box has popped; the reel spins and slows until here
+  endS: 3.6,       // the prize sits on screen, then the run resumes
+};
+
+/**
+ * Is this level-up a gift? `newLevel` is the level just REACHED, so the first
+ * level-up of a run is newLevel 2. `streak` is how many gifts in a row came
+ * just before this one.
+ */
+export function isGift(newLevel, streak, rng = Math.random) {
+  if (newLevel <= 2) return false;
+  if (streak >= GIFT.maxStreak) return false;
+  return rng() < GIFT.chance;
+}
+
+/**
+ * The icons the reel shows, in order, ending on the prize. Swaps start fast
+ * and slow down, like a wheel losing speed, so the last few are readable and
+ * the landing is a moment rather than a blur.
+ */
+export function reelSchedule(prize, keys, rng = Math.random) {
+  const out = [];
+  let t = GIFT.shakeS;
+  let gap = 0.055;
+  let last = null;
+  while (t < GIFT.spinEndS) {
+    let k;
+    do { k = keys[Math.floor(rng() * keys.length)]; } while (keys.length > 1 && k === last);
+    out.push({ t, k });
+    last = k;
+    t += gap;
+    gap *= 1.16;
+  }
+  // The prize lands exactly at spinEndS, never one frame early.
+  out.push({ t: GIFT.spinEndS, k: prize });
+  return out;
+}
+
+/** Which icon the reel shows at time t (null before the box opens). */
+export function reelAt(schedule, t) {
+  let k = null;
+  for (const s of schedule) { if (s.t <= t) k = s.k; else break; }
+  return k;
+}

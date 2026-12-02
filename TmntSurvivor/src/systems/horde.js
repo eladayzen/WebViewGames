@@ -8,6 +8,7 @@
 
 import { WORLD, DESIGN_W, DESIGN_H } from '../core/world.js';
 import { paced } from '../core/pace.js';
+import { populationAt, hpScaleAt } from '../core/balance.js';
 
 // Overridable from the URL for the same reason the movement values are: these
 // are feel numbers and a desk is the wrong place to settle them.
@@ -170,7 +171,10 @@ export const SHOT = {
  * field and it refills, fall behind and it stops growing.
  */
 export function targetPopulation(timeS) {
-  return Math.min(90, Math.floor(6 + timeS * num('epop', 0.55)));
+  // The numbers moved to core/balance.js (2 Dec); ?epop= still overrides the
+  // growth rate for anyone with an old link.
+  if (QS.get('epop') !== null) return Math.min(90, Math.floor(6 + timeS * num('epop', 0.55)));
+  return populationAt(timeS);
 }
 
 /** Somewhere just off the edge of what the player can see. */
@@ -206,7 +210,7 @@ export function updateHorde(w, dt, rng = Math.random) {
     w.enemies.push({
       x: p.x, y: p.y, alive: true, hitT: 0, born: w.timeS,
       kind: shooter ? 'shooter' : 'grunt',
-      hp: shooter ? SHOOTER.hp : ENEMY.hp,
+      hp: (shooter ? SHOOTER.hp : ENEMY.hp) * hpScaleAt(w.timeS),
       // Staggered, so a wave that spawns together does not then fire
       // together. A volley that lands on one frame is unreadable and
       // unfair; the same shots spread over four seconds are neither.

@@ -102,14 +102,22 @@
          a grace period before the hold counts. -->
     <div id="levelup" class="hidden"></div>
 
+    <!-- BIG CALL-OUTS: "GO!", "LAST HEART!". One word, slammed in and out,
+         never something to read -- see src/ui/banner.js. -->
+    <div id="banner" aria-live="polite"></div>
+
     <!-- THE REQUIRED DOM CONTRACT. #gameover-overlay and #restart-button are
          named by GOBALANCE_SDK.md; the app looks for this shape, so the ids
          are not ours to rename however the game styles them. -->
     <div id="gameover-overlay" class="hidden">
       <div id="gameover-card">
-        <div id="gameover-title">OVERRUN</div>
+        <div id="gameover-kicker">THE DREAM IS OVER</div>
+        <div id="gameover-title">WAKE UP, RAPH!</div>
         <div id="gameover-stats"></div>
-        <button id="restart-button" type="button">GO AGAIN</button>
+        <div class="pop-buttons">
+          <button id="restart-button" class="pop-btn pop-go" type="button">AGAIN!</button>
+          <button id="gameover-quit" class="pop-btn" type="button">QUIT</button>
+        </div>
       </div>
     </div>
 
@@ -120,7 +128,7 @@
     <div id="paused-overlay" class="hidden">
       <div class="pause-card">
         <div class="pause-title">PAUSED</div>
-        <button id="resume-button" type="button">KEEP GOING</button>
+        <button id="resume-button" class="pop-btn pop-go" type="button">KEEP GOING!</button>
       </div>
     </div>
 
@@ -131,10 +139,10 @@
     <div id="confirm-overlay" class="hidden">
       <div class="pause-card">
         <div class="pause-title">QUIT?</div>
-        <div class="pause-sub">This run ends here.</div>
+        <div class="pause-sub">The dream ends here.</div>
         <div class="pause-buttons">
-          <button id="confirm-stay" type="button">KEEP PLAYING</button>
-          <button id="confirm-quit" type="button">QUIT</button>
+          <button id="confirm-stay" class="pop-btn pop-go" type="button">KEEP PLAYING!</button>
+          <button id="confirm-quit" class="pop-btn" type="button">QUIT</button>
         </div>
       </div>
     </div>

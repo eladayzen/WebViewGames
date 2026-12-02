@@ -23,6 +23,8 @@
 // early: it rewards mastery after twenty runs. Build it later, for the pairs
 // players actually gravitate to, which is information we do not have.
 
+import { xpCost } from './balance.js';
+
 export const ABILITIES = {
   rapid:    { label: 'RAPID FIRE',   blurb: 'Shoot more often',        step: 0.22, max: 6 },
   multi:    { label: 'SPLIT SHOT',   blurb: 'One more projectile',     step: 1,    max: 4 },
@@ -121,5 +123,6 @@ export function xpForLevel(level) {
   // under one per kill early on. At 14 the first level-up was far enough away
   // that a run could be played for a minute without ever meeting the choice
   // screen -- which is the one thing a new player most needs to meet.
-  return Math.round(8 * Math.pow(1.4, level - 1));
+  // See core/balance.js: the curve now lives with the rest of the pacing.
+  return xpCost(level);
 }

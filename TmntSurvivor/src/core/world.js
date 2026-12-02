@@ -83,6 +83,7 @@ export function createWorld() {
     xp: 0,
     level: 1,
     choice: null,       // non-null means the run is paused on a level-up
+    gift: null,         // non-null while a surprise gift is revealing itself
   };
 }
 
