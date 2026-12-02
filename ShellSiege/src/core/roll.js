@@ -26,10 +26,10 @@ import { ABILITIES, offerable } from './abilities.js';
 
 export const ROLL = {
   // The box shakes. This is the "what will it be" -- the anticipation.
-  spinS: 1.0,
+  spinS: 0.8,
   // ...and the answer stays on screen long enough to read.
   // The card stays 2.5 s, then shrinks into an icon that flies into the list of everything held (ui/roll.js): ~1 s more.
-  holdS: 4.0,            // the answer stays this long (the icon flies out, the build stack arrives, the icon lands), then the room goes on
+  holdS: 2.9,            // (2 Dec: was 4.0; the giveaway is every room, so it is kept short) the answer stays this long (the icon flies out, the build stack arrives, the icon lands), then the room goes on
   // After a PICK there is no box moment (Elad, 25 Nov): the chosen card stays centred this long, then the room starts.
   pickHoldS: 3.8,        // after a pick: the card, then the icon flying out, the build stack arriving and the icon landing
   // Each copy already owned multiplies the weight by this.
@@ -138,7 +138,8 @@ export function createChoice(build, rng = Math.random, ctx = {}) {
 export function pickChoice(roll, i) {
   if (!roll.choices || roll.key) return null;
   roll.key = roll.choices[i === 1 ? 1 : 0];
-  roll.t = ROLL.spinS + ROLL.holdS - ROLL.pickHoldS;
+  roll.t = ROLL.spinS + ROLL.holdS - ROLL.pickHoldS;      // may be before the spin's end now that the roll is shorter: `picked` keeps it a reveal
+  roll.picked = true;
   roll.phase = 'reveal';
   return roll.key;
 }
@@ -153,6 +154,6 @@ export function updateRoll(roll, dt) {
     roll.done = true;
     return true;
   }
-  roll.phase = roll.t >= ROLL.spinS ? 'reveal' : 'spin';
+  roll.phase = roll.picked || roll.t >= ROLL.spinS ? 'reveal' : 'spin';
   return false;
 }

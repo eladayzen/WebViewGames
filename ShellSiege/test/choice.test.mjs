@@ -31,7 +31,7 @@ test('PICKING GOES ON TO THE REVEAL WITH THE CHOSEN ABILITY, then finishes', () 
   assert.ok(done);
 });
 
-test('ONLY EVERY OTHER ROOM-END BOX IS A PICK in alt mode, and none in off mode', () => {
+test('EVERY GIVEAWAY IS A PICK in always mode, and none in off mode (the default: the game hands it over)', () => {
   const kinds = (choice) => {
     const w = createWorld(); const run = createRun({ choice, rng: seeded(2) });
     const out = [];
@@ -43,7 +43,6 @@ test('ONLY EVERY OTHER ROOM-END BOX IS A PICK in alt mode, and none in off mode'
     }
     return out;
   };
-  const alt = kinds('alt');
-  assert.deepEqual(alt.slice(0, 2), [false, true]);
+  assert.ok(kinds('always').every((x) => x === true));
   assert.ok(kinds('off').every((x) => x === false));
 });

@@ -5,6 +5,7 @@
 // pointer, then the result panel and Raphael's sheet show what it gave.
 import { ABILITIES, offerable } from '../core/abilities.js';
 import { ROLL } from '../core/roll.js';
+import { BURN, lifeOf } from '../core/burn.js';
 import { iconFor } from './icons.js';
 
 
@@ -23,7 +24,7 @@ export function createRollUi() {
   const choiceEl = document.getElementById('roll-choice');
   let pending = null;            // (kept for the call sites; the beat below uses shownKey)
   let shownKey = null;           // the ability on the result card right now
-  let ctx = { build: null, bank: {} };
+  let ctx = { build: null, bank: {}, burn: null };
   let cur = null;                // the roll waiting for a pick
   let hover = -1, dwell = 0, armedAt = 0, picked = false, winSlice = -1;
   const api = { onPick: null };
@@ -34,7 +35,7 @@ export function createRollUi() {
     if (icon) icon.innerHTML = iconFor(key);
     if (label) label.textContent = a.label;
     if (blurb) blurb.textContent = a.blurb;
-    if (ribbon) { ribbon.textContent = a.kind === 'perm' ? 'PERMANENT' : 'THIS LEVEL'; ribbon.dataset.kind = a.kind; }
+    if (ribbon) { ribbon.textContent = a.kind === 'perm' ? 'PERMANENT' : BURN.on ? `LASTS ${lifeOf(key)} ROOMS` : 'THIS LEVEL'; ribbon.dataset.kind = a.kind; }
     pending = null;
     shownKey = key;
   }
@@ -47,6 +48,13 @@ export function createRollUi() {
   const buildEl = document.createElement('div');
   buildEl.id = 'roll-build';
   root?.appendChild(buildEl);
+  // rooms left on each weapon (core/burn.js); the one being handed over is shown full
+  const pips = (k, key) => {
+    if (!BURN.on || ABILITIES[k].kind !== 'temp') return '';
+    const n = k === key ? lifeOf(k) : (ctx.burn && ctx.burn[k]) || 0;
+    if (!(n > 0)) return '';
+    return `<u class="pips">${Array.from({ length: Math.max(n, lifeOf(k)) }, (_, i) => `<s class="${i < n ? 'on' : ''}"></s>`).join('')}</u>`;
+  };
   const stackHtml = (build, key) => {
     const after = { ...(build || {}), [key]: ((build || {})[key] || 0) + 1 };
     const fresh = !((build || {})[key] > 0);
@@ -54,9 +62,9 @@ export function createRollUi() {
       const keys = Object.keys(ABILITIES).filter((k) => ABILITIES[k].kind === kind && after[k] > 0);
       if (!keys.length) return `<div class="rb-group ${kind}"><i>${title}</i><div class="rb-slots">${'<div class="slot none"></div>'.repeat(3)}</div></div>`;      // nothing held yet: three empty sockets, so the stack always has both rows
       return `<div class="rb-group ${kind}"><i>${title}</i><div class="rb-slots">` + keys.map((k) =>
-        `<div class="slot ${kind}${k === key ? (fresh ? ' incoming' : ' bump') : ''}" data-key="${k}" title="${ABILITIES[k].label}">${iconFor(k)}${k === key && !fresh ? `<b>${after[k] - 1}</b>` : after[k] > 1 ? `<b>${after[k]}</b>` : ''}</div>`).join('') + '</div></div>';
+        `<div class="slot ${kind}${k === key ? (fresh ? ' incoming' : ' bump') : ''}" data-key="${k}" title="${ABILITIES[k].label}">${iconFor(k)}${k === key && !fresh ? `<b>${after[k] - 1}</b>` : after[k] > 1 ? `<b>${after[k]}</b>` : ''}${pips(k, key)}</div>`).join('') + '</div></div>';
     };
-    return `<div class="rb-card"><span class="rb-tag">YOUR BUILD</span>${group('temp', 'WEAPONS  ·  THIS LEVEL')}${group('perm', 'SKILLS  ·  PERMANENT')}</div>`;
+    return `<div class="rb-card"><span class="rb-tag">YOUR BUILD</span>${group('temp', BURN.on ? 'WEAPONS  ·  EACH LASTS A FEW ROOMS' : 'WEAPONS  ·  THIS LEVEL')}${group('perm', 'SKILLS  ·  PERMANENT')}</div>`;
   };
   function beat(cardEl, iconEl, key) {
     if (!key || !iconEl) return;
@@ -113,7 +121,7 @@ export function createRollUi() {
   const cardHtml = (k, i) => {
     const a = ABILITIES[k];
     return `<button type="button" class="choice-card ${a.kind}" data-i="${i}" data-key="${k}"><span class="choice-icon">${iconFor(k)}</span>` +
-      `<b>${a.label}</b><em>${a.blurb}</em><i class="choice-rib">${a.kind === 'perm' ? 'PERMANENT' : 'THIS LEVEL'}</i><u class="choice-dwell"></u></button>`;
+      `<b>${a.label}</b><em>${a.blurb}</em><i class="choice-rib">${a.kind === 'perm' ? 'PERMANENT' : BURN.on ? `LASTS ${lifeOf(k)} ROOMS` : 'THIS LEVEL'}</i><u class="choice-dwell"></u></button>`;
   };
   // BETWEEN THE TWO CARDS: a left and a right arrow only (lean that way, or tap a card) -- Elad, 26 Nov: no "?"
   // ABOVE AND BELOW: a headline that says what is being picked, and one line that says how
@@ -147,9 +155,9 @@ export function createRollUi() {
     }
   }
 
-  function open(roll, { black = false, build = null, bank = {} } = {}) {
+  function open(roll, { black = false, build = null, bank = {}, burn = null } = {}) {
     if (!root) return;
-    ctx = { build, bank };
+    ctx = { build, bank, burn };
     pending = null; picked = false; clearTimeout(beatTimer);
     buildEl.classList.remove('on'); buildEl.innerHTML = '';
     root.querySelector('.roll-result')?.getAnimations().forEach((a) => a.cancel());      // the card is reused: forget last time's shrink
@@ -208,7 +216,7 @@ export function createRollUi() {
       if (roll.phase === 'reveal') {
         clearTimeout(beatTimer); pending = null;
         const k = shownKey;
-        beatTimer = setTimeout(() => { const card = root.querySelector('.roll-result'); beat(card, card?.querySelector('.rr-icon'), k); }, 900);
+        beatTimer = setTimeout(() => { const card = root.querySelector('.roll-result'); beat(card, card?.querySelector('.rr-icon'), k); }, 650);
       }
     }
   }

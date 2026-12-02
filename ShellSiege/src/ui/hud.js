@@ -5,6 +5,7 @@
 // rewriting innerHTML on every one of them would rebuild five elements for no
 // reason and make the pulsing dot restart its animation each time.
 import { ABILITIES } from '../core/abilities.js';
+import { lifeOf } from '../core/burn.js';
 import { iconFor } from './icons.js';
 import { doorIcon } from './doors.js';
 import { levelMeta } from '../core/story.js';
@@ -106,12 +107,20 @@ export function createHud() {
   const cdSeen = {};
   const ups = document.getElementById('upgrades');
   let upKey = '';
-  const slotHtml = (build, bank, k) => {
+  // THE BURN (core/burn.js): a weapon's slot carries one pip per room it has left; on its last room the slot turns amber.
+  const pipsHtml = (k, burn) => {
+    const n = burn && burn[k];
+    if (!(n > 0) || ABILITIES[k].kind !== 'temp') return '';
+    const of = Math.max(n, lifeOf(k));
+    return `<u class="pips">${Array.from({ length: of }, (_, i) => `<s class="${i < n ? 'on' : ''}"></s>`).join('')}</u>`;
+  };
+  const slotHtml = (build, bank, k, burn = null) => {
     const perm = ABILITIES[k].kind === 'perm';
     // a permanent upgrade is LOOSE (dashed, wobbling) until the level is cleared, then BANKED (padlocked)
     const state = !perm ? '' : build[k] > (bank[k] || 0) ? ' loose' : ' banked';
-    return `<div class="slot ${ABILITIES[k].kind}${state}" data-key="${k}" title="${ABILITIES[k].label}">${iconFor(k)}` +
-      (build[k] > 1 ? `<b>${build[k]}</b>` : '') + '</div>';
+    const last = burn && burn[k] === 1 && !perm ? ' last' : '';
+    return `<div class="slot ${ABILITIES[k].kind}${state}${last}" data-key="${k}" title="${ABILITIES[k].label}">${iconFor(k)}` +
+      (build[k] > 1 ? `<b>${build[k]}</b>` : '') + pipsHtml(k, burn) + '</div>';
   };
   function fitStrip() {
     if (!strip) return;
@@ -119,10 +128,10 @@ export function createHud() {
     if (strip.scrollWidth > strip.clientWidth + 1) strip.classList.add('two');
   }
   addEventListener('resize', fitStrip);
-  function setAbilities(build, bank = {}) {
+  function setAbilities(build, bank = {}, burn = null) {
     if (!strip) return;
     const held = Object.keys(ABILITIES).filter((k) => build[k] > 0);
-    const key = held.map((k) => `${k}${build[k]}/${bank[k] || 0}`).join(',');
+    const key = held.map((k) => `${k}${build[k]}/${bank[k] || 0}/${(burn && burn[k]) || 0}`).join(',');
     if (key === stripKey) return;
     stripKey = key;
     for (const k in timerSeen) delete timerSeen[k];
@@ -133,7 +142,7 @@ export function createHud() {
     const turtles = ['leo', 'mikey', 'donnie'].filter((k) => temp.includes(k));
     const arms = temp.filter((k) => !turtles.includes(k));
     const half = Math.ceil(arms.length / 2);
-    const row = (ks) => ks.map((k) => slotHtml(build, bank, k)).join('');
+    const row = (ks) => ks.map((k) => slotHtml(build, bank, k, burn)).join('');
     strip.innerHTML = `<div class="abl">${row(arms.slice(0, half))}</div><div class="abt">${row(turtles)}</div><div class="abr">${row(arms.slice(half))}</div>`;
     strip.classList.remove('two');
     fitStrip();
@@ -141,6 +150,18 @@ export function createHud() {
       ups.innerHTML = held.filter((k) => ABILITIES[k].kind === 'perm').map((k) => slotHtml(build, bank, k)).join('');
       ups.classList.toggle('empty', !ups.children.length);
     }
+  }
+
+  /** THE WEAPONS THAT JUST BURNED OUT, named for a moment under the room-clear banner: greyed icons with a strike through them. */
+  const burnEl = document.createElement('div');
+  burnEl.id = 'burned';
+  document.body.appendChild(burnEl);
+  let burnTimer = 0;
+  function burnedOut(keys) {
+    burnEl.innerHTML = '<i>BURNED OUT</i>' + keys.map((k) => `<div class="slot temp spent" title="${ABILITIES[k].label}">${iconFor(k)}</div>`).join('');
+    burnEl.classList.remove('on'); void burnEl.offsetWidth; burnEl.classList.add('on');
+    clearTimeout(burnTimer);
+    burnTimer = setTimeout(() => burnEl.classList.remove('on'), 3200);
   }
 
   /** HUD option 1: the upgrades show for a few seconds at the start of a room, then go. */
@@ -210,5 +231,5 @@ export function createHud() {
     }
   }
 
-  return { setLevel, setCooldowns, setRooms, setLeft, say, hideBanner, releaseBanner, flash, celebrate, setAbilities, setAllyTimers, peekUpgrades };
+  return { setLevel, setCooldowns, setRooms, setLeft, say, hideBanner, releaseBanner, flash, celebrate, setAbilities, setAllyTimers, peekUpgrades, burnedOut };
 }

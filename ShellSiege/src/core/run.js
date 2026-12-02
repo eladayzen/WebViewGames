@@ -1,8 +1,9 @@
 // THE RUN: WHERE YOU ARE IN THE CAMPAIGN, AND WHAT HAPPENS NEXT.
 //
-//   intro (ROOM START) -> roll (the GIVEAWAY: choose or shuffle a weapon) -> fight -> cleared -> travel -> intro (next room) ...
-//                                                                              \-> skill pick (the last room) -> won
-// That is the order of Elad's flow chart (30 Nov): Room Start, then Giveaway, then Fight. It used to be travel, giveaway, room start.
+//   gift (a level opens on a GIVEAWAY, over black) -> intro (ROOM START) -> fight -> cleared -> roll (the GIVEAWAY) -> travel -> intro ...
+//                                                                                     \-> skill pick (the last room) -> won
+// The giveaway sits BETWEEN rooms since the company playtest of 2 Dec. On 30 Nov it was Room Start, then Giveaway, then Fight, and
+// having the room appear and then be covered by the selection was the complaint.
 //
 // A level is a bundle of rooms. Clear one and you are handed an ability and
 // walked into the next; clear the last and the level is WON. Death is not a
@@ -26,10 +27,11 @@ import { take } from './abilities.js';
 import { createRoll, createChoice, updateRoll } from './roll.js';
 import { createRoom, updateRoom, roomCleared } from './rooms.js';
 import { roomsIn } from './breeds.js';
+import { kindle, tickBurn, syncBurn } from './burn.js';
 
 export const RUN = {
   // "ROOM 3 / 5" on screen, with nobody in the room yet.
-  bannerS: 1.2,
+  bannerS: 0.9,
   // The room is clear and the player gets a beat to take it in before the box.
   clearHoldS: 1.1,
   // The LAST room of a level holds longer: the celebration plays on the field before the screen closes.
@@ -50,48 +52,66 @@ function enter(run, rng) {
 }
 
 /** A fresh run at a level and room. `room` is 0-based. */
-// `choice`: 'off' (every roll is random, the default here so unattended tests never wait for a player),
-// 'alt' (every OTHER room-end roll is a pick between two), or 'always'. main.js passes ?choice= (default 'alt').
+// `choice`: 'off' (every giveaway is random: the default, and the game's too since 2 Dec) or 'always' (a pick between two, ?choice=always).
 // `skillPick`: the level-end skill is a pick of two (the game) rather than a roll (unattended tests).
-export function createRun({ level = 1, room = 0, rng = Math.random, choice = 'off', skillPick = false } = {}) {
-  const run = { level, roomIdx: 0, rooms: roomsIn(level - 1), phase: 'intro', t: 0, room: null, roll: null, choice, skillPick, rolls: 0 };
+// `gift`: the run OPENS on a giveaway, over black, before its first room starts. False when resuming a saved room, whose weapons were
+// already handed over. `burn`: the rooms each held weapon has left (core/burn.js), carried from level to level.
+export function createRun({ level = 1, room = 0, rng = Math.random, choice = 'off', skillPick = false, gift = true, burn = {} } = {}) {
+  const run = { level, roomIdx: 0, rooms: roomsIn(level - 1), phase: 'intro', t: 0, room: null, roll: null, choice, skillPick, rolls: 0, burn };
   run.roomIdx = Math.max(0, Math.min(run.rooms - 1, room));
   enter(run, rng);
+  if (gift) run.phase = 'gift';      // one frame long: the first step opens the giveaway (it needs the world's build, which this does not have)
   return run;
 }
 
-/** Dying. Back to the first room of THIS level; the build is the world's and is left alone. */
+/** Dying. Back to the first room of THIS level; every weapon is lost, so the burn table starts empty. */
 export function restartLevel(run, rng = Math.random) {
   return createRun({ level: run.level, room: 0, rng, choice: run.choice, skillPick: run.skillPick });
 }
 
-/** Level won. The next one is the same plaza for now, with more of everything. */
+/** Level won. The weapons carry on, and so does what is left of each. */
 export function nextLevel(run, rng = Math.random) {
-  return createRun({ level: run.level + 1, room: 0, rng, choice: run.choice, skillPick: run.skillPick });
+  return createRun({ level: run.level + 1, room: 0, rng, choice: run.choice, skillPick: run.skillPick, burn: run.burn });
 }
 
-/** True while the world should stand still: the box is open. */
-export const frozen = (run) => run.phase === 'roll' || run.phase === 'travel' || run.phase === 'skill';
+/** True while the world should stand still: the giveaway, the jump or the skill pick is on screen. */
+export const frozen = (run) => run.phase === 'gift' || run.phase === 'roll' || run.phase === 'travel' || run.phase === 'skill';
+
+/** After a giveaway: the opening one leads into the first room's ROOM START, every other one into the jump to the next room. */
+function afterRoll(run, ev) {
+  run.roll = null;
+  run.t = 0;
+  if (run.opening) {
+    run.opening = false;
+    run.phase = 'intro';
+    ev.push({ type: 'roomStart', room: run.roomIdx, rooms: run.rooms, last: run.room.isLast });
+  } else {
+    run.phase = 'travel';
+    ev.push({ type: 'travelStart', level: run.level, from: run.roomIdx, to: run.roomIdx + 1, rooms: run.rooms });
+  }
+}
 
 function finishRoll(run, w, rng, ev) {
   const key = run.roll.key;
-  if (key) take(w.build, key);
+  if (key) { take(w.build, key); kindle(run.burn, key); }
   ev.push({ type: 'rollDone', key });
-  run.roll = null;
-  run.phase = 'fight'; run.t = 0;       // the giveaway comes after ROOM START and before the FIGHT (the flow chart)
-  ev.push({ type: 'fight' });
+  afterRoll(run, ev);
 }
 
-/** The GIVEAWAY: the box (or the pick of two, which can be shuffled) that opens every room, after the room-start banner. */
-function startRoll(run, w, rng, ev) {
+/**
+ * The GIVEAWAY: one weapon, handed over on black BETWEEN rooms (playtest, 2 Dec: "don't start the room and then have the selection ...
+ * straight after the ending sequence of a room and before I land in a new room"). It used to open on top of the room it was for.
+ */
+function startRoll(run, w, rng, ev, opening = false) {
   run.rolls = (run.rolls || 0) + 1;
-  const pick = run.choice === 'always' || (run.choice === 'alt' && run.rolls % 2 === 0);
-  run.roll = (pick ? createChoice : createRoll)(w.build, rng, { room: run.roomIdx - 1, kind: 'temp' });      // room -1 = the opening room: the weights count rooms CLEARED
+  run.opening = opening;
+  // the weights count rooms CLEARED: -1 for the giveaway that opens a level
+  run.roll = (run.choice === 'always' ? createChoice : createRoll)(w.build, rng, { room: opening ? run.roomIdx - 1 : run.roomIdx, kind: 'temp' });
   run.phase = 'roll';
   run.t = 0;
-  ev.push({ type: 'rollStart', roll: run.roll });
+  ev.push({ type: 'rollStart', roll: run.roll, start: opening });
   // Everything maxed: nothing to reveal, so do not show an empty box.
-  if (run.roll.done) finishRoll(run, w, rng, ev);
+  if (run.roll.done) { ev.push({ type: 'rollDone', key: null }); afterRoll(run, ev); }
 }
 
 /**
@@ -105,15 +125,20 @@ export function stepRun(run, w, dt, rng = Math.random) {
   const ev = [];
   run.t += dt;
 
-  if (run.phase === 'intro') {
-    if (run.t >= RUN.bannerS) startRoll(run, w, rng, ev);      // the room-start banner is over: the giveaway
+  if (run.phase === 'gift') {
+    syncBurn(w.build, run.burn);
+    startRoll(run, w, rng, ev, true);
+  } else if (run.phase === 'intro') {
+    if (run.t >= RUN.bannerS) { run.phase = 'fight'; run.t = 0; ev.push({ type: 'fight' }); }      // the room-start banner is over
   } else if (run.phase === 'fight') {
     updateRoom(w, run.room, dt, rng);
     if (roomCleared(w, run.room)) {
       if (!w.dead) w.hp = Math.min(w.maxHp, w.hp + Math.round(w.maxHp * RUN.healFrac));
       run.phase = 'cleared';
       run.t = 0;
-      ev.push({ type: 'cleared', room: run.roomIdx, last: run.room.isLast });
+      // THE BURN: every weapon held loses a room, and the ones at zero are gone before the next giveaway is drawn
+      const burned = w.dead ? [] : tickBurn(w.build, run.burn);
+      ev.push({ type: 'cleared', room: run.roomIdx, last: run.room.isLast, burned });
     }
   } else if (run.phase === 'cleared') {
     if (run.t >= holdOf(run)) {
@@ -123,11 +148,8 @@ export function stepRun(run, w, dt, rng = Math.random) {
         if (run.roll.done) { run.roll = null; run.phase = 'won'; run.t = 0; ev.push({ type: 'won', level: run.level }); }
         else { run.phase = 'skill'; run.t = 0; ev.push({ type: 'rollStart', roll: run.roll, skill: true }); }
       } else {
-        // THE MAP COMES FIRST (Elad, 25 Nov): the moment the room is clear the screen goes black on the level map and the turtle
-        // walks to the next door; only THEN does the wheel (or the pick) come, and then the next room starts.
-        run.phase = 'travel';
-        run.t = 0;
-        ev.push({ type: 'travelStart', level: run.level, from: run.roomIdx, to: run.roomIdx + 1, rooms: run.rooms });
+        // the GIVEAWAY first, on the black the iris just closed; the jump to the next room follows it
+        startRoll(run, w, rng, ev);
       }
     }
   } else if (run.phase === 'roll') {

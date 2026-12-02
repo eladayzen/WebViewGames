@@ -9,12 +9,13 @@ import { RUN } from '../src/core/run.js';
 
 const at = (phase, t) => irisOpen({ phase, t });
 
-test('THE SCREEN IS FULLY OPEN WHILE YOU FIGHT AND DURING THE GIVEAWAY, and black on the way between rooms', () => {
+test('THE SCREEN IS FULLY OPEN WHILE YOU FIGHT, and black for everything between rooms', () => {
   assert.equal(at('fight', 0), 1);
   assert.equal(at('fight', 99), 1);
-  // the giveaway now opens each room, after its banner (flow chart: Room Start, Giveaway, Fight): its own overlay covers the screen
-  assert.equal(at('roll', 0), 1);
-  assert.equal(at('roll', 1.7), 1);
+  // the giveaway sits between rooms (2 Dec): it plays on the black the iris left, and a level opens on one
+  assert.equal(at('roll', 0), 0);
+  assert.equal(at('roll', 1.7), 0);
+  assert.equal(at('gift', 0), 0);
   assert.equal(at('travel', 1), 0, 'the jump between rooms is on black');
   assert.equal(at('skill', 0), 0, 'the level-end skill pick stays on black');
   assert.equal(at('won', 0), 0, 'a won level stays on black behind its card');
@@ -43,10 +44,11 @@ test('THE NEXT ROOM OPENS FROM BLACK, which is when its floor and layout are swa
 });
 
 test('NO JUMPS ACROSS THE BOUNDARIES between phases', () => {
-  assert.ok(Math.abs(at('cleared', RUN.clearHoldS) - at('travel', 0)) < 1e-9, 'cleared -> travel');
+  assert.ok(Math.abs(at('cleared', RUN.clearHoldS) - at('roll', 0)) < 1e-9, 'cleared -> giveaway');
+  assert.equal(at('roll', 9) - at('travel', 0), 0, 'giveaway -> travel');
   assert.equal(at('travel', 9) - at('intro', 0), 0, 'travel -> intro');
-  assert.equal(at('intro', TRANS.openS) - at('roll', 0), 0, 'intro -> giveaway');
-  assert.equal(at('roll', 9) - at('fight', 0), 0, 'giveaway -> fight');
+  assert.equal(at('gift', 0) - at('intro', 0), 0, 'opening giveaway -> intro');
+  assert.equal(at('intro', TRANS.openS) - at('fight', 0), 0, 'intro -> fight');
 });
 
 test('THE IRIS ONLY MOVES ONE WAY WITHIN EACH PHASE', () => {

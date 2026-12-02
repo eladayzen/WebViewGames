@@ -14,7 +14,11 @@ import { updateFiring, updateBullets } from '../src/systems/combat.js';
 import { updateAllies, updatePizzas } from '../src/core/allies.js';
 import { stats, clearTemp } from '../src/core/abilities.js';
 import { ROOM } from '../src/core/rooms.js';
-import { createRun, stepRun, restartLevel, nextLevel, beginStartRoll } from '../src/core/run.js';
+import { createRun, stepRun, restartLevel, nextLevel, frozen } from '../src/core/run.js';
+import { BURN } from '../src/core/burn.js';
+import { ABILITIES } from '../src/core/abilities.js';
+import { updatePowers } from '../src/core/powers.js';
+import { updateMachines } from '../src/core/machines.js';
 
 const arg = (k, d) => { const m = process.argv.find((a) => a.startsWith(`--${k}=`)); return m ? Number(m.split('=')[1]) : d; };
 const RUNS = arg('runs', 60), LEVELS = arg('levels', 3), SKILL = arg('skill', 0.6), DT = 1 / 30, CAP_S = 500, TURN = arg('turn', 3), REACH = arg('reach', 0.75);
@@ -24,6 +28,10 @@ if (process.argv.some((a) => a.startsWith('--hp='))) LEVEL_SCALE.hpPerLevel = ar
 if (process.argv.some((a) => a.startsWith('--dmg='))) LEVEL_SCALE.dmgPerLevel = arg('dmg', 0);
 if (process.argv.some((a) => a.startsWith('--bud='))) ROOM.perLevel = arg('bud', 0);
 if (process.argv.includes('--early=0')) ROOM.early = {};
+// --burn=0 turns the weapon burn off, --burn=N sets how many rooms a weapon lasts; --batches= --refill= --gap= --base= --stagger= are the room's pace
+if (process.argv.some((a) => a.startsWith('--burn='))) { BURN.on = arg('burn', 3) > 0; if (BURN.on) BURN.rooms = arg('burn', 3); }
+for (const [flag, key] of [['batches', 'batches'], ['refill', 'refillAt'], ['gap', 'maxGapS'], ['base', 'baseBudget'], ['stagger', 'staggerS']]) if (process.argv.some((a) => a.startsWith(`--${flag}=`))) ROOM[key] = arg(flag, 0);
+if (process.argv.includes('--pace=old')) Object.assign(ROOM, { baseBudget: 10, batches: 4, refillAt: 0.55, maxGapS: 5, early: { 1: [1.25, 1.25, 1.2, 1.15, 1.1], 2: [1.15, 1.12, 1.08, 1.04, 1] }, earlyStagger: { 1: 2.6, 2: 1.6 } });
 if (process.argv.some((a) => a.startsWith('--room='))) ROOM.perRoom = arg('room', 0);
 
 function rngOf(seed) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
@@ -71,12 +79,11 @@ function playRun(seed) {
   const bot = { t: 0, attentive: true, wander: 0, x: 0, y: 0 };
   const hooks = {};
   let clock = 0, roomStart = 0;
-  beginStartRoll(run, w, rng);
   while (clock < CAP_S * LEVELS && rec.levelsWon < LEVELS) {
     clock += DT;
-    if (run.phase === 'roll') { stepRun(run, w, DT, rng); syncMaxHp(w, false); continue; }
+    if (frozen(run)) { stepRun(run, w, DT, rng); syncMaxHp(w, false); continue; }      // giveaway, jump, skill: no fighting, and not counted as room time
     if (run.phase === 'won') {
-      rec.levelsWon++; { const q = stats(w.build); (rec.pow ||= []).push({ dps: q.damage * q.projectiles / q.fireIntervalS, hp: q.maxHpMul, picks: Object.values(w.build).reduce((a, b) => a + b, 0), allies: w.build.leo + w.build.donnie + w.build.mikey }); }
+      rec.levelsWon++; { const q = stats(w.build); (rec.pow ||= []).push({ dps: q.damage * q.projectiles / q.fireIntervalS, hp: q.maxHpMul, picks: Object.values(w.build).reduce((a, b) => a + b, 0), weapons: Object.keys(ABILITIES).filter((k) => ABILITIES[k].kind === 'temp' && w.build[k] > 0).length, allies: w.build.leo + w.build.donnie + w.build.mikey }); }
       const keep = w.build;
       Object.assign(w, createWorld()); w.build = keep; syncMaxHp(w, true);   // a won level KEEPS the build
       run = nextLevel(run, rng);
@@ -88,6 +95,7 @@ function playRun(seed) {
     updateFiring(w, st, DT);
     updateBullets(w, DT, () => {});
     updateAllies(w, DT, hooks); updatePizzas(w, DT, hooks);
+    if (run.phase === 'fight') updatePowers(w, DT, hooks); updateMachines(w, DT, run.phase === 'fight', hooks);
     for (const e of stepRun(run, w, DT, rng)) if (e.type === 'cleared') { rec.roomsCleared++; rec.hpAtClear.push(w.hp / w.maxHp); rec.roomT.push(clock - roomStart); } else if (e.type === 'fight') roomStart = clock;
     updateFoes(w, DT, () => {});
     updateFoeShots(w, DT, () => {});
@@ -96,7 +104,6 @@ function playRun(seed) {
       const keep = clearTemp(w.build);
       Object.assign(w, createWorld()); w.build = keep; syncMaxHp(w, true);
       run = restartLevel(run, rng);
-      beginStartRoll(run, w, rng);
     }
   }
   rec.timeS = clock;
@@ -120,7 +127,7 @@ console.log(`  total deaths per run ${mean(recs.map((r) => r.deaths.length)).toF
 console.log('  player power when a level is won (mean):  level  dps  hpx  picks  turtle-levels');
 for (let l = 0; l < LEVELS; l++) {
   const P = recs.map((r) => r.pow?.[l]).filter(Boolean);
-  if (P.length) console.log(`    L${l + 1}   dps ${mean(P.map((p) => p.dps)).toFixed(0).padStart(4)}  hp x${mean(P.map((p) => p.hp)).toFixed(2)}  picks ${mean(P.map((p) => p.picks)).toFixed(1)}  turtles ${mean(P.map((p) => p.allies)).toFixed(1)}   foe hp mult x${(1 + 0.15 * l).toFixed(2)}  budget(r5) ${Math.round(10 * (1 + 0.35 * l) * 1.8)}`);
+  if (P.length) console.log(`    L${l + 1}   dps ${mean(P.map((p) => p.dps)).toFixed(0).padStart(4)}  hp x${mean(P.map((p) => p.hp)).toFixed(2)}  picks ${mean(P.map((p) => p.picks)).toFixed(1)}  weapons ${mean(P.map((p) => p.weapons)).toFixed(1)}  turtles ${mean(P.map((p) => p.allies)).toFixed(1)}   foe hp mult x${(1 + 0.15 * l).toFixed(2)}  budget(r5) ${Math.round(10 * (1 + 0.35 * l) * 1.8)}`);
 }
 
 if (process.argv.includes('--row')) {

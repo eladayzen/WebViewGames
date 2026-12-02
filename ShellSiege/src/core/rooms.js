@@ -44,21 +44,23 @@ import { lookFor } from './looks.js';
 export const COMPOSE = {};
 
 export const ROOM = {
-  baseBudget: 10,
+  baseBudget: 7,             // was 10 (2 Dec, "shorter rooms"): the sim puts a room at ~27 s, from ~41 s
   perRoom: 0.20,
   perLevel: 0.22,
   // THE FIRST ROOMS WERE OVER TOO FAST (Elad, 25 Nov): a one-off multiplier on the budget of the opening rooms, per level
   // (the entry is the room index; kept so budgets still RISE room to room and level to level). Later rooms and levels are untouched.
-  early: { 1: [1.25, 1.25, 1.2, 1.15, 1.1], 2: [1.15, 1.12, 1.08, 1.04, 1] },
+  // 2 Dec, company playtest ("slow and not interesting" at the start; "more intense but shorter"): the opening boost and the slow arrival
+  // are both off. They were: early { 1: [1.25, 1.25, 1.2, 1.15, 1.1], 2: [1.15, 1.12, 1.08, 1.04, 1] }, earlyStagger { 1: 2.6, 2: 1.6 }.
+  early: {},
   // ...and they ARRIVE more slowly (x the stagger between bodies), so a room lasts longer without being denser.
-  earlyStagger: { 1: 2.6, 2: 1.6 },
+  earlyStagger: { 1: 1.2 },
   // THE CHARGERS WERE TOO MUCH, TOO EARLY (Elad, 1 Dec: "those big runners flying at me, I can hardly dodge them"). In the first `rooms`
   // rooms of a run (counted across levels) a room holds at most `cap(g)` of the breed, the level boss counted, and never two in the same wave.
   // The slots it frees are paid back in Slayers of the same cost, so the room is no emptier, only less of one kind of danger.
   charger: { breed: 'mechgolem', rooms: 12, cap: (g) => (g < 6 ? 1 : 2) },
   // MORE, SMALLER, SOONER WAVES (Elad: walk in circles and the whole room trails you in one group).
   // A wave arrives while the last is still alive, and from AHEAD of where you are heading.
-  batches: 4,
+  batches: 3,                // was 4: fewer, bigger waves
   aheadSpawn: true,          // later waves appear in front of the player's heading
   // Before the first one, so the player has a moment to see an empty room.
   firstDelayS: 0.4,
@@ -67,9 +69,9 @@ export const ROOM = {
   // Between bodies in one batch: they stream in rather than pop in together.
   staggerS: 0.22,
   // The next batch comes when the living are down to this share of the last.
-  refillAt: 0.55,
+  refillAt: 0.7,             // was 0.55: the next wave comes sooner
   // ...or when this long has passed, whichever is first.
-  maxGapS: 5,
+  maxGapS: 3.5,              // was 5
 };
 
 /** How much trouble room `roomIdx` (0-based) of `level` (1-based) holds. */

@@ -63,6 +63,7 @@ import { loadSlots, slotsNow, saveProgress, setActiveSlot, newSlot, deleteSlot }
 import { looseOf, bankOnWin, bankOnDeath, pickToKeep, buildFromBank } from './core/bank.js';
 import { createIris } from './ui/iris.js';
 import { TRANS, irisOpen } from './core/transition.js';
+import { syncBurn } from './core/burn.js';
 import { loadRig } from './render/rig.js';
 import { PX } from './render/units.js';
 
@@ -170,8 +171,9 @@ async function boot() {
    * in, so one room can be looked at without clearing the ones before it.
    */
   // THE A/B (Elad, 24 Nov): every OTHER room-end box is a pick between two. ?choice=off = always random, ?choice=always = always a pick.
-  // THE GIVEAWAY is "Choose / Shuffle New Weapon" in the flow chart: a pick of two (with a shuffle) every room. ?choice=off brings the old wheel back.
-  const CHOICE = ['off', 'always'].includes(new URLSearchParams(location.search).get('choice')) ? new URLSearchParams(location.search).get('choice') : 'always';
+  // THE GIVEAWAY IS RANDOM (company playtest, 2 Dec: "instead of pick your next temporary ability, just choose it for me"). ?choice=always
+  // brings back the pick of two with its shuffle. The level-end PERMANENT skill is still a pick.
+  const CHOICE = new URLSearchParams(location.search).get('choice') === 'always' ? 'always' : 'off';
   let run = createRun({ level: START.level, room: START.room, choice: CHOICE, skillPick: true });
 
   /**
@@ -271,8 +273,9 @@ async function boot() {
       hud.flash(); sfx('roomClear');
       hud.say(e.last ? 'LEVEL CLEAR' : 'ROOM CLEAR', `${kills} down`, false, e.last ? 'hold' : 'long');
       if (e.last) hud.celebrate();            // confetti over the field: a level is a bigger moment than a room
+      if (e.burned && e.burned.length) hud.burnedOut(e.burned);      // the weapons that just ran out of rooms
     }
-    else if (e.type === 'rollStart') { travelUi.hide(); hideClearStats(); if (!e.roll.done) rollUi.open(e.roll, { black: !!e.start, build: w.build, bank }); }
+    else if (e.type === 'rollStart') { travelUi.hide(); hideClearStats(); if (!e.roll.done) rollUi.open(e.roll, { black: true, build: w.build, bank, burn: run.burn }); }
     else if (e.type === 'rollDone') { rollUi.close(); }
     else if (e.type === 'travelStart') { travelUi.show(e); }
     else if (e.type === 'roomStart') { travelUi.hide(); applyLook(run.room.look); announceRoom(); }
@@ -310,8 +313,7 @@ async function boot() {
     alliesFx.sync([], 0, 0, []);
     telegraphs.sync([], [], 0);
     overlay?.classList.add('hidden');
-    // ROOM START, then the GIVEAWAY, then the FIGHT (the flow chart): the run begins on its room-start banner and core/run.js opens the giveaway after it.
-    announceRoom();
+    // The run opens on its GIVEAWAY (core/run.js), over black; ROOM START is announced when that ends (the roomStart event).
   }
   /**
    * START PLAYING A SLOT (PRD_v2). A new slot is a new character: level 1, the level flythrough, then the starting shuffle.
@@ -330,7 +332,9 @@ async function boot() {
     crates = w.targets.slice();
     hits = 0; kills = 0; tot.rooms = 0; tot.kills = 0;
     const level = savedRun ? savedRun.level : unlocked;
-    run = createRun({ level, room: savedRun ? savedRun.room : 0, choice: CHOICE, skillPick: true });
+    // a resumed room already had its giveaway: no second one. What is left of each weapon is not saved, so they come back full.
+    run = createRun({ level, room: savedRun ? savedRun.room : 0, choice: CHOICE, skillPick: true, gift: !savedRun });
+    syncBurn(w.build, run.burn);
     applyLook(run.room.look);
     rollUi.close(); travelUi.hide(); hideClearStats();
     slowT = 0; hud.hideBanner();
@@ -341,7 +345,7 @@ async function boot() {
     paused = true;
     await levelTravel(isNew ? { from: 4, to: 1, enter: true } : { from: level, to: level, enter: true });
     paused = false;
-    announceRoom();      // ROOM START; core/run.js opens the giveaway after the banner
+    if (run.phase !== 'gift') announceRoom();      // a resumed room starts at once; a new level opens on its giveaway and announces after it
   }
   let rewinding = false;
   document.getElementById('restart-button')?.addEventListener('click', async () => {
@@ -390,9 +394,7 @@ async function boot() {
       const pick = have ? await showSlots({ slots: slotsNow(), onDelete: deleteSlot }) : { slot: 0, isNew: true };
       paused = false;
       enterSlot(pick);
-    } else {
-      announceRoom();
-    }
+    }      // (a test start, ?kit= / ?room=, opens on its giveaway like any run and announces the room after it)
   }
 
   let last = performance.now();
@@ -604,7 +606,7 @@ async function boot() {
           });
         }
       }
-      hud.setAbilities(w.build, bank);
+      hud.setAbilities(w.build, bank, run.burn);
       hud.setAllyTimers(w.allies);
       hud.setCooldowns(cooldownsOf(w, st));
       if (hpFill) setStyle('hp', hpFill, 'width', Math.max(0, Math.round((w.hp / w.maxHp) * 1000) / 10) + '%');

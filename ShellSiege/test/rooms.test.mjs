@@ -29,7 +29,7 @@ function run(w, room, seconds, { kill = false, dt = 1 / 30, rng = seeded(9) } = 
 }
 
 test('ROOMS GET BIGGER AS YOU GO, within a level and across levels', () => {
-  assert.equal(roomBudget(1, 0), Math.round(ROOM.baseBudget * ROOM.early[1][0]));    // the opening room carries the early boost
+  assert.equal(roomBudget(1, 0), Math.round(ROOM.baseBudget * ((ROOM.early[1] || [])[0] ?? 1)));    // the opening room carries any early boost
   for (let r = 1; r < 5; r++) assert.ok(roomBudget(1, r) > roomBudget(1, r - 1), `room ${r + 1}`);
   for (let l = 2; l < 6; l++) assert.ok(roomBudget(l, 0) > roomBudget(l - 1, 0), `level ${l}`);
 });
@@ -133,8 +133,11 @@ test('...BUT NOT FOREVER -- stalling does not stop the room coming for you', () 
 test('KILLING THEM BRINGS THE NEXT BATCH EARLY', () => {
   const w = createWorld();
   const room = createRoom(1, 3, 5, seeded(5));
-  run(w, room, ROOM.maxGapS - 1, { kill: true });
-  assert.ok(w.foes.length >= room.total, 'killing did not hurry the room along');
+  const idle = createWorld(), still = createRoom(1, 3, 5, seeded(5));
+  run(w, room, ROOM.maxGapS - 0.5, { kill: true });
+  run(idle, still, ROOM.maxGapS - 0.5);
+  assert.ok(room.batchIdx > still.batchIdx, 'killing did not hurry the room along');
+  assert.equal(still.batchIdx, 1, 'without kills only the first wave is in before the gap');
 });
 
 test('A ROOM CLEARS ONLY WHEN EVERYONE HAS ARRIVED AND EVERYONE IS DEAD', () => {
