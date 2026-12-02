@@ -4,7 +4,8 @@ const KEY = 'shellsiege.explained';
 export const seenExplainer = () => { try { return localStorage.getItem(KEY) === '1'; } catch { return false; } };
 
 const STEPS = [
-  ['LEAN TO MOVE', 'Tilt the board. Raph runs where you lean.'],
+  // No board: the app feeds the phone's tilt in instead, and its rest position is FLAT (a phone held upright reads as a full lean).
+  ['LEAN TO MOVE', 'Tilt the board, or lay the phone flat and tilt it. Raph runs where you lean.'],
   ['RAPH THROWS BY HIMSELF', 'He aims at the nearest enemy. Just keep moving.'],
   ["GRAB DONNIE'S DROPS", 'Weapons are temporary, a small boost.'],
   ['CLEAR THE ROOM', 'Defeat every hostile to open the next jump.'],

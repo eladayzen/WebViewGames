@@ -74,7 +74,21 @@ export const TUNING = {
   // rather than a hunt through the input module.
   sensorXSign: num('sxs', 1),   // lateral confirmed correct on the board
   sensorYSign: num('sys', -1),
+
+  // THE PHONE (Elad via the Unity session, 2 Dec: "playable on a phone alone, with no board"). With no board connected the app
+  // feeds the phone's own tilt into the same __gbSensor, through the same 12-degree max-angle normalisation, so a phone flicked
+  // 12 degrees in two hands is already full lean -- a body on a cushion cannot move that fast, a wrist can, and an accelerometer
+  // also jitters by a degree or so. The game cannot tell the two apart (there is no flag, on purpose), so the fix has to be one
+  // that a board never notices:
+  //
+  // A SHORT LOW-PASS on the lean, `smoothS` seconds. A rider's weight shift takes a few hundred milliseconds to build, so a
+  // 70 ms filter costs the board almost nothing; it is exactly the band where a wrist flick and sensor jitter live. Applied
+  // after the deadzone, so the deadzone still answers to the raw lean and the rescale still reaches 1.
+  //
+  //   ?sm=0.07  smoothing in seconds (0 = off, the old behaviour)
+  smoothS: num('sm', 0.07),
 };
+let smooth = { x: 0, y: 0 };
 
 const keys = new Set();
 let ramp = { x: 0, y: 0 };
@@ -131,11 +145,14 @@ function boardTilt() {
 export function readInput(dt) {
   const t = boardTilt();
   if (t) {
-    return {
-      x: deadzone(t.x, TUNING.deadzoneX),
-      y: deadzone(t.y, TUNING.deadzoneY),
-      source: 'board',
-    };
+    const x = deadzone(t.x, TUNING.deadzoneX), y = deadzone(t.y, TUNING.deadzoneY);
+    // Frame-rate independent: the same lag at 30 and at 60 fps. A long stall (dt over the time constant) just snaps.
+    const k = TUNING.smoothS > 0 ? 1 - Math.exp(-Math.max(0, dt) / TUNING.smoothS) : 1;
+    smooth.x += (x - smooth.x) * k;
+    smooth.y += (y - smooth.y) * k;
+    if (Math.abs(smooth.x) < 0.001) smooth.x = 0;
+    if (Math.abs(smooth.y) < 0.001) smooth.y = 0;
+    return { x: smooth.x, y: smooth.y, source: 'board' };
   }
   // Desktop fallback. Ramped rather than binary so a keyboard feels a little
   // like a lean -- a dev convenience, never a second input path.
@@ -155,4 +172,5 @@ export function __setKeys(codes) {
   keys.clear();
   for (const c of codes || []) keys.add(c);
   ramp = { x: 0, y: 0 };
+  smooth = { x: 0, y: 0 };
 }
