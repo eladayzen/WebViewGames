@@ -1,8 +1,15 @@
-// The wave: a procedural Three.js toon wave with the barrel break, sky and ink
-// drawn in one post pass. Ported from the prototype's level-1.html, which ran in
-// an iframe and talked to the gameplay page through window globals. Here it is a
-// module: the game loop calls update(t, heightOnFace) once per frame and gets
+// The wave. The game loop calls update(t, heightOnFace) once per frame and gets
 // back the rider point, the riding rail, the curtain arc and the crest line.
+//
+// LOOK (2026-12-02, "painted wave"): the picture is ONE full-screen shader -- sky,
+// city, wave face, pitching lip, tube, whitewater, spray. The old look rendered a
+// 3D mesh twice and inked it in a post pass; the face came out as a flat wall with
+// level streaks and the break as a thin hoop. Now the face has flow lines that climb
+// and lean into the curl, the lip is a glassy sheet shredding into foam, and the
+// broken wave behind it is a pile of whitewater. The 3D profile maths survives only
+// to place the rider (same crest line, same rail, same curtain arc as before).
+//
+// History of the module, for the parts that are still the prototype's:
 //
 // SHAPE, BREAK, PALETTE AND TIMING ARE THE PROTOTYPE'S, line for line. What
 // changed is plumbing only:
@@ -63,152 +70,269 @@ const NOISE = `
 float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
  return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+1.),f.x),f.y);}
-float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<4;i++){s+=a*vn(p);p*=2.03;a*=.5;}return s;}`;
+float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<4;i++){s+=a*vn(p);p*=2.03;a*=.5;}return s;}
+// foam puffs: signed distance (cell units) to a field of pulsing circles on a jittered grid
+float billow(vec2 p, float t){
+  vec2 i=floor(p), f=fract(p); float d=9.;
+  for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){
+    vec2 g=vec2(float(x),float(y)); vec2 h=vec2(h21(i+g), h21(i+g+31.7));
+    vec2 c=g+0.5+(h-0.5)*0.7;
+    d=min(d, length(f-c)-(0.44+0.20*sin(t*(0.7+h.x)+h.y*6.2832)));
+  }
+  return d;
+}`;
 
-const POST_FRAG = (ooze) => `
+// ONE full-screen pass paints the whole picture: sky, city, the wave face, the pitching
+// lip, the tube, the whitewater and the spray. There is no 3D mesh on screen any more
+// (the profile maths below is still what places the rider). Everything is drawn in
+// "design pixels" (720 tall), so the look is the same on a phone and on a desktop.
+const PAINT_FRAG = (ooze) => `
     ${ooze ? '#define OOZE' : ''}
-    uniform sampler2D tC,tD,tN; uniform vec2 uRes; uniform float uPx,uTime,uScroll,near,far,uDay; varying vec2 vUv; ${NOISE} ${ARCH}
-    float lin(float d){ float z=d*2.-1.; return 2.*near*far/(far+near-z*(far-near)); }
-    float halftone(vec2 fc, float amt, float cell){ vec2 g=fc/cell; vec2 c=fract(vec2(g.x+0.5*mod(floor(g.y),2.),g.y))-0.5; return step(length(c), 0.62*sqrt(clamp(amt,0.,1.))); }
-    vec3 oozeWater(vec3 c){   // cyan/blue/white water -> ooze greens / lime foam
-      return vec3(c.r*0.85, max(c.g,c.b), c.b*0.18 + 0.5*min(c.r,c.b)); }
-    vec3 skyOoze(vec2 uv){
-      vec2 fc=gl_FragCoord.xy/uPx;
+    precision highp float;
+    uniform vec2 uRes; uniform float uPx,uTime,uDay,uTrough; varying vec2 vUv; ${NOISE} ${ARCH}
+    const float SEA_DROP = ${SEA_DROP.toFixed(3)};
+    vec3 W0,W1,W2,W3,W4,W5,FW,FS,FD,INK; float DPX;
+    float yTop(float xf){   // the live crest line, screen fraction from the top (same maths as yTopDyn in JS)
+      float bump=smoothstep(0.17,0.24,xf)*(1.-smoothstep(0.27,0.58,xf));
+      float y=0.29-0.07*bump*(1.+0.18*sin(6.2832*uTime/4.6));
+      y+=(0.011*sin(6.2832*(xf/0.55+uTime/5.2))+0.007*sin(6.2832*(xf/0.31+uTime/3.6)+1.3))*smoothstep(0.15,0.22,xf);
+      return y+(0.25-y)*(1.-smoothstep(0.15,0.19,xf))+SEA_DROP;
+    }
+    // comic halftone: dots on a 45 degree screen, amt 0..1 = ink coverage. q in design px.
+    float dots(vec2 q, float amt, float cell){
+      vec2 g=q/cell; g=vec2(g.x+g.y,g.x-g.y)*0.7071; vec2 c=fract(g)-0.5;
+      float r=0.74*sqrt(clamp(amt,0.,1.)), aa=0.9/(cell*DPX);
+      return smoothstep(r+aa,r-aa,length(c))*step(0.004,amt);
+    }
+    float yPf(float x){ return mix(yTop(0.10)+0.012, uApex.y+0.022, smoothstep(uApex.x-0.20, uApex.x-0.02, x)); }   // top of the whitewater behind the lip
+    float yWf(float x){ return min(uTrough+0.075-0.18*exp(-max(x-0.015,0.)*6.5), 0.975); }                              // top of the foam where the lip lands / along the shore
+    ${['yPf', 'yWf'].map((yf) => `
+    float sc_${yf}(vec2 P, float fq, float t, float sx){   // a row of pulsing foam scallops sitting on the line
+      float gx=(P.x+sx)*fq, i=floor(gx), d=9.;
+      for(int n=-2;n<=2;n++){ float id=i+float(n), h=h21(vec2(id,fq));
+        float cx=(id+0.5+(h-0.5)*0.6)/fq-sx, r=(0.50+0.26*sin(t*(0.8+h)+h*40.))/fq;
+        d=min(d, length(P-vec2(cx, ${yf}(cx/uAsp)+r*0.30))-r); }
+      return d; }`).join('')}
+    vec3 foamFill(vec2 P, float y, float sx, float sy, float sc, float t, out float line){   // the inside of a foam mass: lit puffs, shaded gaps
+      vec2 p=vec2((P.x+sx)*sc, (y+sy)*sc); float b=billow(p,t), b2=billow(p+vec2(0.16,0.20),t);
+      line=smoothstep(0.030,0.012,abs(b))*step(-0.03,b2);
+      return b<0. ? (b2>-0.03 ? FS : FW) : (b>0.24 ? FD : FS); }
+    vec3 lipColor(float rel, float s, float pc, float extra){            // glassy sheet -> shredded foam
+      vec3 glass=mix(W2,W0,smoothstep(0.0,0.9,rel));
+      glass=mix(glass, W0, smoothstep(0.60,0.68,vn(vec2(rel*6.+3., pc*1.6)))*0.85);
+      glass=mix(glass, W3, smoothstep(0.32,0.26,vn(vec2(rel*7.+9., pc*1.9)))*0.55);
+      float fz=fbm(vec2(pc*5., rel*2.6)), f2=fbm(vec2(pc*8.+5., rel*3.));
+      float foamy=smoothstep(0.70,0.75, fz*0.62 + s*0.86 + rel*0.20 + extra);
+      vec3 fo=mix(FW, FS, smoothstep(0.56,0.60,f2)); fo=mix(fo, FD, smoothstep(0.70,0.74,f2));
+      vec3 c=mix(glass, fo, foamy);
+      return mix(c, FW, smoothstep(0.15,0.09,rel)*0.9);                   // bright wet rim on the inside edge
+    }
+    vec3 oozeWater(vec3 c){ return vec3(c.r*0.85, max(c.g,c.b), c.b*0.18 + 0.5*min(c.r,c.b)); }
+    vec3 skyOoze(vec2 uv, vec2 q){
+      float sc=uTime*9.;
       vec3 c=mix(vec3(0.10,0.05,0.20),vec3(0.40,0.18,0.57),smoothstep(1.0,0.4,uv.y));
-      c=mix(c, vec3(0.91,0.0,0.65), halftone(fc, 0.12+0.50*smoothstep(0.30,1.0,uv.y), 16.));
-      float fx2=floor(uv.x*22.+uScroll*0.24); float fh=0.58+0.16*h21(vec2(fx2,5.));
+      c=mix(c, vec3(0.91,0.0,0.65), dots(q, 0.07+0.30*smoothstep(0.30,1.0,uv.y), 16.));
+      float fx2=floor(uv.x*22.+sc*0.24); float fh=0.58+0.16*h21(vec2(fx2,5.));
       if(uv.y<fh) c=vec3(0.24,0.12,0.30);
-      float bx=floor(uv.x*14.+uScroll*0.30); float bh=0.50+0.18*h21(vec2(bx,3.));
+      float bx=floor(uv.x*14.+sc*0.30); float bh=0.50+0.18*h21(vec2(bx,3.));
       if(uv.y<bh){ c=mix(vec3(0.16,0.09,0.20), vec3(0.30,0.14,0.18), step(0.5,h21(vec2(bx,8.))));
-        vec2 wc2=vec2(uv.x*120.+uScroll*2.57, uv.y*60.); vec2 wcell=fract(wc2);
+        vec2 wc2=vec2(uv.x*120.+sc*2.57, uv.y*60.); vec2 wcell=fract(wc2);
         float lit=step(0.55,h21(floor(wc2)));
         if(wcell.x>0.25&&wcell.x<0.75&&wcell.y>0.3&&wcell.y<0.75) c = lit>0. ? mix(vec3(1.,0.83,0.),vec3(0.,0.79,1.),step(0.6,h21(floor(wc2)+1.))) : vec3(0.08,0.05,0.12);
         if(abs(uv.y-bh)<0.006) c=vec3(0.05,0.02,0.08);
       }
       return c;
     }
-    vec3 sky(vec2 uv){
+    // one row of buildings. returns coverage; col = its colour. dens = buildings per screen height, sp = scroll speed
+    float cityRow(vec2 P, float y, float dens, float sp, float base, float amp, float seed, out float fr, out float id, out float top){
+      float gx=P.x*dens+uTime*sp; id=floor(gx); fr=fract(gx);
+      float h=base+amp*h21(vec2(id,seed)); float r=h21(vec2(id,seed+4.));
+      float inset = r>0.45 ? 0.20+0.12*h21(vec2(id,seed+6.)) : 0.;            // stepped crown
+      float crown = 0.035+0.05*h21(vec2(id,seed+7.));
+      float hh = (fr<inset||fr>1.-inset) ? h-crown*step(0.45,r) : h;
+      if(r>0.80 && abs(fr-0.5)<0.035) hh=h+0.045+0.03*h21(vec2(id,seed+9.)); // antenna
+      if(r<0.16 && fr>0.25 && fr<0.55) hh=h+0.022;                            // water tank
+      top=hh; return step(1.-y, hh);
+    }
+    vec3 sky(vec2 F, vec2 P, vec2 q){
+      vec2 uv=vec2(F.x,1.-F.y);
 #ifdef OOZE
-      return skyOoze(uv);
+      return skyOoze(uv,q);
 #endif
-      // uDay: 0 = evening (mission 2), 1 = sunny day (mission 1); blends, so a change can fade
-      vec3 eve=mix(vec3(0.91,0.33,0.55),vec3(0.27,0.12,0.42),smoothstep(0.45,1.0,uv.y));
-      eve=mix(eve,vec3(1.0,0.75,0.35),smoothstep(0.62,0.45,uv.y)*0.6);
-      vec3 day=mix(vec3(0.80,0.94,1.0),vec3(0.24,0.62,0.96),smoothstep(0.50,1.0,uv.y));   // pale horizon -> deep blue
-      vec3 c=mix(eve, day, uDay);
-      // far skyline layer (~0.10 screen-widths/s), hazy, no windows
-      float fx2=floor(uv.x*30.+uScroll*0.33); float fh=0.60+0.16*h21(vec2(fx2,5.));
-      if(uv.y<fh) c=mix(c, mix(vec3(0.42,0.20,0.50), vec3(0.58,0.72,0.88), uDay), 0.85);
-      // near skyline layer (~0.20 screen-widths/s) with lit windows at night, sky-reflecting ones by day
-      float bx=floor(uv.x*46.+uScroll*1.0); float bh=0.55+0.13*h21(vec2(bx,3.))+0.06*step(0.85,h21(vec2(bx,9.)));
-      if(uv.y<bh){ c=mix(vec3(0.20,0.09,0.32), mix(vec3(0.62,0.30,0.26), vec3(0.36,0.42,0.58), step(0.5,h21(vec2(bx,8.)))), uDay);
-        vec2 wc2=vec2(uv.x*184.+uScroll*4.0, uv.y*90.);
-        vec2 wcell=fract(wc2);
-        float lit=step(mix(0.8,0.45,uDay),h21(floor(wc2)));
-        vec3 wn=mix(mix(vec3(1.,0.83,0.),vec3(0.,0.79,1.),step(0.5,h21(floor(wc2)+1.))), vec3(0.72,0.90,1.0), uDay);
-        if(wcell.x>0.3&&wcell.x<0.7&&wcell.y>0.3&&wcell.y<0.7&&lit>0.) c=wn;
+      // evening (uDay 0) -> sunny day (uDay 1)
+      vec3 eve=mix(vec3(0.98,0.42,0.50),vec3(0.22,0.11,0.42),smoothstep(0.42,1.0,uv.y));
+      eve=mix(eve,vec3(1.0,0.78,0.38),smoothstep(0.66,0.44,uv.y)*0.75);
+      vec3 day=mix(vec3(0.78,0.95,1.0),vec3(0.13,0.50,0.95),smoothstep(0.50,1.02,uv.y));
+      day=mix(day, vec3(0.10,0.44,0.92), dots(q, smoothstep(0.70,1.05,uv.y)*0.38, 9.)*0.6);   // halftone falloff into the deep blue
+      vec3 c=mix(eve,day,uDay);
+      // sun: high and small by day, low and huge in the evening
+      vec2 sp=mix(vec2(0.64*uAsp,0.43), vec2(0.82*uAsp,0.13), uDay); float sr=mix(0.17,0.050,uDay);
+      float sd=length(P-sp);
+      vec3 sunC=mix(mix(vec3(1.0,0.50,0.42),vec3(1.0,0.90,0.50),smoothstep(sr,-sr*0.2,P.y-sp.y)), vec3(1.0,0.98,0.82), uDay);
+      c=mix(c, mix(vec3(1.0,0.72,0.45),vec3(1.0,1.0,0.90),uDay), dots(q, 0.60*smoothstep(sr*2.6,sr,sd), 8.)*0.45);
+      c=mix(c, sunC, smoothstep(sr+1.5/uRes.y, sr-1.5/uRes.y, sd));
+      // clouds: flat graphic shapes, two tones, drifting
+      float cy=(F.y-mix(0.20,0.15,uDay)); 
+      float cl=fbm(vec2(P.x*1.25+uTime*0.018, F.y*7.5))-abs(cy)*mix(3.4,2.6,step(0.,cy))-0.36;
+      float cl2=fbm(vec2(P.x*1.25+uTime*0.018+0.05, F.y*7.5-0.22))-abs(cy-0.012)*mix(3.4,2.6,step(0.,cy))-0.36;
+      vec3 cw=mix(vec3(1.0,0.80,0.72),vec3(1.0),uDay), cs=mix(vec3(0.86,0.50,0.66),vec3(0.80,0.92,1.0),uDay);
+      float ce=1.2/uRes.y*8.;
+      c=mix(c, mix(cs,cw,smoothstep(-ce,ce,cl2)), smoothstep(-ce,ce,cl)*0.95);
+      // skyline: far hazy row, then a near row with a lit side, a shaded side and windows
+      float fr,id,top; vec3 haze=mix(vec3(0.99,0.62,0.52),vec3(0.80,0.94,1.0),uDay);
+      if(cityRow(P,F.y,9.,0.030,0.60,0.15,5.,fr,id,top)>0.5) c=mix(mix(vec3(0.62,0.30,0.52),vec3(0.60,0.76,0.93),uDay), haze, 0.25+0.35*smoothstep(0.16,0.,uv.y-0.50));
+      if(cityRow(P,F.y,14.,0.075,0.545,0.14,3.,fr,id,top)>0.5){
+        float tint=h21(vec2(id,8.));
+        vec3 b=mix(mix(vec3(0.24,0.10,0.34),vec3(0.36,0.14,0.36),tint), mix(vec3(0.34,0.44,0.66),vec3(0.70,0.36,0.34),step(0.55,tint)), uDay);
+        b*= fr<0.34 ? 1.18 : (fr>0.80 ? 0.84 : 1.0);                              // sun side / shade side
+        vec2 wc=vec2(fr*5., uv.y*72.); vec2 wf=fract(wc); float wid=h21(floor(wc)+id*7.3);
+        float win=step(0.22,wf.x)*step(wf.x,0.78)*step(0.25,wf.y)*step(wf.y,0.72)*step(uv.y, top-0.012);
+        vec3 wl=mix(mix(vec3(1.0,0.84,0.30),vec3(0.35,0.86,1.0),step(0.72,wid)), vec3(0.80,0.94,1.0), uDay);
+        b=mix(b, mix(b*0.72, wl, step(mix(0.62,0.50,uDay),wid)), win);
+        if(top-uv.y<0.0045) b*=0.45;                                             // roof line
+        c=mix(b, haze, 0.55*smoothstep(0.10,0.,uv.y-0.50));
       }
       return c;
     }
     void main(){
-      float boil=floor(uTime*8.);                       // hand-drawn line boil at 8 fps
-      float jit=vn(vUv*vec2(60.,34.)+boil*7.13);
-      float w=mix(0.8,2.6,jit);                         // line width wobble (px)
-      vec2 px=w/uRes;
-      vec2 off=(vec2(vn(vUv*40.+boil),vn(vUv*40.+boil+5.))-0.5)*1.5/uRes;
-      vec2 uv=vUv+off;
-      float d0=lin(texture2D(tD,uv).r);
-      vec3 n0=texture2D(tN,uv).xyz*2.-1.;
-      float ed=0., en=0.;
-      for(int i=0;i<4;i++){
-        vec2 o = i==0?vec2(px.x,0.):i==1?vec2(-px.x,0.):i==2?vec2(0.,px.y):vec2(0.,-px.y);
-        float d=lin(texture2D(tD,uv+o).r); vec3 n=texture2D(tN,uv+o).xyz*2.-1.;
-        ed=max(ed,abs(d-d0)/min(d,d0)); en=max(en,1.-dot(n,n0));
-      }
-      float ink=max(step(0.06,ed), step(0.35,en));
-      vec3 col;
-      float raw=texture2D(tD,vUv).r;
-      bool skyPix = raw>0.9999 && ink<0.5;
-      vec2 F=vec2(vUv.x, 1.-vUv.y); float asp=uRes.x/uRes.y;
+      vec2 F0=vec2(vUv.x,1.-vUv.y); DPX=uPx*uRes.y/720.; vec2 q=gl_FragCoord.xy/DPX;
+      float boil=floor(uTime*8.);
+      // hand-drawn boil: every edge shivers a design pixel or so, 8 times a second
+      vec2 F=F0+(vec2(vn(F0*vec2(70.,40.)+boil*3.1),vn(F0*vec2(70.,40.)+boil*3.1+9.))-0.5)*vec2(0.0030/uAsp,0.0030);
+      vec2 P=vec2(F.x*uAsp,F.y);
+      float day=uDay;
+#ifdef OOZE
+      day=1.;
+#endif
+      W0=mix(vec3(1.00,0.88,0.66),vec3(0.76,1.00,0.90),day); W1=mix(vec3(0.99,0.62,0.60),vec3(0.33,0.91,0.88),day);
+      W2=mix(vec3(0.70,0.38,0.70),vec3(0.06,0.73,0.85),day); W3=mix(vec3(0.40,0.25,0.64),vec3(0.02,0.54,0.78),day);
+      W4=mix(vec3(0.20,0.14,0.46),vec3(0.03,0.35,0.63),day); W5=mix(vec3(0.09,0.05,0.26),vec3(0.04,0.14,0.38),day);
+      FW=mix(vec3(1.0,0.97,0.93),vec3(1.0),day); FS=mix(vec3(0.93,0.74,0.86),vec3(0.72,0.91,0.98),day); FD=mix(vec3(0.68,0.48,0.80),vec3(0.42,0.69,0.92),day);
+      INK=vec3(0.05,0.04,0.15);
+      float lw=0.0032*mix(0.75,1.35,vn(F0*vec2(60.,34.)+boil*7.13));      // ink half-width (height units), wobbling
+      float px=1./(uRes.y*uPx);
+      float xa=uApex.x; bool left=F.x<xa;
       float aD,aS,aU; archSpace(F,aD,aS,aU);
-      bool inArch = aD<0. && F.y<uBase.y && aU>-1.;
-      if(skyPix && !inArch){ col=sky(vUv); }
-      else {
-        col = skyPix ? vec3(0.30,0.80,0.88) : texture2D(tC,vUv).rgb;      // lip water fills the hood above the mesh crest
-        if(skyPix) ink = 0.;
-        float yf=F.y;
-        // ---- under the hood: dark hollow in hard cel steps, following the arch ----
-        if(inArch){
-          float dd=-aD + 0.018*(fbm(vec2(aS*6. - uTime*0.5, -aD*14.))-0.5);   // hand-painted wobble on the hollow's cel bands
-          float wR = aU>0. ? 1. : pow(clamp(1.+aU,0.,1.),1.6);   // right of the apex the hollow fades out along the shoulder
-          vec3 t0=vec3(0.02,0.12,0.27), t1=vec3(0.03,0.27,0.45), t2=vec3(0.05,0.45,0.60);
-          if(dd<0.16){
-            vec3 tc = dd<0.03 ? t0 : (dd<0.08 ? t1 : mix(t2, col, 0.25));
-            col = mix(col, tc, wR); ink *= 1.-wR;
-          }
-          // falling light streaks through the thin lip (upper hood only)
-          float sx = F.x*asp*38.; float cellx=floor(sx);
-          float sh = step(0.55,h21(vec2(cellx,2.)))*step(abs(fract(sx)-0.5),0.12)*step(0.03,dd)*step(dd,0.15)
-                     *(1.-smoothstep(0.04,0.22,F.y-uApex.y)) * step(0.4, vn(vec2(cellx, F.y*6.-uTime*1.5)))*wR;
-          col = mix(col, vec3(0.42,0.86,0.97), sh*0.55);
+      float k=smoothstep(0.,uShoulder.x,F.x-xa), yHump=mix(uApex.y,uShoulder.y,k), yT=yTop(F.x);
+      float yc = left ? uApex.y : (k<1. ? min(yT,yHump) : yT);           // top of the water body
+      float al = aS*1.9, pc = al*(1.+0.18*al) - uTime*0.42;                // flow coordinate down the lip
+      float th = mix(0.055,0.030,pow(aS,0.8)) + 0.040*smoothstep(0.02,0.30,aS)*(1.-smoothstep(0.50,1.,aS));
+      if(!left) pc = -k*0.45 - uTime*0.42;
+      float outer = th*(1.+0.22*(vn(vec2(pc*4.5,2.))-0.5));
+      float thR = 0.055*(1.-smoothstep(0.,0.9,k));
+      float feather = (0.003+0.013*smoothstep(0.42,0.80,vn(vec2(P.x*6.+uTime*1.5,1.7))))*smoothstep(0.,0.5,k);
+      float cap = max(thR*(1.+0.22*(vn(vec2(pc*4.5,2.))-0.5)), feather);
+      // the broken wave behind the lip: a pile of whitewater that climbs up to the lip
+      float eP = min(yPf(F.x)-F.y, min(sc_yPf(P,6.5,uTime*1.7,uTime*0.10), sc_yPf(P,12.,uTime*2.3,uTime*0.16)));   // <0 inside the pile
+      // ---- which part of the picture is this pixel? 0 sky, 1 water body, 2 lip sheet, 3 crest cap, 4 whitewater pile
+      int part; float edge;   // edge = distance to the silhouette against the sky (for ink)
+      if(left){ if(aD<0.) { part=1; edge=1.; } else if(aD<outer){ part=2; edge=outer-aD; } else if(eP<0.){ part=4; edge=min(-eP, aD-outer+0.02); } else { part=0; edge=min(eP, aD-outer); } }
+      else { float e=(yc-cap)-F.y; if(e>0.){ part=0; edge=e; } else if(F.y<yc){ part=3; edge=-e; } else { part=1; edge=-e; } }
+      vec3 col; float ink=0.;
+      if(part==0){
+        col=sky(F,P,q);
+        // spray torn off the crest and the pile, drifting back in halftone
+        float up=max(edge,0.);
+        float mist=(1.-smoothstep(0.,0.085,up))*fbm(vec2(P.x*5.+uTime*0.9, F.y*9.+uTime*0.5))*(left?1.6:0.9+1.2*(1.-k));
+        col=mix(col, FW, dots(q, clamp(mist*1.25-0.22,0.,1.), 6.)*0.9);
+      } else if(part==1){
+        // ================= the water: face, tube and the flat sea in front =================
+        float v=(F.y-yc)/max(uTrough-yc,0.05);                            // 0 crest .. 1 trough .. >1 flat sea
+        float vv=min(v,1.);
+        // flow lines: water climbs the face and leans into the curl. psi is constant along a line.
+        float gx=0.50*P.x-0.42*exp(-(P.x-xa*uAsp)*2.2);
+        float psi=gx-vv*vv - max(v-1.,0.)*1.1;
+        float run=P.x+uTime*0.95;
+        float gw=v+0.07*(vn(vec2(psi*3.2, run*0.7))-0.5)+0.03*(vn(vec2(psi*9., run*1.6))-0.5);
+        vec3 c=W0;
+        c=mix(c,W1,dots(q, smoothstep(0.02,0.10,gw), 6.));
+        c=mix(c,W2,dots(q, smoothstep(0.17,0.31,gw), 6.));
+        c=mix(c,W3,dots(q, smoothstep(0.42,0.58,gw), 6.));
+        c=mix(c,W4,dots(q, smoothstep(0.74,0.96,gw), 6.));
+        // brush strokes riding the flow: light ones high, dark ones low, thin fast ones at the bottom
+        float s1=vn(vec2(psi*24., run*1.3)), s2=vn(vec2(psi*52.+7., (P.x+uTime*1.5)*2.0));
+        float ea=0.03;
+        c=mix(c, mix(c,W0,0.55), smoothstep(0.78,0.78+ea,s1)*smoothstep(0.02,0.12,v)*(1.-smoothstep(0.55,0.85,v)));
+        c=mix(c, mix(c,W5,0.30), smoothstep(0.22,0.22-ea,s1)*smoothstep(0.25,0.5,v));
+        c=mix(c, mix(c,FW,0.75), smoothstep(0.86,0.88,s2)*smoothstep(0.50,0.80,v)*(1.-smoothstep(1.0,1.25,v)));
+        // foam lace low on the face and across the flat sea
+        vec2 lp=vec2((P.x+uTime*1.25)*5.5, psi*17.); float lb=billow(lp, uTime*1.3);
+        float laceA=smoothstep(0.62,0.98,v);
+        c=mix(c, FW, smoothstep(0.045,0.02,abs(lb-0.05))*laceA*step(0.35,vn(lp*0.6+3.))*0.85);
+        // sun sparkles high on the face
+        vec2 sg=vec2((P.x+uTime*0.6)*13., F.y*13.); vec2 sf=fract(sg)-0.5; float sh=h21(floor(sg));
+        float star=max(0.,1.-(abs(sf.x*sf.y)*70.+length(sf)*3.4))*step(0.90,sh)*max(0.,sin(uTime*5.+sh*50.));
+        c=mix(c, FW, clamp(star*2.2,0.,1.)*smoothstep(0.03,0.10,v)*(1.-smoothstep(0.40,0.60,v)));
+        // ---- the tube: the face goes dark under the lip, in bands that follow the curl ----
+        float dd = left ? -aD : F.y-yHump, wR = left ? 1. : pow(clamp(1.-k,0.,1.),1.6);
+        if(k<1. && dd>0.){
+          float ws=dd+0.022*(fbm(vec2(aS*6.-uTime*0.45, dd*12.+P.x*3.))-0.5);
+          float fade=wR*(1.-0.75*smoothstep(0.55,1.0,aS));
+          vec3 t=c;
+          t=mix(t, mix(W3,W4,0.6), dots(q, smoothstep(0.215,0.150,ws), 6.));
+          t=mix(t, mix(W4,W5,0.55), dots(q, smoothstep(0.130,0.085,ws), 6.));
+          t=mix(t, W5, dots(q, smoothstep(0.060,0.030,ws), 6.));
+          // ribs: thin light lines that wrap round the inside of the tube
+          float rid=floor(ws*30.), rl=abs(fract(ws*30.)-0.5);
+          float rib=smoothstep(0.10,0.05,rl)*step(0.50,vn(vec2(aS*8.-uTime*1.1+rid*3.7, rid)))*step(ws,0.20)*step(0.012,ws);
+          t=mix(t, mix(t,W1,0.55), rib*(left?1.:0.));
+          c=mix(c,t,fade);
         }
-        float bf = yf - (0.955 - 0.012*vn(vec2(vUv.x*20. + uTime*0.9, 2.)));   // white foam along the bottom edge
-        if(bf > 0.) col = mix(vec3(0.98,0.99,1.0), vec3(0.75,0.92,0.97), step(0.6, vn(vec2(vUv.x*28. + uTime*0.9, yf*30.))));
-        float lum=dot(col,vec3(0.3,0.59,0.11));
-        // cross-hatch in dark tones
-        vec2 fc=gl_FragCoord.xy/uPx;
-        float h1=step(0.7,fract((fc.x+fc.y)/7.)), h2=step(0.7,fract((fc.x-fc.y)/7.));
-        float hn=vn(fc/14.+boil);
-#ifdef OOZE
-        col = oozeWater(col); lum=dot(col,vec3(0.3,0.59,0.11));
-        col = mix(col, col*0.45+vec3(0.03,0.0,0.06), halftone(fc, (0.50-lum)*2.2, 9.));
-#else
-        if(lum<0.30) col=mix(col,vec3(0.07,0.04,0.14),h1*(inArch?0.25:0.55)*step(0.35,hn));
-        if(lum<0.18) col=mix(col,vec3(0.07,0.04,0.14),h2*0.5);
-#endif
+        col=c;
+      } else if(part==2){
+        // ================= the pitching lip: a glassy sheet that shreds into foam as it falls =================
+        col=lipColor(clamp(aD/max(th,1e-3),0.,1.), aS, pc, 0.);
+        ink=max(ink, smoothstep(lw*1.3, lw*0.6, aD));                       // the tube mouth
+      } else if(part==3){
+        // ================= crest: the lip starting to throw, and the feathering further along =================
+        col=lipColor(clamp((yc-F.y)/max(cap,1e-3),0.,1.), 0., pc, 0.55*smoothstep(0.35,1.,k));
+      } else {
+        // ================= whitewater: puffs with a shaded side =================
+        float ln; col=foamFill(P, F.y, 0., -uTime*0.13, 10., uTime*2.2, ln);
+        col=mix(col, mix(FD,INK,0.45), ln*0.8);
+        // strands of water still falling just behind the lip
+        float fall=smoothstep(0.13,0.0,aD-outer)*step(0.,aD);
+        col=mix(col, mix(FS,W1,0.6), fall*smoothstep(0.52,0.60,vn(vec2(pc*2.6, aD*55.)))*0.9);
       }
-      // ---- the pitching lip: thick white band riding the outside of the arch, pouring down ----
-      if(F.y < uBase.y + 0.02 && aU > -1.){
-        float th = aU>=0. ? mix(0.055, 0.016, pow(aS,0.8)) : 0.055*(1.-smoothstep(0.,0.9,-aU));
-        float al = aU>=0. ? aS*1.9 : aU*0.25;                       // ~arc length from the apex (height units)
-        float pc = al*(1. + 0.18*max(al,0.)) - uTime*0.42;          // flows DOWN the arc; static warp only (no time-growing term)
-        float cell = floor(pc*15.), fr = fract(pc*15.);
-        float spike = (0.0025 + 0.0035*vn(vec2(pc*3.0, 1.3))) * (1.-0.75*aS) * step(-0.75,aU);   // smooth, rounded foam wobble on the outer edge (the old sawtooth teeth read as a dragon's tail)
-        float outer = th + spike*step(0.001,th);
-        float lw = 2.4/uRes.y;
-        if(aD >= -lw*0.5 && aD < outer){
-          float rel = clamp(aD/max(th,1e-3),0.,1.);
-          vec3 bc = vec3(0.97,0.99,1.0);
-          float b = fbm(vec2(pc*7., rel*2.2 + cell*0.0));
-          bc = b>0.66 ? vec3(0.40,0.52,0.66) : (b>0.60 ? vec3(0.66,0.78,0.88) : bc);   // grey-blue shadowed foam blobs
-          if(rel < 0.20) bc = vec3(0.70,0.93,0.99);                    // translucent inner rim
-#ifdef OOZE
-          bc = oozeWater(bc);
-#endif
-          col = bc; ink = 0.;
+      // ---- ink on every silhouette against the sky ----
+      if(part!=1 || (!left && cap<0.0005)) ink=max(ink, smoothstep(lw, lw*0.45, abs(edge)));
+      // ---- where the lip lands: a mound of foam that washes out along the trough, and the shore foam ----
+      {
+        float eW=min(yWf(F.x)-F.y, min(sc_yWf(P,10.,uTime*1.9,uTime*0.30), sc_yWf(P,19.,uTime*2.6,uTime*0.42)));
+        if(eW<0.){
+          float ln; col=foamFill(P, F.y, uTime*0.36, uTime*0.03, 15., uTime*2.4, ln);
+          col=mix(col, mix(FD,INK,0.35), ln*0.6);
+          ink=smoothstep(lw,lw*0.45,-eW); part=4;
+        } else {
+          ink=max(ink, smoothstep(lw,lw*0.45,eW)*step(0.5,float(part)));
+          // mist boiling off the impact
+          float md=length((P-vec2(uBase.x*uAsp+0.05,uTrough-0.10))*vec2(0.75,1.));
+          float mist=(1.-smoothstep(0.04,0.27,md))*fbm(vec2(P.x*5.-uTime*0.4, F.y*6.+uTime*0.8));
+          col=mix(col, FW, dots(q, clamp(mist*1.4-0.28,0.,1.), 6.)*0.8);
         }
-        float eo = abs(aD - outer);                                    // ink on the outer (torn) edge
-        if(th > 0.002) ink = max(ink, smoothstep(lw, lw*0.35, eo) * step(-lw, aD));
       }
-      // ---- spray thrown off the top of the lip ----
-      for(int i=0;i<20;i++){
-        float fi=float(i), per=0.9+0.7*h21(vec2(fi,3.1)), o=h21(vec2(fi,7.3));
-        float ph=fract(uTime/per+o), cyc=floor(uTime/per+o), sd=h21(vec2(fi,cyc));
-        vec2 p0=vec2((uApex.x + (-0.035+0.11*sd))*asp, uApex.y + 0.004 - 0.05*(1.-smoothstep(-0.03,0.03,-0.035+0.11*sd-0.07)) );
-        vec2 v0=vec2(-0.05-0.20*h21(vec2(fi,cyc+3.)), -0.22-0.25*h21(vec2(fi,cyc+5.)));
-        float tt=ph*per*0.75; vec2 pp=p0+v0*tt+vec2(0.,0.85)*tt*tt*0.5;
-        float rad=(0.0035+0.0065*h21(vec2(fi,cyc+9.)))*(1.-ph*0.7);
-        float dq=length(vec2(F.x*asp,F.y)-pp);
-        if(dq<rad){ vec3 wc=vec3(0.97,0.99,1.0);
+      // ---- spray: drops thrown off the lip and up from the impact ----
+      if(F.x<0.62){
+        vec2 Pa=vec2(F.x*uAsp,F.y);
+        for(int i=0;i<24;i++){
+          float fi=float(i), per=0.9+0.7*h21(vec2(fi,3.1)), o=h21(vec2(fi,7.3));
+          float ph=fract(uTime/per+o), cyc=floor(uTime/per+o), sd=h21(vec2(fi,cyc));
+          vec2 p0,v0;
+          if(i<18){ p0=vec2((uApex.x+(-0.045+0.13*sd))*uAsp, uApex.y-0.02); v0=vec2(-0.05-0.24*h21(vec2(fi,cyc+3.)), -0.24-0.30*h21(vec2(fi,cyc+5.))); }
+          else { p0=vec2((uBase.x+0.02+0.10*sd)*uAsp, uTrough-0.10); v0=vec2(0.04+0.30*h21(vec2(fi,cyc+3.)), -0.34-0.34*h21(vec2(fi,cyc+5.))); }
+          float tt=ph*per*0.8; vec2 pp=p0+v0*tt+vec2(0.,0.85)*tt*tt*0.5;
+          float rad=(0.0030+0.0075*h21(vec2(fi,cyc+9.)))*(1.-ph*0.6);
+          float dq=length(Pa-pp);
+          if(dq<rad){ col = (part==0 && dq>rad-lw*0.55) ? INK : mix(FW,FS,step(rad*0.35,(Pa-pp).x+(Pa-pp).y)); ink=0.; }
+        }
+      }
 #ifdef OOZE
-          wc=oozeWater(wc);
+      if(part!=0) col=oozeWater(col);
 #endif
-          col = dq > rad-1.5/uRes.y ? vec3(0.07,0.04,0.12) : wc; ink=0.; }
-      }
-      col=mix(col,vec3(0.07,0.04,0.12),ink);
+      col=mix(col,INK,ink);
       // paper grain
-      vec2 gc=gl_FragCoord.xy/uPx; float g=h21(gc+boil)*0.08+vn(gc/3.)*0.06;
-      col*=0.93+g;
+      float g=h21(q+boil)*0.05+vn(q/3.)*0.045;
+      col*=0.955+g;
       gl_FragColor=vec4(col,1.);
     }`;
 
@@ -221,8 +345,6 @@ export function createWave(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false });
   renderer.setPixelRatio(1);
 
-  const scene = new THREE.Scene();
-  scene.add(new THREE.AmbientLight(0xffffff, 0.6)); { const dl = new THREE.DirectionalLight(0xffffff, 2.2); dl.position.set(-4, 8, 6); scene.add(dl); }
   const camera = new THREE.PerspectiveCamera(24, 16 / 9, 0.5, 200);
 
   let _T = 0;
@@ -279,154 +401,24 @@ export function createWave(canvas) {
   }
   const colHAt = x => { const f = Math.min(NX - 1, Math.max(0, (x - X0) / XW * (NX - 1))), i0 = Math.floor(f), i1 = Math.min(NX - 1, i0 + 1); return colHd[i0] + (colHd[i1] - colHd[i0]) * (f - i0); };
 
-  function makeGrid(nx, nt) {
-    const g = new THREE.BufferGeometry();
-    const pos = new Float32Array(nx * nt * 3), aP = new Float32Array(nx * nt * 2);
-    const idx = [];
-    for (let i = 0; i < nx - 1; i++) for (let j = 0; j < nt - 1; j++) {
-      const a = i * nt + j, b = (i + 1) * nt + j;
-      idx.push(a, b, a + 1, b, b + 1, a + 1);
-    }
-    g.setIndex(idx);
-    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    g.setAttribute('aProf', new THREE.BufferAttribute(aP, 2));
-    return g;
-  }
-  const faceGeo = makeGrid(NX, NT);
-  const NB = 24;
-  const backGeo = makeGrid(NX, NB);
-
-  const uniforms = { uTime: { value: 0 }, uScroll: { value: 0 }, uScreen: { value: new THREE.Vector2(1, 1) },
+  // ---------- the picture: one full-screen painted pass ----------
+  const uniforms = { uRes: { value: new THREE.Vector2(1, 1) }, uPx: { value: 1 }, uTime: { value: 0 }, uDay: { value: 0 }, uTrough: { value: 0.93 },
     uApex: { value: new THREE.Vector2(0.205, 0.27) }, uShoulder: { value: new THREE.Vector2(0.11, 0.30) }, uBase: { value: new THREE.Vector2(0.03, 0.975) }, uAsp: { value: 16 / 9 } };
-
-  const waterMat = new THREE.ShaderMaterial({
-    uniforms, side: THREE.DoubleSide,
-    vertexShader: `
-      attribute vec2 aProf; varying vec2 vP; varying vec3 vN; varying vec3 vW;
-      void main(){ vP=aProf; vN=normalize(normalMatrix*normal); vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz;
-        gl_Position=projectionMatrix*viewMatrix*w; }`,
-    fragmentShader: `
-      uniform float uTime,uScroll; uniform vec2 uScreen; varying vec2 vP; varying vec3 vN; varying vec3 vW; ${NOISE} ${ARCH}
-      void main(){
-        vec3 n=normalize(vN); if(!gl_FrontFacing) n=-n;
-        float t=vP.x, s=vP.y;
-        vec3 L=normalize(vec3(-0.4,0.8,0.6));
-        float d=dot(n,L);
-        // three hard bands
-        float band = d>0.55?2.:(d>0.05?1.:0.);
-        vec3 deep=vec3(0.03,0.36,0.47), mid=vec3(0.0,0.62,0.74), lite=vec3(0.36,0.88,0.90);
-        vec3 shade=vec3(0.16,0.10,0.36);   // purple hard shadow
-        // vertical ramp: face gets lighter/translucent toward lip
-        vec3 base = mix(deep, mid, smoothstep(0.15,0.55,t));
-        base = mix(base, lite, step(0.62,t)*0.6);
-        vec3 col = band>1.5? mix(base,lite,0.45) : band>0.5? base : mix(base,shade,0.55);
-        if(!gl_FrontFacing) col = mix(col, shade, 0.35);
-        float yfS = 1. - gl_FragCoord.y/uScreen.y, xfS = gl_FragCoord.x/uScreen.x;
-        float aD0,aS0,aU0; archSpace(vec2(xfS,yfS),aD0,aS0,aU0);
-        if(aD0 > 0.0 && aU0 > 0.){   // outside the arch (left of the falling lip): churning whitewater
-          float fd = pow(max(yfS-0.2,0.), 0.6)*7.;   // fall coordinate: grows downward, compressed low -> blobs accelerate + stretch as they drop
-          float ch = fbm(vec2(vW.x*0.9 + uTime*0.5, fd - uTime*2.4));   // pour DOWN over the pipe
-          col = ch > 0.60 ? vec3(0.97,0.99,0.99) : ch > 0.47 ? vec3(0.62,0.90,0.96) : vec3(0.18,0.66,0.82);
-        }
-        // right-to-left flow: slow at the crest, fast at the trough (multiplier on the base scroll)
-        float u = vW.x + uScroll*1.1;
-        // horizontal streaks that scroll (sells speed). The speed varies smoothly down the face
-        // (fast at the trough). It used to be quantised into 38 rows, each scrolling at its own
-        // speed, which tore every band into blocky stair-steps at the row seams ("pixelation").
-        // Continuous speed would shear the pattern without limit as uScroll grows, so use two
-        // flow layers that reset half a period apart and crossfade (standard flow-map trick):
-        // the shear never exceeds one short period and there are no seams.
-        float sp = mix(4.6, 1.1, pow(smoothstep(0.03, 0.85, t), 1.5)), kq = mix(0.18,0.35,t);
-        const float FP = 12.;
-        float c1 = uScroll/FP, c2 = c1 + 0.5, p1 = fract(c1), p2 = fract(c2);
-        float n1 = vn(vec2((vW.x + p1*FP*sp)*kq + 37.*floor(c1), t*38.));
-        float n2 = vn(vec2((vW.x + p2*FP*sp)*kq + 53.*floor(c2), t*38.));
-        float fw = abs(2.*p1 - 1.);                                   // layer 1 is invisible as it resets
-        float st = 0.5 + (mix(n1, n2, fw) - 0.5) / sqrt(fw*fw + (1.-fw)*(1.-fw));   // keep contrast through the blend
-        col = mix(col, lite, step(0.83, st)*step(t,0.6)*0.7);
-        // thin speed streaks on the lower face
-        float srow = floor(t*120.); float sr = fract(sin(srow*12.9898)*43758.5453);
-        float uqs = vW.x + uScroll*mix(5.0, 1.2, pow(smoothstep(0.03, 0.85, srow/120.), 1.5));
-        float sxx = fract(uqs*0.045 + sr*13.);
-        col = mix(col, mix(lite, vec3(1.), 0.4), step(0.78, sr)*step(sxx, 0.25)*smoothstep(0.5, 0.1, t)*step(0.02,t));
-        // foam flecks whipping past
-        float frow = floor(t*55.);   // flecks scroll by THEIR row: on the 120-row streak speeds a fleck straddled two rows and tore in half
-        float uqf = vW.x + uScroll*mix(5.0, 1.2, pow(smoothstep(0.03, 0.85, (frow+0.5)/55.), 1.5));
-        vec2 fg = vec2(uqf*0.9, t*55.); vec2 fcell = floor(fg), ff = fract(fg)-0.5;
-        float fleck = step(length(ff*vec2(0.5,2.2)), 0.3)*step(0.88, h21(fcell+17.))*smoothstep(0.45,0.08,t);
-        col = mix(col, vec3(0.95,0.99,0.96), fleck);
-        // lip foam: noise threshold, grows with stage
-        float fz = fbm(vec2(u*0.8 + uTime*0.3, t*9.0 - uTime*1.0));
-        float lipF = smoothstep(0.93,1.0,t) * 0.55;   // thin broken foam cap on the crest (reference)
-        float foam = step(1.0 - lipF, fz*0.9+0.25);
-        // whitewater near trough where closed out
-        float ww = step(1.0, s) * smoothstep(0.35,0.0,t) ;
-        foam = max(foam, step(0.45, fbm(vec2(u*0.5, t*6.-uTime))*ww*1.6));
-        vec3 foamC = d>0.2? vec3(0.97,0.98,0.95) : vec3(0.62,0.85,0.95);
-        col = mix(col, foamC, foam);
-        gl_FragColor=vec4(col,1.);
-      }`
-  });
-  scene.add(new THREE.Mesh(faceGeo, waterMat));
-  scene.add(new THREE.Mesh(backGeo, waterMat));
-
-  // flat foreground water (shore side) with scrolling foam lines
-  const seaGeo = new THREE.PlaneGeometry(140, 60, 1, 1); seaGeo.rotateX(-Math.PI / 2);
-  const seaMat = new THREE.ShaderMaterial({ uniforms, vertexShader: `varying vec3 vW; void main(){vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`,
-    fragmentShader: `uniform float uTime,uScroll; varying vec3 vW; ${NOISE}
-      void main(){ float zl = floor(vW.z/1.5); float u=vW.x+uScroll*(4.2 + 0.25*mod(zl,3.)); vec3 c=vec3(0.03,0.36,0.47);
-        float f=fbm(vec2(u*0.25, vW.z*0.9));
-        c=mix(c,vec3(0.0,0.62,0.74),step(0.62,f)); c=mix(c,vec3(0.85,0.95,0.97),step(0.74,f));
-        gl_FragColor=vec4(c,1.);} ` });
-  const sea = new THREE.Mesh(seaGeo, seaMat); sea.position.set(0, -0.02, 30); scene.add(sea);
-
-  // ---------- post: normal+depth edges with jittered ink, paper grain, hatch ----------
-  let rtColor = null, rtNormal = null;
-  const normalMat = new THREE.MeshNormalMaterial({ side: THREE.DoubleSide });
-  const postUniforms = { tC: { value: null }, tD: { value: null }, tN: { value: null },
-    uRes: { value: new THREE.Vector2(1, 1) }, uPx: { value: 1 }, uTime: { value: 0 }, uDay: { value: 0 }, uScroll: uniforms.uScroll, uApex: uniforms.uApex, uBase: uniforms.uBase, uShoulder: uniforms.uShoulder, uAsp: uniforms.uAsp, near: { value: camera.near }, far: { value: camera.far } };
   const postVert = `varying vec2 vUv; void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}`;
   const postMats = {
-    toon: new THREE.ShaderMaterial({ uniforms: postUniforms, vertexShader: postVert, fragmentShader: POST_FRAG(false), depthTest: false, depthWrite: false }),
-    ooze: new THREE.ShaderMaterial({ uniforms: postUniforms, vertexShader: postVert, fragmentShader: POST_FRAG(true), depthTest: false, depthWrite: false }),
+    toon: new THREE.ShaderMaterial({ uniforms, vertexShader: postVert, fragmentShader: PAINT_FRAG(false), depthTest: false, depthWrite: false }),
+    ooze: new THREE.ShaderMaterial({ uniforms, vertexShader: postVert, fragmentShader: PAINT_FRAG(true), depthTest: false, depthWrite: false }),
   };
   const postScene = new THREE.Scene(); const postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   const postQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), postMats.toon);
   postScene.add(postQuad);
   let theme = 'toon';
 
-  // ---------- update geometry ----------
+  // ---------- the rider's place on the face (the only thing the 3D profile is still used for) ----------
   const tmpP = newProf();
   const riderPos = new THREE.Vector3(), railW0 = new THREE.Vector3(), railW1 = new THREE.Vector3(), pv = new THREE.Vector3();
   function updateWave(time, heightOnFace) {
     _T = time; liveHeights(time);
-    const fp = faceGeo.attributes.position.array, fa = faceGeo.attributes.aProf.array;
-    const bp = backGeo.attributes.position.array, ba = backGeo.attributes.aProf.array;
-    for (let i = 0; i < NX; i++) {
-      const x = X0 + (i / (NX - 1)) * XW;
-      const s = colS[i], Hh = colHd[i];   // live reference crest
-      buildProfile(PROFILE_S, Hh, tmpP);
-      let topI = 0;
-      for (let j = 0; j < NT; j++) {
-        const k = (i * NT + j);
-        fp[k * 3] = x; fp[k * 3 + 1] = tmpP.y[j]; fp[k * 3 + 2] = tmpP.z[j];
-        fa[k * 2] = j / (NT - 1); fa[k * 2 + 1] = s;
-        if (tmpP.y[j] > tmpP.y[topI]) topI = j;
-      }
-      // back slope: from just behind the vertical point of the face down to the sea
-      let vI = 0; for (let j = 0; j < NT; j++) { if (tmpP.phi[j] <= Math.PI / 2) vI = j; }
-      const cz = tmpP.z[vI] - 0.25, cy = tmpP.y[vI] * 0.98;
-      const topY = Math.max(cy, tmpP.y[topI] - 0.3);
-      for (let j = 0; j < NB; j++) {
-        const t = j / (NB - 1), k = i * NB + j;
-        bp[k * 3] = x; bp[k * 3 + 1] = topY * (0.5 + 0.5 * Math.cos(t * Math.PI)); bp[k * 3 + 2] = cz - t * Hh * 2.5;
-        ba[k * 2] = 0.55 - 0.5 * t; ba[k * 2 + 1] = 0;
-      }
-    }
-    faceGeo.attributes.position.needsUpdate = true; faceGeo.attributes.aProf.needsUpdate = true;
-    backGeo.attributes.position.needsUpdate = true; backGeo.attributes.aProf.needsUpdate = true;
-    faceGeo.computeVertexNormals(); backGeo.computeVertexNormals();
-    // rider: sample profile at RIDER_X
     const Hh = colHAt(RIDER_X); buildProfile(PROFILE_S, Hh, tmpP);
     // ride range: trough .. the visible crest (highest point on screen before the lip turns over)
     let vI = 0; { let best = 1e9;
@@ -439,27 +431,18 @@ export function createWave(canvas) {
 
   let W = 0, H = 0;
   /** Size everything to the viewport. The camera and the column fit both depend
-   *  on the aspect ratio, so they are re-run here rather than once at load. */
-  //  RESOLUTION (2026-11-29, "the resolution looks really low on my phone"): W/H stay CSS
-  //  pixels -- every screen position this module hands out is in CSS px -- but the drawing
-  //  buffer and render targets are W*px x H*px (px = render scale, ~devicePixelRatio). The
-  //  post shader gets uRes in CSS px and uPx separately, so ink width, hatch spacing and
-  //  grain keep their CSS size and only get sharper.
+   *  on the aspect ratio, so they are re-run here rather than once at load.
+   *  W/H stay CSS pixels -- every screen position this module hands out is in CSS px --
+   *  the drawing buffer is W*px x H*px (px = render scale, ~devicePixelRatio). */
   let PX = 1;
   function layout(w, h, px = 1) {
     W = Math.max(1, Math.round(w)); H = Math.max(1, Math.round(h)); PX = px;
     renderer.setPixelRatio(PX);
     renderer.setSize(W, H);
     camera.aspect = W / H; camera.updateProjectionMatrix();
-    // The prototype fitted once at load, with the wave clock at 0; buildProfile
-    // and heightAt both read the clock, so pin it to 0 for a refit too.
+    // buildProfile and heightAt both read the clock, so pin it to 0 for a refit.
     const keepT = _T; _T = 0; fitCamera(); fitColumns(); _T = keepT;
-    if (rtColor) { rtColor.depthTexture.dispose(); rtColor.dispose(); rtNormal.dispose(); }
-    const bw = Math.round(W * PX), bh = Math.round(H * PX);
-    rtColor = new THREE.WebGLRenderTarget(bw, bh, { depthTexture: new THREE.DepthTexture(bw, bh) });
-    rtNormal = new THREE.WebGLRenderTarget(bw, bh);
-    postUniforms.tC.value = rtColor.texture; postUniforms.tD.value = rtColor.depthTexture; postUniforms.tN.value = rtNormal.texture;
-    postUniforms.uRes.value.set(W, H); postUniforms.uPx.value = PX; uniforms.uScreen.value.set(bw, bh); uniforms.uAsp.value = W / H;
+    uniforms.uRes.value.set(W, H); uniforms.uPx.value = PX; uniforms.uAsp.value = W / H;
   }
 
   const project = (v) => { pv.copy(v).project(camera); return { x: (pv.x + 1) / 2 * W, y: (1 - pv.y) / 2 * H }; };
@@ -467,11 +450,10 @@ export function createWave(canvas) {
   /**
    * Advance the wave to time t, with the rider at heightOnFace (0 trough .. 1
    * crest), render it, and return the screen-space geometry the gameplay layer
-   * draws against. Replaces the prototype's __riderScreen / __rail / __curtain /
-   * __crestLine globals.
+   * draws against: the rider point, the riding rail, the curtain arc, the crest line.
    */
   function update(t, heightOnFace) {
-    uniforms.uTime.value = t; uniforms.uScroll.value = t * 9; postUniforms.uTime.value = t;
+    uniforms.uTime.value = t;
     uniforms.uApex.value.set(ARCH_X, yTopDyn(0.26, t) - ARCH_LIFT); uniforms.uShoulder.value.set(0.11, yTopDyn(ARCH_X + 0.11, t) + 0.004);   // lip apex rides above the live shoulder
     updateWave(t, heightOnFace);
     const riderScreen = project(riderPos);
@@ -481,8 +463,7 @@ export function createWave(canvas) {
       for (let k = 0; k <= 30; k++) { const th = k / 30 * Math.PI / 2, u = Math.pow(Math.sin(th), 2 / n), v = Math.pow(Math.cos(th), 2 / n);
         curtain.push([(A.x - u * (A.x - B.x)) * W, (B.y - v * ry) * H]); } }
     const rail = { x0: r0.x, yTrough: r0.y, x1: r1.x, yCrest: r1.y };
-    renderer.setRenderTarget(rtColor); renderer.render(scene, camera);
-    scene.overrideMaterial = normalMat; renderer.setRenderTarget(rtNormal); renderer.render(scene, camera); scene.overrideMaterial = null;
+    uniforms.uTrough.value = r0.y / H;
     renderer.setRenderTarget(null); renderer.render(postScene, postCam);
     return { riderScreen, rail, curtain, crestLine };
   }
@@ -498,13 +479,12 @@ export function createWave(canvas) {
   function precompile() {
     for (const k of THEMES) { postQuad.material = postMats[k]; renderer.compile(postScene, postCam); }
     postQuad.material = postMats[theme];
-    renderer.compile(scene, camera);
   }
 
   /** Sky time of day: 1 = sunny day, 0 = evening. Pass fade seconds to blend instead of cutting. */
   let dayTarget = 0, dayFade = 0;
-  function setDay(v, fadeS = 0) { dayTarget = v; dayFade = fadeS; if (!fadeS) postUniforms.uDay.value = v; }
-  function stepDay(dt) { const u = postUniforms.uDay; if (u.value !== dayTarget) { const k = dayFade > 0 ? dt / dayFade : 1;
+  function setDay(v, fadeS = 0) { dayTarget = v; dayFade = fadeS; if (!fadeS) uniforms.uDay.value = v; }
+  function stepDay(dt) { const u = uniforms.uDay; if (u.value !== dayTarget) { const k = dayFade > 0 ? dt / dayFade : 1;
     u.value = u.value < dayTarget ? Math.min(dayTarget, u.value + k) : Math.max(dayTarget, u.value - k); } }
   return { layout, update, setTheme, getTheme: () => theme, precompile, renderer, setDay, stepDay };
 }

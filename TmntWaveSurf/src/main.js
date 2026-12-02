@@ -340,7 +340,8 @@ function boot() {
       get renderScale() { return PX; },
       state: () => state, setAxis, getAxis, setInputMode, control, holding, lives: () => lives, score: runScore, paused: () => paused,
       rider: surf.dev.rider, spawnObstacle: surf.dev.spawnObstacle, spawnPicks: surf.dev.spawnPicks,
-      summonBoss: surf.dev.summonBoss, koBoss: surf.dev.koBoss, game: () => surf.game, setNoSpawn: surf.dev.setNoSpawn, setTheme: devApi.setTheme, thresholds,
+      summonBoss: surf.dev.summonBoss, koBoss: surf.dev.koBoss, game: () => surf.game, setNoSpawn: surf.dev.setNoSpawn, setTheme: devApi.setTheme, setDay: (v) => wave.setDay(v), thresholds,
+      bench: (n = 60) => { const gl = wave.renderer.getContext(), px = new Uint8Array(4); gl.finish(); const t0 = performance.now(); for (let i = 0; i < n; i++) { wave.update(waveT + i / 60, 0.5); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); } return (performance.now() - t0) / n; },
     };
   }
   installDevUnlock(document, document.getElementById('lives'), mountDev);
