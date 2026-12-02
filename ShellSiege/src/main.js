@@ -574,7 +574,7 @@ async function boot() {
       if (w.dead && overlay?.classList.contains('hidden')) showEnd('dead');
 
       view.follow(w.camera.x, w.camera.y, realDt);
-      stage.update(w.timeS);
+      stage.update(w.timeS, view.target);
       fx.syncCrates(crates, w.timeS);
       foesFx.syncFoes(w.foes, w.timeS, dt, seeThrough.update(w.foes, w.player, w.foeShots));
       alliesFx.sync(w.allies, w.timeS, dt, w.pizzas, w.shield, w.player, w.grenades);

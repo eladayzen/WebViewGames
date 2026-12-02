@@ -63,9 +63,9 @@ export const CAM = {
 // Fog NEAR has to sit beyond the camera's own distance to the player (22) or
 // the player is the first thing it eats.
 export const FOG = {
-  color: QS.get('fog') ? Number('0x' + QS.get('fog').replace('#', '')) : 0x8d94a0,
-  near: num('fnear', 30),
-  far: num('ffar', 62),
+  color: QS.get('fog') ? Number('0x' + QS.get('fog').replace('#', '')) : 0x070b18,
+  near: num('fnear', 27),
+  far: num('ffar', 52),
 };
 
 export function createView(canvas) {
@@ -76,8 +76,11 @@ export function createView(canvas) {
   // thin enough to alias badly at 1.5 -- the art is big painted shapes and the
   // one hairline, the rune ring, is additive and soft by construction.
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, num('dpr', 1.25)));
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = num('exp', 1.2);
+  // NEUTRAL, NOT ACES (2 Dec, night look). ACES is a film curve: it pulls saturated colours toward grey on the way to white, which is
+  // right for a photograph and wrong for a cartoon standing in front of a flat-colour UI. The neutral curve leaves hue and saturation
+  // alone and only rolls off the very top. The floor, the light strips and the glows are drawn outside the tone mapper altogether.
+  renderer.toneMapping = THREE.NeutralToneMapping;
+  renderer.toneMappingExposure = num('exp', 1.0);
 
   const scene = new THREE.Scene();
   scene.fog = new THREE.Fog(FOG.color, FOG.near, FOG.far);
@@ -107,12 +110,15 @@ export function createView(canvas) {
   // key, on purpose: raising the key would deepen every shadow by the same
   // amount it brightened the lit side, which makes a scene more contrasty, not
   // less dark. Raising the ambient lifts the floor of the whole image.
-  const hemi = new THREE.HemisphereLight(0xdde4e8, 0x7a6a53, num('hemi', 1.3));
+  // NIGHT (2 Dec): the fill is a cool blue from above and a violet bounce from below, and it is LOWER than it was, because the
+  // characters are now two-band toon: the fill is the colour of their shade band and the key is the colour of their lit band, and the
+  // gap between the two is the drawing.
+  const hemi = new THREE.HemisphereLight(0xb9ccff, 0x4a3a78, num('hemi', 1.5));
   scene.add(hemi);
 
   // One warm key from the upper LEFT of the screen, so it reads against the
   // teal bounce and so Raphael's lit side is the side facing the player.
-  const key = new THREE.DirectionalLight(0xffeccb, num('key', 1.0));
+  const key = new THREE.DirectionalLight(0xfff2de, num('key', 2.1));
   key.position.set(-Math.sin(CAM.yaw) * 10 + 18, 16, Math.cos(CAM.yaw) * 10 + 18);
   key.target.position.set(18, 0, 18);
   scene.add(key, key.target);

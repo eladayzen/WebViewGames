@@ -124,22 +124,27 @@ test('THE GAME LOADS EVERY PAINTING A ROOM CAN USE, and not the one none does', 
   assert.equal(loaded.has('stone'), false, 'the unused dais is being loaded into memory anyway');
 });
 
-test('THE NEW FLOORS ARE AS BRIGHT AS THE PLAZA, not dim', async () => {
-  // The first plaza measured 0.480 and was "simply dim"; the shipped one is 0.829.
-  // A floor is most of the screen, so its value sets the room's. Decode the real
-  // files and measure, rather than trusting the grading script's printout.
+test('THE DAYLIGHT PAINTINGS ARE BRIGHT AND THE TECHNODROME PAINTINGS ARE DARK BUT NOT BLACK', async () => {
+  // The first plaza measured 0.480 and was "simply dim"; the daylight paintings that replaced it are about 0.8, and they stay that way
+  // on disk: since the night look (2 Dec) they are pulled down by their theme's `tint` at draw time, which needs something to pull.
+  // The two Technodrome paintings are the opposite case. They were painted dark, to sit under the Direction 2 UI, and are drawn almost
+  // as they are; what would go wrong there is a painting so dark the plates stop reading. Decode the real files and measure.
   const { execFileSync } = await import('node:child_process');
   const out = execFileSync('python3', ['-c', `
 import colorsys, sys, warnings
 warnings.filterwarnings('ignore')
 from PIL import Image
-for n in ('warm','sewer','roof','tech'):
+for n in ('warm','sewer','roof','deck','chrono'):
     im = Image.open('public/tex/floor_%s.webp' % n).convert('RGB').resize((64,64))
     px = list(im.getdata())
     print(n, sum(colorsys.rgb_to_hsv(r/255,g/255,b/255)[2] for r,g,b in px)/len(px))
 `], { encoding: 'utf8' });
   for (const line of out.trim().split('\n')) {
     const [name, v] = line.split(' ');
-    assert.ok(Number(v) > 0.7, `${name} floor has mean value ${Number(v).toFixed(3)}, which is dim`);
+    if (name === 'deck' || name === 'chrono') {
+      assert.ok(Number(v) > 0.2 && Number(v) < 0.6, `${name} floor has mean value ${Number(v).toFixed(3)}; it should be dark but readable`);
+    } else {
+      assert.ok(Number(v) > 0.7, `${name} floor has mean value ${Number(v).toFixed(3)}, which is dim`);
+    }
   }
 });

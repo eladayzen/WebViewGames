@@ -138,38 +138,38 @@ export const LEVELS = [
   // FIVE LEVELS, ONE PLACE EACH (30 Nov 2026, from Elad's flow: Donnie sends Raphael through the Technodrome's time-and-dimension machine).
   // A level is a place the machine drops him, with five rooms. Each has its own `name`/`place` (shown by the UI via core/story.js), its own
   // roster ladder (`pools`, one entry per room), its own `boss` stand-in and its own `looks` (which floor and which layout each room uses,
-  // read by core/looks.js). Only five floor paintings exist, so every level still uses all five of them (in a different order and with a
-  // different layout each); a level of its OWN environment needs new paintings, which are on hold. Past the fifth level the list repeats
+  // read by core/looks.js). The Technodrome levels (1, 4, 5) use the two Technodrome paintings in their grades; levels 2 and 3 use the
+  // older paintings at night, until they get paintings of their own. Past the fifth level the list repeats
   // and the enemies keep growing (levelMul). Names after the first two are placeholders.
   {
     name: 'Technodrome Break-in', place: 'TECHNODROME', rooms: 5,
     pools: [['slayer'], ['slayer', 'mechgolem'], ['slayer', 'mechgolem'], ['slayer', 'mechgolem'], ['mechgolem', 'slayer']],
     boss: 'mechgolem',
-    looks: [{ theme: 'tech', layout: 'open' }, { theme: 'sewer', layout: 'pillars' }, { theme: 'roof', layout: 'barricade' }, { theme: 'dusk', layout: 'ruins' }, { theme: 'warm', layout: 'cross' }],
+    looks: [{ theme: 'tech', layout: 'open' }, { theme: 'chrono', layout: 'pillars' }, { theme: 'alert', layout: 'barricade' }, { theme: 'rift', layout: 'ruins' }, { theme: 'core', layout: 'cross' }],
   },
   {
     name: 'Feudal Japan', place: 'FEUDAL JAPAN, 1520', rooms: 5,
     pools: [['slayer', 'evilgod'], ['slayer', 'evilgod'], ['evilgod', 'elemgolem'], ['slayer', 'evilgod', 'elemgolem'], ['evilgod', 'elemgolem']],
     boss: 'elemgolem',
-    looks: [{ theme: 'warm', layout: 'open' }, { theme: 'dusk', layout: 'ruins' }, { theme: 'roof', layout: 'pillars' }, { theme: 'sewer', layout: 'barricade' }, { theme: 'tech', layout: 'cross' }],
+    looks: [{ theme: 'warm', layout: 'open' }, { theme: 'dusk', layout: 'ruins' }, { theme: 'roof', layout: 'pillars' }, { theme: 'sewer', layout: 'barricade' }, { theme: 'ember', layout: 'cross' }],
   },
   {
     name: 'The Lost Age', place: 'PLACEHOLDER', rooms: 5,
     pools: [['slayer', 'evilgod'], ['evilgod', 'mechgolem'], ['slayer', 'evilgod', 'mechgolem'], ['evilgod', 'mechgolem', 'elemgolem'], ['mechgolem', 'elemgolem']],
     boss: 'fortgolem',
-    looks: [{ theme: 'sewer', layout: 'open' }, { theme: 'roof', layout: 'ruins' }, { theme: 'warm', layout: 'pillars' }, { theme: 'tech', layout: 'barricade' }, { theme: 'dusk', layout: 'cross' }],
+    looks: [{ theme: 'sewer', layout: 'open' }, { theme: 'roof', layout: 'ruins' }, { theme: 'warm', layout: 'pillars' }, { theme: 'dusk', layout: 'barricade' }, { theme: 'ember', layout: 'cross' }],
   },
   {
     name: 'Neon Future', place: 'PLACEHOLDER', rooms: 5,
     pools: [['slayer', 'mechgolem'], ['mechgolem', 'elemgolem'], ['slayer', 'mechgolem', 'elemgolem'], ['evilgod', 'mechgolem', 'elemgolem'], ['mechgolem', 'elemgolem', 'fortgolem']],
     boss: 'fortgolem',
-    looks: [{ theme: 'roof', layout: 'open' }, { theme: 'tech', layout: 'pillars' }, { theme: 'dusk', layout: 'barricade' }, { theme: 'warm', layout: 'ruins' }, { theme: 'sewer', layout: 'cross' }],
+    looks: [{ theme: 'roof', layout: 'open' }, { theme: 'rift', layout: 'pillars' }, { theme: 'tech', layout: 'barricade' }, { theme: 'alert', layout: 'ruins' }, { theme: 'chrono', layout: 'cross' }],
   },
   {
     name: 'The Core', place: 'PLACEHOLDER', rooms: 5,
     pools: [['slayer', 'evilgod', 'mechgolem'], ['evilgod', 'mechgolem', 'elemgolem'], ['mechgolem', 'elemgolem', 'fortgolem'], ['evilgod', 'elemgolem', 'fortgolem'], ['evilgod', 'mechgolem', 'elemgolem', 'fortgolem']],
     boss: 'fortgolem',
-    looks: [{ theme: 'dusk', layout: 'open' }, { theme: 'tech', layout: 'barricade' }, { theme: 'sewer', layout: 'ruins' }, { theme: 'warm', layout: 'pillars' }, { theme: 'roof', layout: 'cross' }],
+    looks: [{ theme: 'chrono', layout: 'open' }, { theme: 'alert', layout: 'barricade' }, { theme: 'rift', layout: 'ruins' }, { theme: 'tech', layout: 'pillars' }, { theme: 'core', layout: 'cross' }],
   },
 ];
 

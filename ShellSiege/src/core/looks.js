@@ -32,16 +32,28 @@ const QS = new URLSearchParams(typeof location === 'undefined' ? '' : location.s
  * `ring` is the live glow on the painted rune ring, or null for a floor that
  * has none.
  */
+// THE NIGHT GRADE (Direction 2 look pass, 2 Dec). The UI is ink navy with a cyan and a magenta edge, so the rooms are too: the fog and
+// the surround are near-black blue, the walls are dark steel, and each room has an `accent` (the light strips on its walls, the glow at
+// their feet, the motes in the air) and a second, rarer `accent2`. The floor is now drawn UNLIT, so `tint` is the whole grade of the
+// painting: the two Technodrome paintings were made dark and are used as they are, the four older daylight paintings are pulled down to
+// night by their tint.
 export const THEMES = {
-  warm:  { label: 'Sandstone plaza', floor: 'warm',  tint: 0xffffff, fog: 0x8d94a0, apron: 0x8a8070, props: 0xc6b89d, ring: { color: 0x3ce6a0 } },
-  dusk:  { label: 'Dusk plaza',      floor: 'warm',  tint: 0xcdbcec, fog: 0x7d7396, apron: 0x6d6482, props: 0xb7a6cc, ring: { color: 0xff7ad9 } },
-  sewer: { label: 'Sewer',           floor: 'sewer', tint: 0xffffff, fog: 0x72897a, apron: 0x5f7060, props: 0xa3b09c, ring: null },
-  roof:  { label: 'Rooftop',         floor: 'roof',  tint: 0xffffff, fog: 0x9aa1ad, apron: 0x707178, props: 0xbab5a8, ring: null },
-  tech:  { label: 'Tech base',       floor: 'tech',  tint: 0xffffff, fog: 0x7f93aa, apron: 0x5e6c7c, props: 0xaab7c6, ring: null },
+  // the Technodrome: two new paintings (deck, chrono), each also used in a second grade
+  tech:   { label: 'Technodrome deck',   floor: 'deck',   tint: 0xa6b4dc, fog: 0x070b18, apron: 0x39425c, props: 0x2a3350, accent: 0x35e0ff, accent2: 0xe800a6, ring: { color: 0x35e0ff } },
+  chrono: { label: 'Chrono chamber',     floor: 'chrono', tint: 0xb0b8e6, fog: 0x080a1c, apron: 0x3a3f66, props: 0x2c3157, accent: 0x35e0ff, accent2: 0xe800a6, ring: { color: 0x7ff0ff } },
+  alert:  { label: 'Deck on alert',      floor: 'deck',   tint: 0xffb9c4, fog: 0x14060f, apron: 0x4a3040, props: 0x3a2638, accent: 0xff3a6a, accent2: 0xffd400, ring: { color: 0xff3a6a } },
+  rift:   { label: 'Rift chamber',       floor: 'chrono', tint: 0xe2b8ff, fog: 0x0f071c, apron: 0x45305e, props: 0x33264f, accent: 0xe800a6, accent2: 0x35e0ff, ring: { color: 0xff7ad9 } },
+  core:   { label: 'The core',           floor: 'chrono', tint: 0xffd9a8, fog: 0x120a0a, apron: 0x54402e, props: 0x3a2c28, accent: 0xffd400, accent2: 0xff3a6a, ring: { color: 0xffd400 } },
+  // the older paintings, at night
+  warm:  { label: 'Plaza at night',  floor: 'warm',  tint: 0x6c78bc, fog: 0x0a0d1e, apron: 0x2c3050, props: 0x343a5c, accent: 0xffb14a, accent2: 0x35e0ff, ring: { color: 0x3ce6a0 } },
+  dusk:  { label: 'Plaza at dusk',   floor: 'warm',  tint: 0x9a6fb8, fog: 0x130a1e, apron: 0x3a2850, props: 0x40305c, accent: 0xe800a6, accent2: 0xffb14a, ring: { color: 0xff7ad9 } },
+  ember: { label: 'Plaza in embers', floor: 'warm',  tint: 0xb07a78, fog: 0x160a0a, apron: 0x4a2c2a, props: 0x4a3030, accent: 0xff5a2a, accent2: 0xffd400, ring: { color: 0xff7a3a } },
+  sewer: { label: 'Sewer',           floor: 'sewer', tint: 0x4d7286, fog: 0x06120f, apron: 0x24403c, props: 0x2a4444, accent: 0x3ce6a0, accent2: 0x35e0ff, ring: null },
+  roof:  { label: 'Rooftop',         floor: 'roof',  tint: 0x5f6fb0, fog: 0x0a1026, apron: 0x2a3458, props: 0x333d60, accent: 0xe800a6, accent2: 0x35e0ff, ring: null },
   // KEPT FOR LATER AND IN NO ROOM'S ROTATION. Its painted steps are the thing
   // Elad rejected ("we should not do anything with height depth"); it is here
   // only so ?theme=stone can still show it.
-  stone: { label: 'Grey dais (not used)', floor: 'stone', tint: 0xffffff, fog: 0x8d94a0, apron: 0x8a8070, props: 0xb8b3ac, ring: { color: 0x3ce6a0 } },
+  stone: { label: 'Grey dais (not used)', floor: 'stone', tint: 0x8088b8, fog: 0x0a0d1e, apron: 0x2c3050, props: 0x343a5c, accent: 0x3ce6a0, accent2: 0x35e0ff, ring: { color: 0x3ce6a0 } },
 };
 
 // Offsets from the arena centre, in sim pixels. Player radius is 42 and the
@@ -89,11 +101,11 @@ export function layoutObstacles(key) {
 // Four paintings serve five rooms: the plaza is used twice, once graded to dusk.
 // NOTHING HERE MAY USE THE GREY DAIS (see the note on THEMES.stone).
 const SEQUENCE = [
-  { theme: 'warm',  layout: 'open' },
-  { theme: 'sewer', layout: 'pillars' },
-  { theme: 'dusk',  layout: 'ruins' },
-  { theme: 'roof',  layout: 'barricade' },
-  { theme: 'tech',  layout: 'cross' },
+  { theme: 'tech',   layout: 'open' },
+  { theme: 'chrono', layout: 'pillars' },
+  { theme: 'alert',  layout: 'ruins' },
+  { theme: 'rift',   layout: 'barricade' },
+  { theme: 'core',   layout: 'cross' },
 ];
 
 /**

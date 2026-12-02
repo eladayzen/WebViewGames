@@ -26,6 +26,7 @@
 //   ?enemyyaw=0   degrees, if the pack faces the wrong way
 //   ?walkcad=1    scales the walk cycle against ground speed
 import * as THREE from 'three';
+import { toonRamp, patchRim, addInk, smoothShade, RIMS, INK } from './toon.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { patchStatus, setStatus } from './status.js';
@@ -201,17 +202,22 @@ export function createFoes(scene, enemies, _unusedAtlas) {
     map: shadowTexture(), transparent: true, depthWrite: false, fog: false,
   });
   const pools = {};
+  const toonRampTex = toonRamp();
+  // ONE COLOUR FAMILY PER BREED (2 Dec). The five share one grey-and-rust atlas, and on a dark floor five grey bodies are one grey crowd.
+  // The atlas is multiplied by the breed's colour, so who is coming is readable from across the room before the silhouette is.
+  const TINTS = { slayer: 0xdccfff, evilgod: 0xa8ffd0, mechgolem: 0xffa890, elemgolem: 0x9bdcff, fortgolem: 0xffdc8a };
   // HP BARS over every head: a dark back plate and a fill, both camera-facing sprites. The fill is
   // anchored to the plate's left edge through `center` (the sprite pivots on its position), so it
   // shrinks toward the left and no yaw maths is needed.
-  const barBack = new THREE.SpriteMaterial({ color: 0x0c1410, depthTest: false, transparent: true, opacity: 0.35, fog: false });
-  const barFill = new THREE.SpriteMaterial({ color: 0x7fd07a, depthTest: false, transparent: true, opacity: 0.6, fog: false });
+  const barBack = new THREE.SpriteMaterial({ color: 0x0a0d18, depthTest: false, transparent: true, opacity: 0.7, fog: false, toneMapped: false });
+  const barFill = new THREE.SpriteMaterial({ color: 0x7fd07a, depthTest: false, transparent: true, opacity: 0.95, fog: false, toneMapped: false });
   const BAR_H = 0.07;          // thin and quiet: it is information, not decoration
 
   for (const [key, enemy] of Object.entries(enemies)) {
     const breed = enemy.breed || BREEDS[key] || {};
     const height = breed.height ?? ENEMY.height;
     const slots = [];
+    const tint = new THREE.Color(TINTS[key] ?? 0xffffff).multiplyScalar(key === 'evilgod' ? 2.3 : 1.5);      // over 1 on purpose: the atlas is dark, and a multiply can only darken
     for (let i = 0; i < ENEMY.pool; i++) {
       const holder = new THREE.Group();
       const body = cloneSkinned(enemy.scene);
@@ -232,12 +238,15 @@ export function createFoes(scene, enemies, _unusedAtlas) {
       body.traverse((o) => {
         if (!o.isMesh) return;
         o.frustumCulled = false;
-        mat = new THREE.MeshLambertMaterial({ map: enemy.atlas, color: 0xffffff });
+        if (o.isSkinnedMesh) smoothShade(o.geometry);
+        mat = new THREE.MeshToonMaterial({ map: enemy.atlas, color: 0xffffff, gradientMap: toonRampTex });
         patchStatus(mat);
+        patchRim(mat, RIMS.foe);
         o.material = mat;
         mats.push(mat);
       });
 
+      const ink = addInk(body, { who: 'foe' });      // the ink line, one material per slot so it can fade with its owner
       const mixer = new THREE.AnimationMixer(body);
       const act = {};
       for (const [name, clip] of Object.entries(enemy.clips)) {
@@ -264,7 +273,7 @@ export function createFoes(scene, enemies, _unusedAtlas) {
       const bar = { back, fill, bw, y: height + 0.5 };
       let hand = null;                                   // the throwing hand, for synced orbs
       body.traverse((o) => { if (o.isBone && /^Hand_R/.test(o.name)) hand = o; });
-      slots.push({ bar, holder, body, mat, mats, hand, shadow, mixer, act, baseY, walked: 0, alpha: 1, owner: null });
+      slots.push({ base: tint, bar, holder, body, mat, mats, ink, hand, shadow, mixer, act, baseY, walked: 0, alpha: 1, owner: null });
     }
     pools[key] = slots;
   }
@@ -284,11 +293,13 @@ export function createFoes(scene, enemies, _unusedAtlas) {
       if (m.transparent !== faded) { m.transparent = faded; m.needsUpdate = true; }
       m.opacity = s.alpha;
     }
+    if (s.ink) { if (s.ink.transparent !== faded) { s.ink.transparent = faded; s.ink.needsUpdate = true; } s.ink.opacity = s.alpha; }
   }
 
   function poseOne(s, f, dt, target = 1) {
     const { holder, body, mat, mats, act } = s;
     setAlpha(s, f, target, dt);
+    for (const m of mats) if (m !== mat) m.color.copy(s.base);
     holder.position.set(u(f.x), 0, u(f.y));
     // The sim's (dx, dy) maps to the scene's (x, z); a yaw of atan2(x, z)
     // points a +Z-facing mesh along it. Same convention as the player's rig.
@@ -368,16 +379,16 @@ export function createFoes(scene, enemies, _unusedAtlas) {
     } else f.handOn = false;
 
     // --- colour: the telegraph, the hit flash, and the fade on death.
-    mat.color.copy(BASE);
+    mat.color.copy(s.base);
     if (telegraphing) {
       const k = Math.min(1, f.stateT / windupS);
-      mat.color.copy(BASE).lerp(f.state === 'cast' ? TELL_CAST : TELL, 0.25 + 0.6 * k);
+      mat.color.copy(s.base).lerp(f.state === 'cast' ? TELL_CAST : TELL, 0.25 + 0.6 * k);
     } else if (f.state === 'stunned') {
       // dazed, and visibly so: a charger that has crashed is the player's opening
-      mat.color.copy(BASE).lerp(STUN, 0.5 + 0.15 * Math.sin(f.stateT * 24));
+      mat.color.copy(s.base).lerp(STUN, 0.5 + 0.15 * Math.sin(f.stateT * 24));
     } else if (f.state === 'recover') {
       const k = Math.min(1, f.stateT / (recoverS * 0.3));
-      mat.color.copy(BASE).lerp(TELL, 0.5 * (1 - k));
+      mat.color.copy(s.base).lerp(TELL, 0.5 * (1 - k));
     }
     // frozen / slowed: the status shaders (render/status.js), set below
     // GETTING HIT: a white-hot flash that fades through red, a quick swell of the body, and a flinch
@@ -406,7 +417,7 @@ export function createFoes(scene, enemies, _unusedAtlas) {
         back.center.set(0.5, 0.5);
         fill.scale.x = Math.max(0.001, bw * k);
         fill.center.set(0.5 / Math.max(0.001, k), 0.5);
-        fill.material.color.setHSL(0.03 + 0.28 * k, 0.5, 0.58);
+        fill.material.color.setHSL(0.97 - 0.07 * k, 0.95, 0.56);      // magenta when full, toward red as it drains: the enemy colour
         // faint while untouched, clearer once it has taken damage
         const o = k < 0.999 ? 0.85 : 0.5; fill.material.opacity = o; back.material.opacity = k < 0.999 ? 0.5 : 0.28;
       }
@@ -450,6 +461,9 @@ export function createFoes(scene, enemies, _unusedAtlas) {
       used[key] = i + 1;
       show(slots[i], true);
       poseOne(slots[i], f, dt, targets?.get(f) ?? 1);
+      // the ink line is dropped in a crowd (render/toon.js INK.maxFoes)
+      const ink = slots[i].ink;
+      if (ink) { const on = foes.length <= INK.maxFoes; for (const sh of ink.userData.shells) sh.visible = on; }
     }
     for (const [key, slots] of Object.entries(pools)) {
       for (let i = used[key] || 0; i < slots.length; i++) show(slots[i], false);

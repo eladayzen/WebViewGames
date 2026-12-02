@@ -58,13 +58,19 @@
 // mosaic, same brief -- and keeping a 1 MB texture in the build to preserve a
 // switch nobody is going to flick is the kind of weight that never gets
 // removed later. The grey dais stays because Elad asked for it to.
+// `repeat` is how many times the painting spans the arena. The two Technodrome paintings (2 Dec) draw about ten plates across, which
+// on a 36-unit arena is a 3.6-unit plate next to a 1.55-unit turtle -- the same close-up-of-a-floor mistake the first plaza made. They
+// are laid at 1.5 with MIRRORED wrapping and centred, so the plates land at 2.4 units, the dial stays in the middle at about 4 units
+// across, and the extra half a painting around the outside is its own mirror image: no seam and no second dial.
 export const FLOORS = {
   warm:  { key: 'warm',  tex: 'tex/floor_warm.webp',  runeR: 4.14, label: 'warm sandstone flagstones' },
   stone: { key: 'stone', tex: 'tex/floor_plaza.webp', runeR: 3.94, label: 'grey dais (kept for later)' },
   // No runes in these, so no ring radius: stage.js hides the glow ring for them.
   sewer: { key: 'sewer', tex: 'tex/floor_sewer.webp', runeR: null, label: 'sewer paving with a manhole inlay' },
   roof:  { key: 'roof',  tex: 'tex/floor_roof.webp',  runeR: null, label: 'tar-and-gravel rooftop' },
-  tech:  { key: 'tech',  tex: 'tex/floor_tech.webp',  runeR: null, label: 'steel panels with circuit lines' },
+  // THE TECHNODROME (2 Dec): dark steel with light channels, painted to sit under the Direction 2 UI. runeR is the painted dial's ring.
+  deck:   { key: 'deck',   tex: 'tex/floor_deck.webp',   runeR: 1.93, ringW: 0.1, repeat: 1.5, label: 'Technodrome deck plates, cyan channels, chronometer dial' },
+  chrono: { key: 'chrono', tex: 'tex/floor_chrono.webp', runeR: 2.48, ringW: 0.1, repeat: 1.5, label: 'time machine chamber, circuit traces' },
 };
 
 /** The floor this run is using. Unknown names fall back rather than crash. */

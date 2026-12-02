@@ -17,6 +17,7 @@ import * as THREE from 'three';
 import { RISE_S } from '../core/allies.js';
 import { makeNunchuck } from './weapons3d.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
+import { patchRim, addInk, stripInk, RIMS } from './toon.js';
 import { u } from './units.js';
 import { glowTexture } from './stage.js';
 import { ALLY } from '../core/allies.js';
@@ -135,6 +136,7 @@ export async function createAllies(scene, rig) {
 
   function build(a) {
     const scaler = cloneSkinned(template);
+    stripInk(scaler);
     // RAPHAEL'S SAI ARE HIS ALONE. The template is his rig, with his blades parented to his
     // hand bones; strip anything hanging off a bone so no other turtle carries them.
     const stray = [];
@@ -157,11 +159,14 @@ export async function createAllies(scene, rig) {
         const t = texFor(a.key);
         if (t) o.material.map = t;
         o.material.transparent = true;
+        if (o.material.isMeshToonMaterial) patchRim(o.material, RIMS.ally);
         mats.push(o.material);
       }
       if (o.isBone && o.name === 'mixamorigLeftHand') lh = o;
       if (o.isBone && o.name === 'mixamorigRightHand') rh = o;
     });
+    const ink = addInk(scaler, { who: 'ally' });
+    if (ink) ink.transparent = true;
     const mixer = new THREE.AnimationMixer(scaler);
     const act = {};
     for (const [k, n] of [['idle', 'idle2'], ['walk', 'walk_f'], ['slash', 'throw_slash']]) {
@@ -202,7 +207,7 @@ export async function createAllies(scene, rig) {
       new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false }));
     beam.visible = false;
     group.add(ring, beam);
-    const p = { holder, mixer, act, mats, lh, rh, shadow, ring, beam, weapons: [], trail, hist, cone, fanMesh, pop: sprite(glow) };
+    const p = { holder, mixer, act, mats, ink, lh, rh, shadow, ring, beam, weapons: [], trail, hist, cone, fanMesh, pop: sprite(glow) };
     if (a.key === 'mikey') { p.spin = makeSpin(); group.add(p.spin.g, p.spin.cleave); }
 
     // ---- weapons, as plain volumes ------------------------------------------------
@@ -487,6 +492,7 @@ export async function createAllies(scene, rig) {
       // rising: grows up out of the floor, with a little overshoot, fading in
       const ease = 1 - Math.pow(1 - rk, 3);
       for (const m of p.mats) m.opacity = rk < 1 ? 0.25 + 0.75 * ease : 1;
+      if (p.ink) p.ink.opacity = rk < 1 ? 0.25 + 0.75 * ease : 1;
       p.holder.scale.set(1, rk < 1 ? Math.max(0.02, ease * (1 + 0.08 * Math.sin(rk * Math.PI))) : 1, 1);
       // a dash plays the walk fast and leans him into it
       if (p.act.walk) p.act.walk.timeScale = a.dashing ? 2.6 : 1.25;

@@ -32,6 +32,7 @@
 // world position means the throw leaves the hand -- and keeps leaving the hand
 // once the hand starts moving, with no second pass over this file.
 import * as THREE from 'three';
+import { toonMaterial, addInk, smoothShade, RIMS } from './toon.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { u } from './units.js';
 import { glowTexture } from './stage.js';
@@ -87,7 +88,7 @@ export const YAW0 = (num('yaw0', 0) * Math.PI) / 180;
  * reaches for it unless asked.
  */
 export const SHADE = {
-  mode: QS.get('shade') === 'toon' ? 'toon' : 'lambert',
+  mode: QS.get('shade') === 'lambert' ? 'lambert' : 'toon',
   emissive: num('emis', 0),
   steps: num('toonsteps', 3),
 };
@@ -122,16 +123,16 @@ function toonGradient(steps) {
   return t;
 }
 
-/** Rebuild the glb's material in whichever style is switched on. */
+/** Rebuild the glb's material in the game's drawn look (render/toon.js); ?shade=lambert gives the old soft falloff back. */
 function makeMaterial(src) {
-  // The base self-illumination, before ?emis= scales it. Green rather than
-  // grey so the light he carries is his own colour and not a wash.
   const emissive = new THREE.Color(0x24381b).multiplyScalar(SHADE.emissive);
-  const common = { map: src.map, color: 0xffffff, emissive };
-  const mat = SHADE.mode === 'toon'
-    ? new THREE.MeshToonMaterial({ ...common, gradientMap: toonGradient(SHADE.steps) })
-    : new THREE.MeshLambertMaterial(common);
-  if (mat.map) mat.map.colorSpace = THREE.SRGBColorSpace;
+  if (SHADE.mode === 'lambert') {
+    const mat = new THREE.MeshLambertMaterial({ map: src.map, color: 0xffffff, emissive });
+    if (mat.map) mat.map.colorSpace = THREE.SRGBColorSpace;
+    return mat;
+  }
+  const mat = toonMaterial({ map: src.map, rim: RIMS.hero });
+  mat.emissive.copy(emissive);
   return mat;
 }
 
@@ -151,6 +152,7 @@ export async function loadRig(scene) {
   model.traverse((o) => {
     if (o.isMesh) {
       o.frustumCulled = false;
+      if (o.isSkinnedMesh && SHADE.mode !== 'lambert') smoothShade(o.geometry);
       o.material = makeMaterial(o.material);
     }
     if (o.isBone) {
@@ -158,6 +160,7 @@ export async function loadRig(scene) {
       if (o.name === 'mixamorigRightHand') hand = o;
     }
   });
+  addInk(model, { who: 'hero' });
 
   const root = new THREE.Group();          // position + facing
   const scaler = new THREE.Group();        // the one place scale lives

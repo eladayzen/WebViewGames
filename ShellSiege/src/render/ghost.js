@@ -6,6 +6,7 @@ import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { IDLE } from '../core/clipsets.js';
 import { u } from './units.js';
 import { YAW0 } from './rig.js';
+import { stripInk } from './toon.js';
 
 export async function createGhost(scene, rig) {
   const root = new THREE.Group();
@@ -14,6 +15,7 @@ export async function createGhost(scene, rig) {
   scaler.scale.copy(rig.root.children[0].scale);
   scaler.position.copy(rig.root.children[0].position);
   const body = cloneSkinned(rig.model);
+  stripInk(body);
   scaler.add(body); root.add(scaler);
 
   const uni = { uTime: { value: 0 }, uHit: { value: 0 } };
