@@ -8,8 +8,9 @@ export const PLAYER = {
   JUMP_V: 18,       // take-off speed -> apex 4.5 m, air time 1.0 s on the flat: big jumps, tall platforms
   AIR_JUMPS: 1,     // extra jumps in mid-air (double jump)
   AIR_JUMP_V: 16,   // the second jump's take-off speed
-  BUFFER_S: 0.14,   // a tap just before landing still jumps
-  COYOTE_S: 0.08,   // ... and one just after running off an edge
+  BUFFER_S: 0.30,   // a tap just before landing still jumps (wide: a lean on the board is never on time)
+  COYOTE_S: 0.25,   // ... and one just after running off an edge
+  LEDGE: 1.7,       // EDGE HELP: a jump that comes up this short of a roof (or a skyway pad) still grabs the edge and pulls up
   FALL_OUT: 6,      // metres below the roof line = fell between buildings
 };
 
@@ -27,6 +28,8 @@ export const GEN = {
   Y_RANGE: [-16, 16],          // roof heights stay inside this band
   FOOT_GAP_S: 1.45,          // seconds of running between two hazards, min (a jump is 1.0 s of air)
   FOOT_CHANCE: 0.8,          // a roof long enough gets a Foot soldier this often
+  ROAD_HEART_LATE: 120,      // a heart nobody reached on the high road turns up on the main road this many metres later
+  LATE_S: 0.35,              // every landing spot is long enough for a jump taken this late (the board is never on time)
   PIZZA_ARC: 0.5,            // chance a gap has a pizza arc over it
 };
 

@@ -137,7 +137,9 @@ export class Turtle {
 
   /** Per frame: place him and pose him from the runner state. */
   update(dt, p, time) {
-    this.root.position.set(p.x, p.y, 0);
+    // edge help: he was put on the roof he came up short of -- show it as a quick pull-up from where he actually was
+    const gk = p.grabT < 0.22 ? 1 - p.grabT / 0.22 : 0;
+    this.root.position.set(p.x - 0.45 * gk * gk, p.y - (p.grabDy || 0) * gk * gk, 0);
     if (!this.mixer) return;
     // the run cycle follows ground speed; slow-mo in the air
     const rolling = false;                                        // (no roll any more)

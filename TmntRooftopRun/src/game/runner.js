@@ -22,7 +22,7 @@ export function createRunner(world, hooks = {}) {
       x: 0, y: 0, vy: 0, grounded: true, roofY: 0,
       speed: SPEED.START, t: 0, buffer: 0, coyote: 0, invuln: 0, freeze: 0,
       dist: 0, pizzas: 0, hearts: 0, kos: 0, jumps: 0, falls: 0, hits: 0,
-      airJumps: 0, wall: false, off: false, airT: 0, landT: 9, doubleT: 9, hurtT: 9, slashT: 9, blinkT: 0, safeT: 0, still: true, onPad: false, rollT: 9, rolls: 0,
+      airJumps: 0, wall: false, off: false, airT: 0, landT: 9, doubleT: 9, hurtT: 9, slashT: 9, blinkT: 0, safeT: 0, grabT: 9, grabDy: 0, grabs: 0, still: true, onPad: false, rollT: 9, rolls: 0,
     });
   }
 
@@ -38,6 +38,14 @@ export function createRunner(world, hooks = {}) {
     hooks.onJump && hooks.onJump(true);
   }
 
+
+  /** Edge help: he came up short of a floor at height y -- he is put on it; the renderer plays the pull-up from grabDy. */
+  function grab(y, pad) {
+    p.grabDy = y - p.y; p.grabT = p.grabDy > 0.45 ? 0 : 9; if (p.grabT === 0) p.grabs++;
+    p.y = y; p.roofY = y; p.vy = 0; p.grounded = true; p.landT = 0; p.onPad = pad;
+    hooks.onLand && hooks.onLand();
+    if (p.grabT === 0 && hooks.onGrab) hooks.onGrab();
+  }
 
   function hurt() {
     if (p.invuln > 0 || p.safeT > 0) return;
@@ -66,7 +74,7 @@ export function createRunner(world, hooks = {}) {
     if (action) action = 'jump';                    // any tap, left or right, is a jump
     p.still = !live || p.freeze > 0;      // standing in place: countdown, respawn freeze, game over
     p.invuln = Math.max(0, p.invuln - dt); p.blinkT = Math.max(0, p.blinkT - dt); p.safeT = Math.max(0, p.safeT - dt);
-    p.landT += dt; p.doubleT += dt; p.hurtT += dt; p.slashT += dt;
+    p.landT += dt; p.doubleT += dt; p.hurtT += dt; p.slashT += dt; p.grabT += dt;
     for (const f of world.foes) { f.t += dt; if (f.ko >= 0) f.ko += dt; }
     if (!live) return;
     world.ensure(p.x + 160, p.x - 60);
@@ -105,8 +113,8 @@ export function createRunner(world, hooks = {}) {
       p.coyote = Math.max(0, p.coyote - dt);
       p.airT += dt;
       const prevY = p.y;
-      p.vy -= PLAYER.G * dt;
-      p.y += p.vy * dt;
+      if (p.coyote > 0 && p.vy === 0 && !world.surfaceBelow(p.x, p.y)) { /* just ran off an edge over a drop: he runs on air for the coyote time, so a late jump is a full jump */ }
+      else { p.vy -= PLAYER.G * dt; p.y += p.vy * dt; }
       const vIn = p.vy;
       if (p.vy > 0) {                                        // head meets the underside of a floating floor: solid mode bonks him, one-way mode lets him through (debris either way)
         const top = p.y + PLAYER.H, was = prevY + PLAYER.H;
@@ -128,11 +136,16 @@ export function createRunner(world, hooks = {}) {
         hooks.onLand && hooks.onLand();
         if (p.buffer > 0) jump();
       } else if (r && !p.wall) {
-        if (p.y < r.y - 0.45) {                              // into the wall
+        if (p.y < r.y - PLAYER.LEDGE) {                      // too far below the edge: into the wall
           p.wall = true; p.x = r.x0 - PLAYER.W / 2; p.vy = Math.min(p.vy, 0);
-        } else if (p.y < r.y && prevY < r.y) {               // clipped the ledge: step up
-          p.y = r.y; p.roofY = r.y; p.vy = 0; p.grounded = true; p.landT = 0;
-          hooks.onLand && hooks.onLand();
+        } else if (p.y < r.y && prevY < r.y) {               // came up short: grab the ledge and pull up
+          grab(r.y, false);
+        }
+      }
+      if (!p.grounded && !p.wall && p.vy < 0) {              // the same help on a skyway pad's leading edge (nothing but a chasm below)
+        for (const q of world.pads) {
+          if (!q.sky || p.x < q.x0 - PLAYER.W / 2 || p.x > q.x0 + 1.2) continue;
+          if (p.y < q.y && p.y > q.y - PLAYER.LEDGE) { p.x = Math.max(p.x, q.x0 + 0.2); grab(q.y, true); break; }
         }
       }
       if (p.y < p.roofY - PLAYER.FALL_OUT && !world.surfaceBelow(p.x, p.y + 0.3)) {      // (a long drop onto a roof is not a fall)
@@ -158,8 +171,11 @@ export function createRunner(world, hooks = {}) {
     for (const b of world.barriers) {
       if (b.broken) continue;
       if (Math.abs(b.x - p.x) < (HAZARD.BARRIER_W + PLAYER.W) / 2 && p.y < b.y + HAZARD.BARRIER_H - 0.05 && p.y + H > b.y) {
-        b.broken = true; hooks.onSmash && hooks.onSmash(b);      // he smashes through it: it breaks, and it costs a shell
-        hurt();
+        // he smashes through it. RUNNING into a crate costs a shell; clipping it in the air (a late or early jump,
+        // or dropping onto it from a platform) just breaks it -- on the board the test is "did you jump", not "when"
+        const free = !p.grounded;
+        b.broken = true; hooks.onSmash && hooks.onSmash(b, free);
+        if (!free) hurt();
       }
     }
     for (const o of world.overheads) {
@@ -186,8 +202,10 @@ export function createRunner(world, hooks = {}) {
  * time ahead. tools/sim.mjs uses it to prove the generator is beatable; in the
  * game it is the dev autopilot (P).
  */
-export function botWantsTap(runner, world, high = false) {
+export function botWantsTap(runner, world, high = false, sloppy = null) {
   const p = runner.p;
+  // sloppy = { edgeLead, early } (seconds): decide that much sooner, so a caller can add human delay on top (tools/sim.mjs CLUMSY)
+  const eLead = sloppy ? sloppy.edgeLead + sloppy.early : 0, cLead = sloppy ? sloppy.early : 0;
   if (!p.grounded || p.freeze > 0) return null;
   const v = p.speed;
   const f = world.surfaceBelow(p.x, p.y + 0.1);
@@ -209,8 +227,8 @@ export function botWantsTap(runner, world, high = false) {
     if (!high && !f.sky) return null;
     const a = padAhead();
     if (a === 'up') return 'jump';
-    if (f.sky && f.x1 - p.x < v * 0.07 + 0.15) return 'jump';   // a skyway: the pad's edge is always a take-off
-    if (a === 'hop' && f.x1 - p.x < v * 0.07 + 0.15) return 'jump';
+    if (f.sky && f.x1 - p.x < v * (0.07 + eLead) + 0.15) return 'jump';   // a skyway: the pad's edge is always a take-off
+    if (a === 'hop' && f.x1 - p.x < v * (0.07 + eLead) + 0.15) return 'jump';
     return null;
   }
   // (only climb if no ground hazard is in the way of the jump)
@@ -218,11 +236,11 @@ export function botWantsTap(runner, world, high = false) {
   if (high && padAhead() === 'up' && !hazardWithin(v * 0.75)) return 'jump';
 
   // the ground: a gap takes off at the roof's edge
-  if (f.x1 - p.x < v * 0.07 + 0.15) return 'jump';
+  if (f.x1 - p.x < v * (0.07 + eLead) + 0.15) return 'jump';
   // the nearest hazard ahead decides the move
   let best = null, bd = 1e9;
   const see = (o, kind) => { const d = o.x - p.x; if (d >= -0.3 && d < bd) { bd = d; best = kind; } };
   for (const o of world.barriers) if (!o.broken) see(o, 'jump');
-  if (best === 'jump') return bd < v * (PLAYER.JUMP_V / PLAYER.G) * 0.95 + 0.1 ? 'jump' : null;       // apex over the crate / the ninja
+  if (best === 'jump') return bd < v * ((PLAYER.JUMP_V / PLAYER.G) * 0.95 + cLead) + 0.1 ? 'jump' : null;       // apex over the crate / the ninja
   return null;
 }

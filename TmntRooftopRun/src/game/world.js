@@ -101,7 +101,8 @@ export function createWorld(seed = 1) {
     const air = airTime(dy + rise) * 0.92;
     if (frac === undefined) frac = rand(GEN.GAP_AIR[0], GEN.GAP_AIR[1]);
     const gap = Math.max(2.2, v * Math.min(air, airTime(0)) * frac);
-    if (fit) len = Math.max(len, v * airTime(dy) - gap + 2);     // a jump is a fixed length: the roof must be long enough to hold the landing
+    // a jump is a fixed length: the roof must hold the landing -- of a jump from the edge, and of a LATE one (GEN.LATE_S after it)
+    len = Math.max(len, v * airTime(dy) - gap + v * GEN.LATE_S + 1);
     const x0 = endX + gap, x1 = x0 + len;
     const roof = { id: count++, x0, x1, y, gap };
     w.roofs.push(roof);
@@ -245,12 +246,14 @@ export function createWorld(seed = 1) {
       if (segCount >= 2) populate(r, Math.min(0.9, 0.55 + endX / 3000));
       else hopTrails(r.x0 + 2, r.x1 - 2, r.y);
       if (route) padRoute(r);
+      roadHeart(r);
     },
     breather() {
       const route = unlocked('pads') && (heartDue() || rnd() < 0.85);
       const r = addRoof({ len: route ? rand(36, 46) : rand(28, 40), dy: 0 });
       hopTrails(r.x0 + 3, r.x1 - 3, r.y);
       if (route) padRoute(r);
+      roadHeart(r);
       sinceBreather = -1;
     },
     stairs() {                                        // a flight of roofs dropping away
@@ -292,8 +295,8 @@ export function createWorld(seed = 1) {
         // a jump is a fixed length (no variable height): take off at the edge and
         // you land D further on, so the next pad is near enough and long enough to hold that landing
         const D = v * airTime(ty - y);
-        const gap = Math.max(2.2, D * rand(0.45, 0.6));
-        const len = Math.max(rand(4.5, 6), D * 0.5 + 0.5);
+        const gap = Math.max(2.2, D * rand(0.36, 0.46));
+        const len = Math.max(rand(4.5, 6), D - gap + v * GEN.LATE_S + 1);      // holds an on-time landing and a late one
         const pad = { x0: x + gap, x1: x + gap + len, y: ty, pad: true, sky: true };
         sky.push(pad); w.pads.push(pad);
         for (let k = 1; k <= 2; k++) w.pizzas.push({ x: pad.x0 + (len * k) / 3, y: ty + CENTER + 0.1, taken: false });
@@ -311,7 +314,7 @@ export function createWorld(seed = 1) {
     climb() {                                         // UP: a staircase of roofs, each one higher
       const n = 5 + Math.floor(rnd() * 3);                 // a real climb: 5-7 steps up
       for (let i = 0; i < n; i++) {
-        const r = addRoof({ len: rand(8, 11), dy: rand(2.0, 2.7), frac: 0.34, rise: 0.4, fit: true });
+        const r = addRoof({ len: rand(8, 11), dy: rand(1.8, 2.4), frac: 0.27, rise: 0.4, fit: true });      // short gaps, modest steps: an early jump still reaches the ledge
         if (i % 2 === 1) hopTrails(r.x0 + 1.5, r.x1 - 1.5, r.y);
         else if (rnd() < 0.5) place('foe', r.x0 + (r.x1 - r.x0) * 0.55, r.y);       // (a crate this soon after a landing would be unfair)
       }
@@ -352,7 +355,7 @@ export function createWorld(seed = 1) {
           for (let k = 1; k <= 5; k++) w.pizzas.push({ x: x0 + ((x1 - x0) * k) / 6, y: p.y + CENTER + 0.1, taken: false });
         }
         if (low === 'crates') {                       // the low road is trapped: jump (or take the pads)
-          for (let k = 0; k < 2; k++) place('barrier', x0 + 2 + ru * 0.9 * (k + 0.3), r.y);
+          for (let k = 0; k < 2; k++) place('barrier', x0 + 2 + ru * (0.27 + 1.25 * k), r.y);      // well apart: land, breathe, jump again
         } else if (low === 'hop') hopTrails(x0, x1, r.y);
       };
       const orders = [['crates', 'pizza'], ['hop', 'foes'], ['crates', 'foes']];
@@ -382,6 +385,13 @@ export function createWorld(seed = 1) {
       addRoof({ len: rand(18, 26), dy: -rand(0.2, 0.7), frac: 0.4, arc: false, rise: A });   // worst case: he leaves the lift at its low point
     },
   };
+
+  /** A heart on the MAIN road (walk through it) when one is long overdue: the high road is not the only way to get a shell back. */
+  function roadHeart(r) {
+    if (endX < nextHeartX + GEN.ROAD_HEART_LATE) return;
+    w.hearts.push({ x: r.x0 + 3.5, y: r.y + CENTER + 0.1, taken: false });
+    nextHeartX = endX + rand(HAZARD.HEART_EVERY[0], HAZARD.HEART_EVERY[1]);
+  }
 
   /** The director: what comes next. */
   function nextSegment() {

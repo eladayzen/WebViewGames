@@ -41,6 +41,21 @@ All of these are tuning or small logic changes to the current game:
 - **More hearts**, and on the main road, not only on the highest platforms.
 - **Bump immunity stays** (already built): bumping a floor above you never leads to a hit.
 
+### Step one results (built 2026-12-02, not yet played on the board)
+
+Measured with the clumsy bot (`CLUMSY=1 node tools/sim.mjs 60 1200`), 60 runs:
+
+| | Before | After |
+|---|---|---|
+| Median survival, clumsy player | 210 s | over 1200 s (the test's cap) |
+| Lives lost per minute | 1.45 | 0.12 |
+| Share of lost lives that were falls | 95% | about 65% |
+| Perfect bot, lives lost | 0 | 0 |
+
+What was built: edge grab (up to 1.7 m short), press windows of 0.3 s before landing and 0.25 s after an edge, running on air for that 0.25 s over a drop, every landing spot lengthened for a late jump, longer skyway platforms, crates that only hurt when you run into them without jumping, lane crates spread apart, a gentler climb section, and a heart on the main road when one is overdue. Speed and gap sizes were left alone because the numbers did not need them. A fall still costs a shell.
+
+Not built from the list: lower top speed, smaller gaps (not needed so far).
+
 ## 4. Then: make it rich, without making it hard
 
 ### Layer A: toys that carry you
