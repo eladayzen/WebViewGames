@@ -33,7 +33,8 @@ export const LEVELS = [
   { key: 'sewers', n: 3, title: 'SEWERS', world: 'sewers', open: false, deck: 'normal', goal: { type: 'pts', n: 7500 }, unlock: 'shield', pickups: ['shield'],
     routes: { kinds: ['rise', 'y', 'drop'], every: 300 },   // every route kind
     say: "You're ready. Go fight them!" },
-  { key: 'city', n: 4, title: 'CITY', open: true, deck: 'city', goal: { type: 'pts', n: 15000 }, unlock: 'sai', pickups: ['shield', 'sai'],
+  { key: 'city', n: 4, title: 'CITY', open: true, deck: 'city', foeEvery: 38, goal: { type: 'pts', n: 15000 }, unlock: 'sai',   // Elad 2026-11-25: too hard — an extra Foot group every 38 m = more points to earn
+    pickups: ['shield', 'sai'],
     say: 'They ran up to the street! Take these stars!' },
   // Elad 2026-11-23: the city again at twilight, Donnie's gear (backpack: glider +
   // saw arms), and a portal at the end — then inside the portal, then Dimension X

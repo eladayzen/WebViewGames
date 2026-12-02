@@ -68,6 +68,18 @@ export class Player {
     // rider, board and bubble all 30% bigger (Elad, 2026-11-11)
     this.bank.scale.setScalar(SIZE);
     scene.add(this.root);
+    // a soft contact shadow on the wall under the board (polish 2026-12-02): it stays on the
+    // wall when he hops, shrinking and fading, which is what makes the hop read as height
+    {
+      const c = document.createElement('canvas'); c.width = c.height = 64;
+      const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 2, 32, 32, 32);
+      gr.addColorStop(0, 'rgba(0,0,0,0.62)'); gr.addColorStop(0.55, 'rgba(0,0,0,0.3)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+      this.shadow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
+        new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, fog: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+      this.shadow.renderOrder = 1;
+      this.root.add(this.shadow);
+    }
 
     this.board = makeBoard();
     this.board.scale.setScalar(BOARD_SCALE);
@@ -333,6 +345,10 @@ export class Player {
     const f = frameAt(this.s, this.f);
     pointAt(this.s, this.theta, R - 0.02 - this.hop, this.root.position, f);
     wallQuat(f, this.theta, this.root.quaternion);
+    const k = 1 / (1 + this.hop * 0.9);
+    this.shadow.position.y = 0.05 - this.hop;
+    this.shadow.scale.set(1.9 * SIZE * k, 1, 3.3 * SIZE * k);
+    this.shadow.material.opacity = k;
   }
 
   animate(dt, time) {

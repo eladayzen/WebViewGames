@@ -228,6 +228,7 @@ export class Obstacles {
         const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color: 0xffa630, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.75 }));
         glow.scale.set(2.1, 2.1, 1);
         g.add(glow);
+        g.userData.pglow = glow;
         g.userData.wedge = wedge;
         return g;
       },
@@ -782,6 +783,16 @@ export class Obstacles {
 
   /** Picked up an ATTACK (the stars): make sure there's something to throw at — Foot
    *  squads just ahead, wherever the lane is clear (Elad 2026-11-24). */
+  /** One Foot group `d` m ahead, unless something already stands there (CITY's extra foes). */
+  foeAhead(ps, d = 120) {
+    const s = ps + d;
+    if (this.list.some((o) => Math.abs(o.s - s) < 9 && (HAZARDS.has(o.type) || o.type === 'foot'))) return false;
+    const first = this.list.length;
+    this._p_foot(s, 0.5, slimeAngle(s));
+    if (this.reach) this._fitReach(first, s);
+    return true;
+  }
+
   injectFoes(ps) {
     let n = 0;
     for (const d of [40, 70, 100, 130, 160]) {
@@ -845,6 +856,9 @@ export class Obstacles {
       const ds = o.s - ps;
       // ── per-type animation ──
       if (o.type === 'pizza' || o.type === 'shield' || o.type === 'sai' || o.type === 'glider' || o.type === 'saws' || o.type === 'heart') {
+        // the pizza's halo dims as it nears the camera (Elad 2026-12-02: "too much glow close to my eyes")
+        const pg = o.mesh.userData.pglow;
+        if (pg) pg.material.opacity = 0.2 + 0.5 * Math.min(1, Math.max(0, (ds - 5) / 22));
         const w = o.mesh.userData.wedge;
         w.rotation.y = time * 3 + o.s;
         const bob = o.mesh.userData.bob;

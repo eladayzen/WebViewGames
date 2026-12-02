@@ -1,4 +1,4 @@
-// SEWER SHRED — Raphael skates the inside of an endless sewer pipe.
+// TUBE RUSH (was Sewer Shred, renamed 2026-11-30) — Mikey skates the inside of an endless pipe.
 //
 // Core loop (left/right lean only): carve around the pipe wall to dodge crates,
 // chord pipes and spinning fan bars; surf the slime river for speed and double
@@ -10,11 +10,15 @@ import { Daggers } from './daggers.js';
 import { City, CITY_FOG, CITY_HEMI } from './city.js';
 import { LEVELS, setWeaponIcon, showClear, clearUp, clearPress, renderGoal, loadProgress, saveProgress, showLobby, lobbyHold, lobbyGo, getMaxUnlocked } from './levels.js';
 import { installDevUnlock } from './devUnlock.js';
-import { R, Track, ZONES, WORLDS, zoneIndex, setStartWorld, getStartWorld, ROUTES, featureAt, pendingFork, forkNear, forkSpread, FORK_LEN, FORKS, CLIMB_LEN, makeGlowTexture, frameAt, pointAt, wallDir, slimeAngle, slimeHalfWidth, waterAngle, waterHalfWidth, angleDiff } from './track.js';
+import { R, Track, LIGHT, ZONES, WORLDS, zoneIndex, setStartWorld, getStartWorld, ROUTES, featureAt, pendingFork, forkNear, forkSpread, FORK_LEN, FORKS, CLIMB_LEN, makeGlowTexture, frameAt, pointAt, wallDir, slimeAngle, slimeHalfWidth, waterAngle, waterHalfWidth, angleDiff } from './track.js';
 import { Junctions } from './junctions.js';
 import { Gear, GLIDE_H, GLIDE_T, SAW_T } from './gear.js';
 import { Portal } from './portal.js';
 import { WarpFX } from './warpfx.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { playScene, sceneUp, sceneNext } from './cutscene.js';
 import { steerPreset, steerKey, nextSteer, STEER_PRESETS } from './steering.js';
 import { initCalibrationWizard, setCalibrationLifecycleHooks } from './calibrationWizard.js';
@@ -59,8 +63,39 @@ function resize() {
   camera.userData.baseFov = w / h < 1 ? 88 : 72;
   camera.updateProjectionMatrix();
 }
-window.addEventListener('resize', resize);
+// BLOOM (polish 2026-12-02): the glows — pizza, pickups, lamps, sparks, the portal — bleed
+// light instead of sitting as flat stickers. Half-res, high threshold (only what is brighter
+// than the lit walls blooms). It watches the frame rate and switches itself off for good on
+// a device that can't hold it (below 45 fps for 4 s); ?bloom=0 forces it off.
+const BLOOM = { on: (() => { try { return new URLSearchParams(location.search).get('bloom') !== '0' && localStorage.getItem('sewerShred.bloom') !== '0'; } catch { return true; } })(), slow: 0, t: 0, n: 0 };
+let composer = null, bloomPass = null;
+if (BLOOM.on) {
+  composer = new EffectComposer(renderer);
+  composer.addPass(new RenderPass(scene, camera));
+  bloomPass = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.26, 0.4, 0.9);
+  composer.addPass(bloomPass);
+  composer.addPass(new OutputPass());
+}
+// Elad 2026-12-02: "too much glow close to my eyes… when I pick up pizzas or hit enemies it's
+// hard to see what's going on… daylight is a bit too bright". So: a gentler bloom, almost none
+// in daylight, ducked to nothing for the moment of a pickup or a hit, and daylight exposed lower.
+function renderFrame() {
+  const day = G.openTop && !LEVELS[G.level].night && !LEVELS[G.level].theme;
+  renderer.toneMappingExposure += ((day ? 0.74 : 0.85) - renderer.toneMappingExposure) * 0.08;
+  if (bloomPass) bloomPass.strength = (day ? 0.08 : 0.26) * (1 - Math.min(1, flashLight.intensity / 12));
+  if (!BLOOM.on) { renderer.render(scene, camera); return; }
+  composer.render();
+  const now = performance.now(); BLOOM.t += Math.min(0.25, (now - (BLOOM.last || now)) / 1000); BLOOM.last = now; BLOOM.n++;
+  if (BLOOM.t >= 1) {
+    const fps = BLOOM.n / BLOOM.t; BLOOM.t = 0; BLOOM.n = 0;
+    BLOOM.slow = fps < 45 && G.state === 'play' ? BLOOM.slow + 1 : 0;
+    if (BLOOM.slow >= 4) { BLOOM.on = false; try { localStorage.setItem('sewerShred.bloom', '0'); } catch { /* private */ } }
+  }
+}
+window.addEventListener('resize', () => { resize(); composer?.setSize(window.innerWidth, window.innerHeight); });
 resize();
+composer?.setPixelRatio(renderer.getPixelRatio());
+composer?.setSize(window.innerWidth, window.innerHeight);
 
 // ── assets ───────────────────────────────────────────────────────────────────
 const texLoader = new THREE.TextureLoader();
@@ -125,7 +160,7 @@ function flash(color, strength = 0.6) {
   const el = $('flash');
   el.style.transition = 'none';
   el.style.background = color;
-  el.style.opacity = strength;
+  el.style.opacity = strength * 0.45;   // softer: it was whiting out the hit itself
   requestAnimationFrame(() => { el.style.transition = 'opacity 0.35s ease-out'; el.style.opacity = 0; });
 }
 
@@ -216,6 +251,7 @@ function startRun() {
     { const w = document.getElementById('warp'); if (w) { w.classList.remove('on'); w.classList.add('hidden'); } }
     { const b = document.getElementById('dev-lv'); if (b) b.textContent = `LV ${L.n} ${L.title}`; }
     obstacles.deckMode = L.deck;
+    G.foeEvery = L.foeEvery || 0; G.nextFoe = 0;
     obstacles.firstPickup = L.unlock || null;
     obstacles.allowPick = L.pickups || null;
     // Donnie's gear: a level with `gear` wears the pack and deals the glider + saws;
@@ -653,8 +689,8 @@ function onEvent(e) {
       award(25, wp, 'pts');
       addCombo(0.34);
       audio.pizza(G.combo + G.comboFill * 3);
-      particles.burst(wp, up, 22, C_PIZZA, { speed: 7, spread: 1.1, size: 0.35, life: 0.55, drag: 3 });
-      flashLight.position.copy(wp); flashLight.color.set(0xffb340); flashLight.intensity = 60;
+      particles.burst(wp, up, 10, C_PIZZA, { speed: 7, spread: 1.1, size: 0.26, life: 0.45, drag: 3 });
+      flashLight.position.copy(wp); flashLight.color.set(0xffb340); flashLight.intensity = 22;
       break;
     }
     case 'shield': {
@@ -751,7 +787,7 @@ function onEvent(e) {
 function shatterDummy(o, up) {
   const card = o.mesh.userData.card;
   const c = card.getWorldPosition(new THREE.Vector3());
-  cards.explode(c, up, frameAt(o.s).T.clone(), card.material.map, 20, card.getWorldScale(new THREE.Vector3()).y || 2.2);
+  cards.explode(c, up, frameAt(o.s).T.clone(), card.material.map, 14, card.getWorldScale(new THREE.Vector3()).y || 2.2);
   particles.burst(c, up, 18, C_CARD, { speed: 8, spread: 1.6, size: 0.3, life: 0.5, drag: 2.5 });
   o.mesh.visible = false; o.done = true;
 }
@@ -807,10 +843,10 @@ function onKick(o, up, wp) {
   // no hit-stop and no speed change: a kick never costs you momentum
   G.shake = Math.max(G.shake, 0.4); G.fovKick = Math.max(G.fovKick, 6);
   flash('rgba(255,210,120,0.9)', 0.3);
-  flashLight.position.copy(wp); flashLight.color.set(0xff9a3c); flashLight.intensity = 90;
+  flashLight.position.copy(wp); flashLight.color.set(0xff9a3c); flashLight.intensity = 40;
   // impact star: hot core + purple shards
-  particles.burst(wp.clone().addScaledVector(up, 1.0), up, 26, C_KICK, { speed: 12, spread: 1.6, size: 0.45, life: 0.4, drag: 3 });
-  particles.burst(wp.clone().addScaledVector(up, 1.0), up, 18, o.dummy ? C_CARD : C_FOOT, { speed: 9, spread: 1.2, size: 0.3, life: 0.7, drag: 1.5 });
+  particles.burst(wp.clone().addScaledVector(up, 1.0), up, 14, C_KICK, { speed: 13, spread: 1.8, size: 0.32, life: 0.32, drag: 3 });
+  particles.burst(wp.clone().addScaledVector(up, 1.0), up, 10, o.dummy ? C_CARD : C_FOOT, { speed: 9, spread: 1.4, size: 0.24, life: 0.55, drag: 1.5 });
 }
 
 // DEV ONLY: which audition attack just played (1–10). Remove with the audition.
@@ -1104,6 +1140,10 @@ function frame(now) {
   player.animate(simDt, time);
 
   const events = [];
+  // CITY: an extra Foot group every few metres, past the start (more to kick = more points)
+  if (G.state === 'play' && G.foeEvery && player.s > 60 && player.s >= G.nextFoe) {
+    G.nextFoe = player.s + G.foeEvery * (obstacles.foeAhead(player.s) ? 1 : 0.2);
+  }
   if (G.state === 'play' || G.state === 'countdown') obstacles.update(simDt, time, player, events);
   else obstacles.update(simDt, time, { s: player.s, theta: 1e3, hop: 0 }, events);
   for (const e of events) onEvent(e);
@@ -1220,6 +1260,7 @@ function frame(now) {
   hemi.color.lerp(_zc.set(open ? CITY_HEMI[0] : Z.hemi[0]), ease);
   hemi.groundColor.lerp(_zc.set(open ? CITY_HEMI[1] : Z.hemi[1]), ease);
   track.syncFog(scene.fog);
+  LIGHT.sky.value.copy(scene.fog.color);   // the open bowl's lip takes the sky's colour (track.js LIGHT)
 
   // lights ride with the rider
   pointAt(player.s + 6, player.theta, R - 3.2, headLamp.position);
@@ -1285,7 +1326,7 @@ function frame(now) {
   $('speedlines').style.opacity = G.state === 'play' ? (speedN * 0.5).toFixed(2) : 0;
 
   city?.update(player.s, camera);
-  renderer.render(scene, camera);
+  renderFrame();
 }
 
 async function loadFootGeo(url) {

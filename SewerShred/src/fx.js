@@ -163,7 +163,7 @@ export class CardDebris {
       this.items.push({ m, life: 0, v: new THREE.Vector3(), g: new THREE.Vector3(), w: new THREE.Vector3(), s: 1 });
     }
     this.cursor = 0;
-    this._e = new THREE.Euler(); this._q = new THREE.Quaternion();
+    this._e = new THREE.Euler(); this._q = new THREE.Quaternion(); this._side = new THREE.Vector3();
   }
 
   _mat(tex) {
@@ -178,7 +178,7 @@ export class CardDebris {
     for (let k = 0; k < count; k++) {
       const it = this.items[this.cursor]; this.cursor = (this.cursor + 1) % this.items.length;
       // a ragged 5-sided piece, about a fifth of the card
-      const sz = cardH * (0.2 + Math.random() * 0.16);
+      const sz = cardH * (0.11 + Math.random() * 0.09);   // Elad 2026-11-25: smaller, so the kick reads
       const u0 = 0.15 + Math.random() * 0.7, v0 = 0.12 + Math.random() * 0.76;
       const pos = it.m.geometry.attributes.position.array, uv = it.m.geometry.attributes.uv.array;
       pos[0] = 0; pos[1] = 0; pos[2] = 0; uv[0] = u0; uv[1] = v0;
@@ -191,14 +191,18 @@ export class CardDebris {
       it.m.geometry.attributes.position.needsUpdate = it.m.geometry.attributes.uv.needsUpdate = true;
       it.m.geometry.computeBoundingSphere();
       it.m.material = mat;
-      it.m.position.copy(p).add(new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(cardH * 0.5));
+      // and out to the SIDES, not into the rider's line of sight
+      const sd = k % 2 ? 1 : -1;
+      this._side.crossVectors(up, fwd).normalize().multiplyScalar(sd);
+      it.m.position.copy(p).addScaledVector(this._side, cardH * 0.25).add(new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(cardH * 0.3));
       it.m.quaternion.random();
-      it.v.copy(up).multiplyScalar(5 + Math.random() * 7)
-        .addScaledVector(fwd, 7 + Math.random() * 9)
-        .add(new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(10));
+      it.v.copy(this._side).multiplyScalar(9 + Math.random() * 8)
+        .addScaledVector(up, 3 + Math.random() * 5)
+        .addScaledVector(fwd, 12 + Math.random() * 8)
+        .add(new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(4));
       it.g.copy(up).multiplyScalar(-18);
       it.w.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(16);
-      it.life = 1.3 + Math.random() * 0.4;
+      it.life = 0.8 + Math.random() * 0.3;
       it.m.scale.setScalar(1);
       it.m.visible = true;
     }

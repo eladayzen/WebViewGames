@@ -404,7 +404,7 @@ export const WORLDS = [
   { key: 'portal', name: 'THE PORTAL', river: 0, falls: 0, rails: 0, trains: 0, areaLen: 300, perVisit: 3, areas: [
     // Elad 2026-11-23: the sewers' grey floor where you ride, the art above the seams
     // as a backdrop (upper), boosted + streaming TOWARD you so the speed reads
-    { key: 'concrete_grey', upper: 'portal_wall', upperAround: 3, upperBoost: 2.6, upperScroll: [0.02, 1.4], name: 'THE PORTAL', around: 8, tint: 0xdcd8f0, bright: 1.75, fog: 0x2a1c70, hemi: [0xf0e8ff, 0x9a8ad0] },
+    { key: 'concrete_grey', upper: 'portal_wall', upperAround: 3, upperBoost: 2.6, upperScroll: [0.02, 1.4], lamps: false, name: 'THE PORTAL', around: 8, tint: 0xdcd8f0, bright: 1.75, fog: 0x2a1c70, hemi: [0xf0e8ff, 0x9a8ad0] },
   ] },
   { key: 'dimx', name: 'DIMENSION X', river: 0, falls: 0, rails: 0, trains: 0, areaLen: 300, perVisit: 3, areas: [
     { key: 'concrete_grey', upper: 'dimx_rock', upperAround: 4, upperBoost: 1.9, name: 'DIMENSION X', around: 8, tint: 0xe4dcec, bright: 1.7, fog: 0x2e1446, hemi: [0xf4dcff, 0x9a7ab0] },
@@ -488,16 +488,41 @@ const edgeGlsl = (around) => `
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.05, 0.06, 0.07), 1.0 - smoothstep(0.022, 0.032, abs(e + 0.012)));  // the ink seam
     if (uOpenTop > 0.5 && e > 0.02) discard;            // OPEN TOP: the pipe ends at its ink line
   }`;
+// LIGHT (polish pass, 2026-12-02): the walls were evenly lit end to end, so the pipe read
+// flat and speed had nothing to read against. Baked into the wall shader (no real lights,
+// no cost): CLOSED — a warm pool on the wall around every ceiling lamp, cool and dimmer
+// between them, so light streams past; OPEN — the bowl darkens a touch toward its floor
+// and its upper lip picks up the sky's colour (uSky follows the fog/haze of the world).
+export const LAMP_SPACING = 18;
+export const LIGHT = { sky: { value: new THREE.Color(0xb4c8d8) }, k: { value: 1 } };
+const lightGlsl = (around, lamps) => `
+  {
+    float thL = mod(vMapUv.x * ${(TAU / around).toFixed(6)} + PI, PI2) - PI;
+    float up = abs(thL) / PI;                              // 0 the floor .. 1 the roof
+    if (uOpenTop > 0.5) {
+      float lip = smoothstep(0.18, 0.5, up);               // toward the rim
+      vec3 hue = uSky / max(max(uSky.r, uSky.g), max(uSky.b, 0.001));
+      diffuseColor.rgb *= mix(vec3(1.0), hue * 1.04, lip * 0.6 * uLightK);
+      diffuseColor.rgb *= mix(1.0, 0.88, (1.0 - smoothstep(0.0, 0.16, up)) * uLightK);
+    } else {
+      ${lamps ? `float sL = vMapUv.y * ${((TAU * R) / around).toFixed(5)};
+      float dL = abs(mod(sL + ${(LAMP_SPACING / 2).toFixed(1)}, ${LAMP_SPACING.toFixed(1)}) - ${(LAMP_SPACING / 2).toFixed(1)});
+      float pool = exp(-dL * dL / 22.0) * (0.35 + 0.65 * smoothstep(0.1, 0.95, up));
+      vec3 lit = mix(vec3(0.8, 0.88, 0.98), vec3(1.5, 1.3, 1.0), pool);
+      diffuseColor.rgb *= mix(vec3(1.0), lit, uLightK);` : ''}
+    }
+  }`;
 // OPEN TOP (Elad 2026-11-22, a variation): the upper half of the pipe is cut
 // away at the 180 seams and a city matte painting shows over the rims (city.js).
 export const OPEN_TOP = { value: 0 };
 const PANEL = 4;   // DIY floor cells per wall tile (around 2: ~4.7 m square)
-function antiRepeat(mat, stage1 = null, around = 8, upper = null, patches = null) {
-  const key = (stage1 ? 'antiRepeat-' + stage1.join('-') : 'antiRepeat') + '-a' + around + (upper ? '-up' + upper.around + '-b' + (upper.boost || 1) : '') + (patches ? (patches.all ? '-patchall' : '-patch') : '');
+function antiRepeat(mat, stage1 = null, around = 8, upper = null, patches = null, lamps = true) {
+  const key = (stage1 ? 'antiRepeat-' + stage1.join('-') : 'antiRepeat') + '-a' + around + (lamps ? '-L' : '-nL') + (upper ? '-up' + upper.around + '-b' + (upper.boost || 1) : '') + (patches ? (patches.all ? '-patchall' : '-patch') : '');
   mat.customProgramCacheKey = () => key;   // same closure source, several shaders
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uOpenTop = OPEN_TOP;
-    sh.fragmentShader = 'uniform float uOpenTop;\n' + sh.fragmentShader;
+    sh.uniforms.uSky = LIGHT.sky; sh.uniforms.uLightK = LIGHT.k;
+    sh.fragmentShader = 'uniform float uOpenTop;\nuniform vec3 uSky;\nuniform float uLightK;\n' + sh.fragmentShader;
     if (patches) {
       // DIY floor: PANEL × PANEL cells per tile, columns staggered along the pipe.
       // A wood cell re-samples the planks at its own offset (so they end at a joint,
@@ -544,6 +569,10 @@ function antiRepeat(mat, stage1 = null, around = 8, upper = null, patches = null
         }
         #endif`);
     }
+    sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `#ifdef USE_MAP
+      ${lightGlsl(around, lamps)}
+      #endif
+      #include <color_fragment>`);
     // Y-junction cut: walls inside the other arm are discarded (clip > 0)
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float clip;\nvarying float vClip;')
@@ -615,7 +644,7 @@ export class Track {
       // self-lit walls (the portal glows; Dimension X's crystals a little)
       if (z.glow) { mat.emissive.set(0xffffff); mat.emissiveMap = m; mat.emissiveIntensity = z.glow; }
       if (z.scroll) (this.scrolling ||= []).push({ t: m, v: z.scroll });
-      return antiRepeat(mat, z.stage1, z.around, up, pa);
+      return antiRepeat(mat, z.stage1, z.around, up, pa, z.lamps !== false);
     });
     this.wallMat = this.zoneMats[0];
     // the river: same refracting treatment as the pools — plates swim under a
@@ -656,7 +685,7 @@ export class Track {
       scene.add(g);
       this.lamps.push(g);
     }
-    this.lampSpacing = 18;
+    this.lampSpacing = LAMP_SPACING;
 
     // area borders: a flush pipe-joint flange (was a fat grey torus + yellow stripe,
     // Elad: "looks bad"). A shallow concrete band with ink edges and bolt heads,
@@ -746,7 +775,7 @@ export class Track {
     this.arms.forEach((a) => (a.visible = false));
     this.segments.forEach((seg, i) => this._build(seg, i * SEG_LEN - SEG_LEN));
     this.lamps.forEach((l) => (l.userData.s = -1e9));
-    this.nextLampS = 6;
+    this.nextLampS = LAMP_SPACING;
     this.junctions.forEach((j) => (j.userData.s = -1e9));
   }
 
@@ -914,7 +943,7 @@ export class Track {
     if (myRiver) myRiver.visible = false;
     for (const seg of this.segments) if (seg.s0 + SEG_LEN > fk.s - 0.5) this._build(seg, seg.s0);
     // lamps past the split were never hung (see update) — carry on after the quiet stretch
-    this.nextLampS = Math.max(this.nextLampS, fk.s + FORK_QUIET);
+    this.nextLampS = Math.max(this.nextLampS, Math.ceil((fk.s + FORK_QUIET) / LAMP_SPACING) * LAMP_SPACING);
   }
 
   _makeFork(b) {
@@ -1066,7 +1095,7 @@ export class Track {
     while (this.nextLampS < playerS + 230) {
       // no lamps through a junction (and none past one that isn't decided yet)
       const fk = forkNear(this.nextLampS, 10, FORK_QUIET);
-      if (fk) { if (!fk.side) break; this.nextLampS = fk.s + FORK_QUIET; continue; }
+      if (fk) { if (!fk.side) break; this.nextLampS = Math.ceil((fk.s + FORK_QUIET) / LAMP_SPACING) * LAMP_SPACING; continue; }
       const l = this.lamps.reduce((a, b) => (a.userData.s < b.userData.s ? a : b));
       if (l.userData.s > playerS - 8) break;
       l.userData.s = this.nextLampS;

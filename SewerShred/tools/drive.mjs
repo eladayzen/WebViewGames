@@ -347,7 +347,7 @@ if (script === 'default') {
   await page.waitForFunction(() => window.__game.G.state === 'play', { timeout: 20000 });
   await page.evaluate(() => { const g = window.__game; g.G.lives = 99; g.LEVELS[g.G.level].goal.n = 1e9; });
   for (let t = 0; t < 10; t++) { await lean(Math.sin(t * 1.3) * 0.8); await wait(4000); }
-  console.log('rate', JSON.stringify(await page.evaluate(() => { const g = window.__game; return { key: g.LEVELS[g.G.level].key, s: Math.round(g.player.s), score: Math.round(g.G.score), perM: +(g.G.score / g.player.s).toFixed(2) }; })));
+  console.log('rate', JSON.stringify(await page.evaluate(() => { const g = window.__game; return { key: g.LEVELS[g.G.level].key, s: Math.round(g.player.s), score: Math.round(g.G.score), kicks: g.G.kicks, foes: g.obstacles.list.filter(o => o.type === 'foot').length, perM: +(g.G.score / g.player.s).toFixed(2) }; })));
 } else if (script === 'lbdebug') {
   await page.evaluate(() => localStorage.removeItem('sewerShred.progress'));
   await wait(1500); await page.keyboard.press('Space'); await wait(5000);
