@@ -865,6 +865,8 @@ G.up = { magnet: 0, missile: 0, armor: 0 };
 G.steer = (() => { try { return localStorage.getItem('skyshred.steer') || 'rate'; } catch (e) { return 'rate'; } })();
 const setSteer = (v) => { G.steer = v; try { localStorage.setItem('skyshred.steer', v); } catch (e) {} for (const b of document.querySelectorAll('[data-steer]')) b.classList.toggle('on', b.dataset.steer === v); };
 for (const b of document.querySelectorAll('[data-steer]')) b.addEventListener('click', () => setSteer(b.dataset.steer)); setSteer(G.steer);
+const setSensor = (v) => { input.setSensor(v); for (const b of document.querySelectorAll('[data-sensor]')) b.classList.toggle('on', b.dataset.sensor === input.sensor); };
+for (const b of document.querySelectorAll('[data-sensor]')) b.addEventListener('click', () => setSensor(b.dataset.sensor)); setSensor(input.sensor);
 window.addEventListener('keydown', (e) => { if (e.code === 'KeyK') { const o = ['rate', 'direct', 'snappy']; setSteer(o[(o.indexOf(G.steer) + 1) % 3]); banner('STEERING: ' + G.steer.toUpperCase(), '#9fe8ff'); } });
 const paintMode = () => { $('mode-btn').textContent = G.mode === 'pitch' ? 'CTRL: LEAN+PITCH' : 'CTRL: LEAN ONLY'; $('set-lr').classList.toggle('on', G.mode === 'lr'); $('set-pitch').classList.toggle('on', G.mode === 'pitch'); };
 paintMode();
