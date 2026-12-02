@@ -6,6 +6,11 @@
 //   - leaning on the board along a tile's axis for 1 s (the lean itself is the choice),
 //   - tapping a tile, or arrow keys (Left/Right = left/right, Up/Down = forward/back),
 //   - the round GO (or the clock running out) keeps the current choice.
+// A lean only counts once that axis has been seen near centre since the card opened.
+// 2026-12-02: a phone with no board (the app's accelerometer mode) reads a pinned
+// full lean on forward/back when held upright instead of flat; without this rule
+// it would auto-pick forward/back after 1 s and the game would start pinned. A
+// rider on a board starts centred anyway, so the board pick is unchanged.
 // The same choice lives in the settings panel.
 import { rawLean, thresholds, getAxis, setAxis } from '../input/input.js';
 
@@ -16,7 +21,7 @@ export function createAxisCard(doc, heroUrl) {
   const tiles = [...el.querySelectorAll('.axis-opt')];
   const go = doc.getElementById('axis-go');
   el.querySelectorAll('.ad-mikey').forEach((im) => { im.src = heroUrl; });
-  let on = false, done = null, t = 0, hold = { lr: 0, fb: 0 }, keys = { lr: false, fb: false };
+  let on = false, done = null, t = 0, hold = { lr: 0, fb: 0 }, keys = { lr: false, fb: false }, armed = { lr: false, fb: false };
 
   const paint = () => tiles.forEach((b) => b.classList.toggle('on', b.dataset.axis === getAxis()));
   function finish(axis) {
@@ -38,13 +43,14 @@ export function createAxisCard(doc, heroUrl) {
 
   return {
     isOn: () => on,
-    show(cb) { on = true; done = cb; t = AUTO_S; hold = { lr: 0, fb: 0 }; keys = { lr: false, fb: false }; paint(); el.classList.remove('hidden'); },
+    show(cb) { on = true; done = cb; t = AUTO_S; hold = { lr: 0, fb: 0 }; keys = { lr: false, fb: false }; armed = { lr: false, fb: false }; paint(); el.classList.remove('hidden'); },
     /** Per frame while shown. */
     tick(dt) {
       if (!on) return;
-      const r = rawLean(), p = thresholds().press;
+      const r = rawLean(), { press: p, release: rel } = thresholds();
       for (const ax of ['lr', 'fb']) {
-        const leaning = keys[ax] || (r && Math.abs(r[ax]) > p && Math.abs(r[ax]) >= Math.abs(r[ax === 'lr' ? 'fb' : 'lr']));
+        if (r && Math.abs(r[ax]) < rel) armed[ax] = true;
+        const leaning = keys[ax] || (r && armed[ax] && Math.abs(r[ax]) > p && Math.abs(r[ax]) >= Math.abs(r[ax === 'lr' ? 'fb' : 'lr']));
         hold[ax] = leaning ? hold[ax] + dt : 0;
         el.querySelector(`.axis-opt[data-axis="${ax}"]`).style.setProperty('--hold', Math.min(1, hold[ax] / PICK_S).toFixed(3));
         if (hold[ax] >= PICK_S) { finish(ax); return; }

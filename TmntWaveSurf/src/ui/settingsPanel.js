@@ -80,6 +80,14 @@ export function createSettingsPanel(doc, opts = {}) {
   note.textContent = 'Higher reacts to a smaller lean.';
   panel.appendChild(note);
 
+  // 2026-12-02: the app can also play with the phone alone (its accelerometer mode).
+  // That mode reads the phone lying flat as centre, and a phone reaches full lean
+  // with a much smaller tilt than a board, so say both here.
+  const phone = doc.createElement('div');
+  phone.className = 'settings-note';
+  phone.textContent = 'No board? Lay the phone flat, screen up, and tilt it. Too jumpy? Lower the number.';
+  panel.appendChild(phone);
+
   const row = doc.createElement('div');
   row.className = 'settings-row';
   const minus = doc.createElement('button');
