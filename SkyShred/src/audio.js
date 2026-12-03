@@ -63,7 +63,7 @@ const live = () => ctx && sfxOnV && ctx.state === 'running';
 /** every frame: speed in m/s, engine 0..1, paused -> beds fade out and the music drops back */
 export function beds(speed, engine, paused) {
   if (!ctx || ctx.state !== 'running') return; const t = ctx.currentTime, k = paused ? 0 : 1, sp = Math.max(0, Math.min(1, (speed - 20) / 100));
-  if (musOnV) musOut.gain.setTargetAtTime(musG() * (paused ? 0.4 : 1), t, 0.2);
+  pauseMusic(!!paused);
   if (!sfxOnV) return;
   wind.g.gain.setTargetAtTime(k * (0.05 + 0.4 * sp * sp), t, 0.15); wind.bp.frequency.setTargetAtTime(380 + 1500 * sp, t, 0.2);
   const e = Math.max(0, Math.min(1, engine || 0));
@@ -114,16 +114,25 @@ for (const k of Object.keys(chase)) { const f = chase[k]; chase[k] = function (.
 //    action-theme = TurtlesActionGame / ShellSiege's theme; tuberush-* = Tube Rush's three tracks (byte-identical copies).
 //    One track per screen: the lobby, then a different one each leg; looped, crossfaded on a change, decoded on first use. ──
 const TRACKS = ['/audio/tuberush-music2.mp3', '/audio/action-theme.mp3', '/audio/tuberush-music.mp3', '/audio/tuberush-music3.mp3'];
-const buffers = {}, loading = {}; let cur = null, want = 0, step = 0;
+const buffers = {}, loading = {}; let cur = null, want = 0, step = 0, mPaused = false;
 function load(i) { const url = TRACKS[i]; if (buffers[url] || loading[url]) return loading[url];
   return (loading[url] = fetch(url).then((r) => r.arrayBuffer()).then((ab) => new Promise((ok, no) => ctx.decodeAudioData(ab, ok, no))).then((buf) => (buffers[url] = buf)).catch(() => null)); }
 function startMusic() { playIdx(want); }
+// one looping source from a position (s), fading in over `fade` seconds
+function srcAt(buf, pos, fade) { const t = ctx.currentTime, src = ctx.createBufferSource(), g = ctx.createGain(); src.buffer = buf; src.loop = true;
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(1, t + fade); src.connect(g).connect(musOut); src.start(t, pos % buf.duration); return { src, g, t0: t - pos }; }
+function stopSrc(o, fade) { const t = ctx.currentTime; o.g.gain.cancelScheduledValues(t); o.g.gain.setValueAtTime(Math.max(0.0001, o.g.gain.value), t); o.g.gain.exponentialRampToValueAtTime(0.0001, t + fade); try { o.src.stop(t + fade + 0.02); } catch (e) {} }
 async function playIdx(i) {
   if (!ctx) return; const url = TRACKS[i], buf = buffers[url] || (await load(i)); if (!buf || want !== i || (cur && cur.i === i)) return;
-  const t = ctx.currentTime, src = ctx.createBufferSource(), g = ctx.createGain(); src.buffer = buf; src.loop = true;
-  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(1, t + 1.2); src.connect(g).connect(musOut); src.start(t);
-  if (cur) { const o = cur; o.g.gain.setTargetAtTime(0.0001, t, 0.4); setTimeout(() => { try { o.src.stop(); } catch (e) {} }, 2500); }
-  cur = { i, src, g }; step++; load((i + 1) % TRACKS.length);           // decode the next one while this plays
+  if (cur && cur.src) { const o = cur; stopSrc(o, 1.0); }
+  cur = mPaused ? { i, buf, pos: 0 } : { i, buf, ...srcAt(buf, 0, 1.2) };       // paused: it starts from the top on unpause
+  step++; load((i + 1) % TRACKS.length);           // decode the next one while this plays
+}
+// PAUSE stops the music where it is; unpause carries on from the same spot (Elad, 3 Dec 2026)
+function pauseMusic(on) {
+  if (on === mPaused || !ctx) return; mPaused = on; if (!cur) return;
+  if (on) { if (cur.src) { cur.pos = (ctx.currentTime - cur.t0) % cur.buf.duration; stopSrc(cur, 0.08); cur.src = null; } }
+  else if (!cur.src) Object.assign(cur, srcAt(cur.buf, cur.pos || 0, 0.15));
 }
 /** pick the music: 'lobby' or a leg index 0,1,2 */
 export function music(which) { want = which === 'lobby' ? 0 : 1 + (which % (TRACKS.length - 1)); if (ctx) playIdx(want); }
@@ -178,4 +187,4 @@ export const sfx = {
 for (const k of Object.keys(sfx)) { const f = sfx[k]; sfx[k] = (...a) => { fired[k] = (fired[k] || 0) + 1; return f(...a); }; }
 let an = null;
 export function probe() { if (!ctx) return { state: 'none' }; if (!an) { an = ctx.createAnalyser(); an.fftSize = 2048; sfxOut.connect(an); musOut.connect(an); }
-  const d = new Float32Array(an.fftSize); an.getFloatTimeDomainData(d); let r = 0; for (const v of d) r += v * v; return { state: ctx.state, rms: Math.sqrt(r / d.length), fired: { ...fired }, musicStep: step, sfx: sfxOnV, music: musOnV }; }
+  const d = new Float32Array(an.fftSize); an.getFloatTimeDomainData(d); let r = 0; for (const v of d) r += v * v; return { state: ctx.state, rms: Math.sqrt(r / d.length), fired: { ...fired }, musicStep: step, sfx: sfxOnV, music: musOnV, musicPos: cur ? +(cur.src ? (ctx.currentTime - cur.t0) % cur.buf.duration : cur.pos || 0).toFixed(2) : null, musicPaused: mPaused }; }
