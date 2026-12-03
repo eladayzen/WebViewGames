@@ -29,6 +29,9 @@ import {
   createWorld, updateWorld, __setSpeedSource, WORLD, DESIGN_W, DESIGN_H,
 } from './core/world.js';
 import { createBuild, stats, draw, take, xpForLevel, ABILITIES } from './core/abilities.js';
+import { isOn, toggleSetting, volume, setVolume } from './ui/settings.js';
+import { createGemFly } from './ui/gemFly.js';
+import { play, setMusicPlaying, duckMusic } from './systems/audio.js';
 import { createChoice, updateChoice, holdProgress, CHOOSE, GIFT, isGift, reelSchedule, reelAt } from './core/levelup.js';
 import { offerable } from './core/abilities.js';
 import {
@@ -131,6 +134,16 @@ async function boot() {
     resolution: Math.min(window.devicePixelRatio || 1, 2),
     autoDensity: true,
     preference: 'webgl',
+    // DON'T FETCH PIXI'S BROWSER ADD-ONS. By default init() lazy-loads
+    // accessibility, DOM overlays, pointer events, spritesheet parsing and
+    // filters, plus the web-worker set -- three extra chunks before the first
+    // frame. This game uses none of them: input is the board or the keyboard,
+    // the HUD is plain HTML, there are no filters, and the one mask (the
+    // barrel star) is a Graphics stencil, which is core. Skipping them was
+    // checked headless: same frames, no errors (3 Dec). If a filter, a
+    // Pixi Text or a pointer handler is ever added, import its init module
+    // here (e.g. `import 'pixi.js/filters'`) rather than flipping this back.
+    skipExtensionImports: true,
   });
 
   // World space is a container; the camera moves the container. Everything
@@ -179,6 +192,17 @@ async function boot() {
                  sprPlayer, sprBarrelStar, gfxPlayer);
   // Juice: particles, death pops, shake. Visual only; fed by w.fx events.
   const fx = new Fx(world);
+  // The first few gems of a run fly up into the xp bar -- see ui/gemFly.js.
+  // Every effect the field draws also sounds; the names match one to one.
+  fx.onEvent = (ev) => play(ev.t);
+  setMusicPlaying(true);
+  const gemFly = createGemFly(new URL('../assets/gem.webp', import.meta.url).href);
+  fx.onGem = (x, y) => {
+    if (gemFly.done) return;
+    const r = app.canvas.getBoundingClientRect();
+    const k = r.width / DESIGN_W;
+    gemFly.fly(r.left + (x + world.position.x) * k, r.top + (y + world.position.y) * k);
+  };
 
   const enemyPool = new EnemyPool(layerEnemies);
   const bulletPool = new ShurikenPool(layerBullets);
@@ -239,11 +263,52 @@ async function boot() {
     // behind an overlay with no run underneath to go back to.
     if (w.dead) return;
     paused = on;
+    duckMusic(on);
     if (on) clearBanners();
     pausedOverlay.classList.toggle('hidden', !on);
   }
 
   document.getElementById('pause-button').addEventListener('click', () => setPaused(!paused));
+
+  // SETTINGS opens over a paused run and resumes it on DONE -- unless the
+  // run was already paused, in which case closing lands back on PAUSED.
+  const settingsOverlay = document.getElementById('settings-overlay');
+  let pausedBeforeSettings = false;
+  const paintToggles = () => {
+    settingsOverlay.querySelectorAll('.toggle').forEach((t) => {
+      const on = isOn(t.dataset.setting);
+      t.classList.toggle('on', on);
+      t.setAttribute('aria-pressed', String(on));
+    });
+    // A slider for a switched-off channel greys out but stays draggable.
+    settingsOverlay.querySelectorAll('.vol').forEach((r) => {
+      const v = Math.round(volume(r.dataset.vol) * 100);
+      r.value = String(v);
+      r.style.setProperty('--v', `${v}%`);
+      r.classList.toggle('off', !isOn(r.dataset.vol));
+    });
+  };
+  settingsOverlay.querySelectorAll('.vol').forEach((r) => r.addEventListener('input', () => {
+    setVolume(r.dataset.vol, Number(r.value) / 100);
+    r.style.setProperty('--v', `${r.value}%`);
+    if (r.dataset.vol === 'sfx') play('gem');   // hear the level while dragging
+  }));
+  settingsOverlay.querySelectorAll('.toggle').forEach((t) => t.addEventListener('click', () => {
+    toggleSetting(t.dataset.setting);
+    paintToggles();
+  }));
+  document.getElementById('settings-button').addEventListener('click', () => {
+    pausedBeforeSettings = paused;
+    if (!w.dead) { setPaused(true); pausedOverlay.classList.add('hidden'); }
+    paintToggles();
+    settingsOverlay.classList.remove('hidden');
+  });
+  document.getElementById('settings-done').addEventListener('click', () => {
+    settingsOverlay.classList.add('hidden');
+    if (w.dead) return;
+    if (pausedBeforeSettings) pausedOverlay.classList.remove('hidden');
+    else setPaused(false);
+  });
   document.getElementById('resume-button').addEventListener('click', () => setPaused(false));
 
   // THE X ASKS FIRST, and pauses while it asks. Quitting is the one
@@ -288,6 +353,8 @@ async function boot() {
     closeLevelUp();
     clearBanners();
     ready = createReady();
+    gemFly.reset();
+    setMusicPlaying(true);
   });
 
   // Gifts in a row so far -- see GIFT.maxStreak. Reset by every real choice.
@@ -332,7 +399,11 @@ async function boot() {
         `<div class="card-blurb">${a.blurb}</div>` +
         `<div class="card-have">${build[key] > 0 ? `you have ${build[key]}` : ''}</div>` +
         `</div>` +
-        `<div class="card-lean">${['&#9664; LEAN', 'LEAN &#9654;'][i]}</div>`;
+        // THE LEAN BAR. It fills the way the child is leaning -- right card
+        // left-to-right, left card right-to-left -- so "keep leaning" reads
+        // without words. Driven by the card's --hold, set every frame below.
+        `<div class="card-lean"><i class="lean-fill"></i>` +
+        `<span>${['&#9664; LEAN', 'LEAN &#9654;'][i]}</span></div>`;
       panel.appendChild(card);
     });
   }
@@ -382,6 +453,7 @@ async function boot() {
       // Restart the tick animation on every swap, so each icon visibly
       // clicks into place instead of the reel reading as a flicker.
       icon.classList.remove('tick'); void icon.offsetWidth; icon.classList.add('tick');
+      play('tap');
     }
     if (g.t >= GIFT.endS) {
       build = take(build, g.prize);
@@ -440,6 +512,7 @@ async function boot() {
         c.style.setProperty('--hold', h.toFixed(3));
       });
       if (took) {
+        play('pick');
         build = take(build, took);
         st = stats(build);
         w.speedMul = st.speedPxS;
@@ -495,6 +568,8 @@ async function boot() {
         + `<span class="stat"><b>${w.kills}</b><small>knocked out</small></span>`
         + `<span class="stat"><b>${w.level}</b><small>level</small></span>`;
       clearBanners();
+      setMusicPlaying(false);
+      play('gameover');
       over.classList.remove('hidden');
     }
     // ONE HEART LEFT is the one warning worth a word: it changes what the
@@ -656,10 +731,45 @@ async function boot() {
     updateHud(w, build, ABILITIES, xpForLevel(w.level), katanaState(w, st.blades));
   }
 
+  // THE HTML LIVES ON THE PICTURE, NOT ON THE BLACK BARS. The canvas is
+  // letterboxed to 16:9; a wide phone gets bars left and right. The HUD and
+  // the buttons used to anchor to the window and sat out on the bars, which
+  // read as broken (Elad, 3 Dec). fit() publishes the picture's rectangle as
+  // CSS variables and everything anchors to that instead.
+  //
+  // The xp bar goes TOP CENTRE when it fits between the left edge and the
+  // button row with room to spare; otherwise it falls back to the top-left.
+  const hudEl = document.getElementById('hud');
+  const hudBar = document.getElementById('hud-bar');
+  const chromeEl = document.getElementById('chrome');
+  const hudRow = document.getElementById('hud-row');
+  const runTime = document.getElementById('run-time');
   const fit = () => {
-    const s = Math.min(window.innerWidth / DESIGN_W, window.innerHeight / DESIGN_H);
-    app.canvas.style.width = `${DESIGN_W * s}px`;
-    app.canvas.style.height = `${DESIGN_H * s}px`;
+    const vw = window.innerWidth, vh = window.innerHeight;
+    const s = Math.min(vw / DESIGN_W, vh / DESIGN_H);
+    const cw = DESIGN_W * s, ch = DESIGN_H * s;
+    app.canvas.style.width = `${cw}px`;
+    app.canvas.style.height = `${ch}px`;
+    const left = (vw - cw) / 2, top = (vh - ch) / 2;
+    const root = document.documentElement.style;
+    root.setProperty('--sl', `${left}px`);
+    root.setProperty('--st', `${top}px`);
+    root.setProperty('--sw', `${cw}px`);
+    root.setProperty('--sr', `${vw - left - cw}px`);
+    // Centre mode: badge + bar on the top line, the clock moves down beside
+    // the KO count, and the bar takes whatever width clears the buttons.
+    const gap = 16;
+    hudRow.prepend(runTime);
+    const track = document.getElementById('xp-track');
+    const others = hudBar.getBoundingClientRect().width - track.getBoundingClientRect().width;
+    const chromeLeft = chromeEl.getBoundingClientRect().left;
+    const centre = left + cw / 2;
+    const half = Math.min(chromeLeft - gap - centre, centre - left - gap);
+    const trackW = Math.min(300, 2 * half - others);
+    const fitsCentre = trackW >= 120;
+    hudEl.classList.toggle('center', fitsCentre);
+    if (fitsCentre) root.setProperty('--xpw', `${Math.floor(trackW)}px`);
+    else { root.removeProperty('--xpw'); hudBar.appendChild(runTime); }
   };
   window.addEventListener('resize', fit);
   fit();

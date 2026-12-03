@@ -56,22 +56,26 @@
       })();
     </script>
     <title>TMNT Survivor</title>
+    <!-- An empty icon, so the page never asks the server for /favicon.ico. -->
+    <link rel="icon" href="data:," />
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
-    <!-- The X is the only way out of a game on the board, and it carries
-         #gb-back because every game in this repo does -- the id travels even
-         though each game styles the button into its own chrome. The inline
-         handler is the fallback for a build whose module failed to load: a
-         game that cannot boot must still be escapable. -->
     <div id="chrome">
+      <!-- SETTINGS, PAUSE, QUIT -- left to right, so the X sits in the far
+           corner where every phone app keeps it (Elad, 3 Dec). The X keeps
+           the inline fallback below; the other two are wired in main.js
+           because a game that failed to boot has nothing to pause or set. -->
+      <button id="settings-button" type="button" aria-label="Settings">
+        <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3.3h-4l-.4 2.6a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.6 7.6 0 0 0 0 2l-2.2 1.6 2 3.5 2.5-1a7.4 7.4 0 0 0 1.7 1l.4 2.6h4l.4-2.6a7.4 7.4 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg>
+      </button>
+      <button id="pause-button" type="button" aria-label="Pause">&#10074;&#10074;</button>
+      <!-- The X is the only way out of a game on the board, and it carries
+           #gb-back because every game in this repo does. The inline handler
+           is the fallback for a build whose module failed to load: a game
+           that cannot boot must still be escapable. -->
       <button id="gb-back" type="button" aria-label="Quit"
               onclick="(window.__gbBack ? window.__gbBack() : (window.Unity &amp;&amp; window.Unity.call('nav:back')))">&#10005;</button>
-      <!-- QUIT THEN PAUSE, the same order in every game in this repo, so a
-           child who learns one knows them all. The X keeps the inline
-           fallback above; pause is wired in main.js because it has to stop
-           the ticker, and a game that failed to boot has nothing to pause. -->
-      <button id="pause-button" type="button" aria-label="Pause">&#10074;&#10074;</button>
     </div>
 
     <div id="stage"><canvas id="game"></canvas></div>
@@ -79,8 +83,9 @@
     <!-- THE RUN, READ AT A GLANCE. See src/ui/hud.js for what each piece is
          for; the short version is that the player is standing back from the
          phone on a balance board and cannot read a sentence, so everything
-         here is a bar, a pip or one large number. The xp bar spans the top
-         because it is the thing they should never have to look for. -->
+         here is a bar, a pip or one large number. The xp bar is a compact
+         block in the top-left corner, sized like a phone game's, not a
+         full-width strip (Elad, 3 Dec). -->
     <div id="hud">
       <div id="hud-bar">
         <div id="level-badge">LV<span id="level-num">1</span></div>
@@ -151,6 +156,25 @@
           <button id="confirm-stay" class="pop-btn pop-go" type="button">KEEP PLAYING!</button>
           <button id="confirm-quit" class="pop-btn" type="button">QUIT</button>
         </div>
+      </div>
+    </div>
+
+    <!-- SETTINGS. Opens over a paused run, like the pause card. Choices
+         are remembered on this device -- see src/ui/settings.js. -->
+    <div id="settings-overlay" class="hidden">
+      <div class="pause-card">
+        <div class="pause-title">SETTINGS</div>
+        <div class="setting-rows">
+          <div class="setting-row">
+            <button class="toggle" type="button" data-setting="music"><span class="toggle-label">MUSIC</span><span class="toggle-pill"><i></i></span></button>
+            <input class="vol" type="range" min="0" max="100" step="5" data-vol="music" aria-label="Music volume" />
+          </div>
+          <div class="setting-row">
+            <button class="toggle" type="button" data-setting="sfx"><span class="toggle-label">SOUNDS</span><span class="toggle-pill"><i></i></span></button>
+            <input class="vol" type="range" min="0" max="100" step="5" data-vol="sfx" aria-label="Sounds volume" />
+          </div>
+        </div>
+        <button id="settings-done" class="pop-btn pop-go" type="button">DONE</button>
       </div>
     </div>
 

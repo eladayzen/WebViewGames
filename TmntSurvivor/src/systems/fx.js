@@ -190,6 +190,7 @@ export class Fx {
   }
 
   _event(ev, w) {
+    if (this.onEvent) this.onEvent(ev);   // sound hooks in here, see main.js
     const { x, y } = ev;
     switch (ev.t) {
       case 'kill': {
@@ -248,6 +249,7 @@ export class Fx {
           tint: [0x9be8ff, 0xffffff], spin: 7, drag: 3, add: true,
         });
         this.pendingBump.add('xp');
+        if (this.onGem) this.onGem(x, y);
         break;
       }
       case 'heart': {

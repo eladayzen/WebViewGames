@@ -229,13 +229,15 @@ canvas { display: block; touch-action: none; }
    mean anything. Hence a card, dimmed backdrop, and the field still visible
    behind it. */
 #paused-overlay,
-#confirm-overlay {
+#confirm-overlay,
+#settings-overlay {
   position: fixed; inset: 0; z-index: 40;
   display: flex; align-items: center; justify-content: center;
   background: rgba(6, 10, 18, 0.55);
 }
 #paused-overlay.hidden,
-#confirm-overlay.hidden { display: none; }
+#confirm-overlay.hidden,
+#settings-overlay.hidden { display: none; }
 
 .pause-card {
   background: rgba(16, 22, 34, 0.96);
@@ -422,7 +424,7 @@ body::after {
 /* --- buttons: round, navy, ink-rimmed, hard shadow -------------------------- */
 /* Scoped by overlay id so they outrank the older id rules above
    (#restart-button, #confirm-stay, .pause-card button). */
-#gameover-overlay .pop-btn, #paused-overlay .pop-btn, #confirm-overlay .pop-btn {
+#gameover-overlay .pop-btn, #paused-overlay .pop-btn, #confirm-overlay .pop-btn, #settings-overlay .pop-btn {
   font-family: 'Bangers', system-ui, sans-serif; font-weight: 400; letter-spacing: 0.05em;
   min-height: 54px; height: max(54px, 9vmin); padding: 0 max(28px, 5.5vmin); margin: 0;
   border: max(3px, 0.5vmin) solid var(--ink); border-radius: 999px;
@@ -433,7 +435,7 @@ body::after {
   cursor: pointer; -webkit-tap-highlight-color: transparent;
   transition: transform 80ms, box-shadow 80ms;
 }
-#gameover-overlay .pop-btn.pop-go, #paused-overlay .pop-btn.pop-go, #confirm-overlay .pop-btn.pop-go { background: var(--pop-lime); color: #fff; }
+#gameover-overlay .pop-btn.pop-go, #paused-overlay .pop-btn.pop-go, #confirm-overlay .pop-btn.pop-go, #settings-overlay .pop-btn.pop-go { background: var(--pop-lime); color: #fff; }
 .pop-btn:active { transform: translateY(0.6vmin); box-shadow: 0 0.2vmin 0 var(--ink); }
 .pop-buttons { display: flex; gap: 2vmin; justify-content: center; margin-top: 3.4vmin; }
 
@@ -545,7 +547,25 @@ body::after {
   background: var(--pop-yellow); color: var(--ink); border-radius: 999px;
   border: 0.4vmin solid var(--ink); padding: 0.5vmin 0; font-size: 3vmin;
 }
-#levelup.choosing .card.sel .card-lean { background: var(--pop-lime); color: var(--ink); }
+/* The lean bar: the pill is the track, .lean-fill grows inside it toward
+   the side being leaned. Left card fills right-to-left, right card
+   left-to-right. scaleX, not width, so the paused frame never re-lays out. */
+#levelup.choosing .card-lean {
+  position: relative; overflow: hidden;
+  padding: 1.1vmin 0; font-size: 3.6vmin;
+}
+#levelup.choosing .card-lean span { position: relative; }
+.lean-fill {
+  position: absolute; inset: 0;
+  background: var(--pop-lime);
+  transform: scaleX(var(--hold, 0));
+  transform-origin: right center;
+}
+.card[data-slot="1"] .lean-fill { transform-origin: left center; }
+#levelup.choosing .card.sel .card-lean { background: #1b2233; color: #fff; }
+#levelup.choosing .card.sel .card-lean span {
+  -webkit-text-stroke: 0.35vmin var(--ink); paint-order: stroke fill;
+}
 @keyframes card-in { from { transform: translateY(30vmin) rotate(6deg); opacity: 0; } to { transform: none; opacity: 1; } }
 
 /* --- game over: WAKE UP, RAPH! --------------------------------------------- */
@@ -610,4 +630,111 @@ body::after {
 #ready-hint small {
   font: 800 max(15px, 3vmin)/1.2 system-ui, sans-serif; color: #fff;
   background: var(--ink); border-radius: 999px; padding: 0.8vmin 2.4vmin;
+}
+
+/* ---------------------------------------------------------------------------
+   3 Dec, Elad: "the xp bar stretches the whole screen, doesn't feel mobile."
+   The HUD is now a compact block in the top-left corner -- level badge, a
+   fixed-width xp bar, the clock beside it -- the way phone games sit their
+   meter, instead of a strip run edge to edge. The width is capped in px so a
+   wide tablet does not stretch it back out, and floored so a small phone
+   still shows a readable bar.
+   --------------------------------------------------------------------------- */
+#hud { right: auto; max-width: calc(100vw - 230px); }
+#hud-bar { gap: 1.2vmin; }
+#xp-track { flex: none; width: clamp(150px, 26vw, 300px); height: max(18px, 3vmin); }
+/* Floors in px: in vmin alone a 390px-tall phone drew an 11px badge. */
+#level-badge { font-size: max(17px, 2.8vmin); }
+#level-badge span { font-size: max(20px, 3.4vmin); }
+#run-time { font-size: max(18px, 3.2vmin); }
+#kills { font-size: max(16px, 2.8vmin); }
+#kills small { font-size: max(12px, 2vmin); }
+#hud-row { justify-content: flex-start; }
+
+/* Three round buttons now: settings, pause, X (X in the far corner). */
+#settings-button { display: grid; place-items: center; padding: 0; }
+
+/* --- settings: chunky on/off switches -------------------------------------- */
+.setting-rows { display: flex; flex-direction: column; gap: 1.6vmin; margin: 1.4vmin 0 0.6vmin; }
+#settings-overlay .toggle {
+  display: flex; align-items: center; justify-content: space-between; gap: 4vmin;
+  min-width: min(62vw, 420px); min-height: 54px; padding: 0.8vmin 1.2vmin 0.8vmin 2.6vmin;
+  background: var(--navy); color: #fff; cursor: pointer;
+  border: 0.5vmin solid var(--ink); border-radius: 999px; box-shadow: 0 0.6vmin 0 var(--ink);
+  font-family: 'Bangers', system-ui, sans-serif; font-size: max(22px, 5vmin); letter-spacing: 0.04em;
+  -webkit-tap-highlight-color: transparent;
+}
+#settings-overlay .toggle:active { transform: translateY(0.4vmin); box-shadow: 0 0.2vmin 0 var(--ink); }
+.toggle-label { -webkit-text-stroke: 0.3vmin var(--ink); paint-order: stroke fill; }
+.toggle-pill {
+  position: relative; flex: none; width: max(76px, 14vmin); height: max(40px, 7.4vmin);
+  border-radius: 999px; background: #3a4258; border: 0.45vmin solid var(--ink);
+  transition: background 140ms;
+}
+.toggle-pill i {
+  position: absolute; top: 50%; left: 6%; width: 44%; aspect-ratio: 1;
+  transform: translateY(-50%); border-radius: 50%;
+  background: #fff; border: 0.4vmin solid var(--ink);
+  transition: left 160ms cubic-bezier(.2,1.6,.4,1);
+}
+.toggle.on .toggle-pill { background: var(--pop-lime); }
+.toggle.on .toggle-pill i { left: 50%; }
+.toggle-pill::after {
+  content: 'OFF'; position: absolute; right: 12%; top: 50%; transform: translateY(-50%);
+  font-size: 0.6em; color: #c8d0e0;
+}
+.toggle.on .toggle-pill::after { content: 'ON'; right: auto; left: 14%; color: var(--ink); }
+
+/* ---------------------------------------------------------------------------
+   3 Dec, Elad: "I don't like the UI over the black bars, feels buggy." The
+   HUD and the button row anchor to the PICTURE's rectangle, which main.js
+   fit() publishes as --sl/--st/--sw/--sr (left, top, width, right gap), not
+   to the window. The xp bar sits top-centre when it clears the buttons
+   (fit() decides and sets .center), else top-left as before.
+   --------------------------------------------------------------------------- */
+#chrome { top: calc(var(--st, 0px) + 14px); right: calc(var(--sr, 0px) + 14px); }
+#hud {
+  left: calc(var(--sl, 0px) + 2vmin); top: calc(var(--st, 0px) + 1.6vmin);
+  max-width: calc(var(--sw, 100vw) - 230px);
+}
+#hud.center {
+  left: calc(var(--sl, 0px) + var(--sw, 100vw) / 2); transform: translateX(-50%);
+  align-items: center; max-width: none;
+}
+#hud.center #hud-row, #hud.center #build-chips { justify-content: center; }
+#hud.center #xp-track { width: var(--xpw, 240px); }
+
+/* The tutorial gems flying into the bar (ui/gemFly.js). */
+.gem-fly {
+  position: fixed; left: 0; top: 0; z-index: 21; pointer-events: none;
+  width: max(26px, 4.2vmin); height: auto;
+  filter: drop-shadow(0 0 0.8vmin rgba(120, 220, 255, 0.9));
+}
+#xp-track.gem-hit { animation: gem-hit 0.3s cubic-bezier(.2,1.6,.4,1); }
+@keyframes gem-hit {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.12); box-shadow: 0 0 0 0.5vmin var(--ink), 0 0 2.4vmin #8fe8ff; }
+  100% { transform: scale(1); }
+}
+
+/* --- settings: volume sliders (3 Dec) --------------------------------------
+   One row per channel: the on/off switch, then a chunky slider. The track
+   fills lime up to the thumb via --v, set from main.js. */
+#settings-overlay .setting-row { display: flex; align-items: center; gap: 2.4vmin; }
+#settings-overlay .toggle { min-width: 0; width: max(250px, 40vmin); }
+#settings-overlay .vol {
+  -webkit-appearance: none; appearance: none; width: min(34vw, 300px); height: max(18px, 3.4vmin);
+  border-radius: 999px; border: 0.45vmin solid var(--ink); cursor: pointer;
+  background: linear-gradient(90deg, var(--pop-lime) var(--v, 70%), #3a4258 var(--v, 70%));
+  touch-action: none; -webkit-tap-highlight-color: transparent;
+}
+#settings-overlay .vol.off { filter: grayscale(1) brightness(0.8); }
+#settings-overlay .vol::-webkit-slider-thumb {
+  -webkit-appearance: none; width: max(36px, 6.6vmin); height: max(36px, 6.6vmin);
+  border-radius: 50%; background: #fff; border: 0.45vmin solid var(--ink);
+  box-shadow: 0 0.5vmin 0 var(--ink);
+}
+#settings-overlay .vol::-moz-range-thumb {
+  width: max(36px, 6.6vmin); height: max(36px, 6.6vmin); border-radius: 50%;
+  background: #fff; border: 0.45vmin solid var(--ink);
 }
