@@ -26,7 +26,7 @@ import { ABILITIES, offerable } from './abilities.js';
 
 export const ROLL = {
   // The box shakes. This is the "what will it be" -- the anticipation.
-  spinS: 0.8,
+  spinS: 1.2,            // (3 Dec: 0.8 with the wheel; the slot reel needs a little longer to read as racing then stopping)
   // ...and the answer stays on screen long enough to read.
   // The card stays 2.5 s, then shrinks into an icon that flies into the list of everything held (ui/roll.js): ~1 s more.
   holdS: 2.9,            // (2 Dec: was 4.0; the giveaway is every room, so it is kept short) the answer stays this long (the icon flies out, the build stack arrives, the icon lands), then the room goes on

@@ -51,13 +51,18 @@ export const ROOM = {
   // (the entry is the room index; kept so budgets still RISE room to room and level to level). Later rooms and levels are untouched.
   // 2 Dec, company playtest ("slow and not interesting" at the start; "more intense but shorter"): the opening boost and the slow arrival
   // are both off. They were: early { 1: [1.25, 1.25, 1.2, 1.15, 1.1], 2: [1.15, 1.12, 1.08, 1.04, 1] }, earlyStagger { 1: 2.6, 2: 1.6 }.
-  early: {},
+  // 3 Dec, Elad: "room one will be like super fast, like really easy". Level 1 room 1 is a short warm-up (7 x 0.55 = 4 Slayers).
+  early: { 1: [0.55] },
   // ...and they ARRIVE more slowly (x the stagger between bodies), so a room lasts longer without being denser.
   earlyStagger: { 1: 1.2 },
   // THE CHARGERS WERE TOO MUCH, TOO EARLY (Elad, 1 Dec: "those big runners flying at me, I can hardly dodge them"). In the first `rooms`
   // rooms of a run (counted across levels) a room holds at most `cap(g)` of the breed, the level boss counted, and never two in the same wave.
   // The slots it frees are paid back in Slayers of the same cost, so the room is no emptier, only less of one kind of danger.
   charger: { breed: 'mechgolem', rooms: 12, cap: (g) => (g < 6 ? 1 : 2) },
+  // THE THROWER IN NEARLY EVERY ROOM (3 Dec, Elad: "that mechanic really changes stuff"). Wherever a room's pool has it, the room holds at
+  // least `min` (Slayers are swapped for them, same cost, so the room is no bigger), at most `cap(g)` in the first `rooms` rooms of a run
+  // (an orb every two seconds from each of five is a different game from two), and they are spread across the waves.
+  thrower: { breed: 'evilgod', min: 2, rooms: 5, cap: (g) => (g < 5 ? 3 : Infinity) },
   // MORE, SMALLER, SOONER WAVES (Elad: walk in circles and the whole room trails you in one group).
   // A wave arrives while the last is still alive, and from AHEAD of where you are heading.
   batches: 3,                // was 4: fewer, bigger waves
@@ -114,6 +119,27 @@ export const runRoomIndex = (level, roomIdx) => {
   for (let l = 0; l < level - 1; l++) g += roomsIn(l);
   return g;
 };
+
+/**
+ * At least `min` of `breed` in `bodies`, without changing what the room costs: a Slayer is swapped for one (same cost), and where there is
+ * no Slayer left the cheapest other body is traded for as many of `breed` as it cost. A room too small to hold them keeps what it has.
+ */
+export function ensureBreed(bodies, breed, min, swapFrom = 'slayer') {
+  const out = bodies.slice();
+  let have = out.filter((k) => k === breed).length;
+  while (have < min) {
+    let i = out.indexOf(swapFrom);
+    if (i < 0) {
+      i = -1;
+      for (let j = 0; j < out.length; j++) if (out[j] !== breed && (i < 0 || costOf(out[j]) < costOf(out[i]))) i = j;
+    }
+    if (i < 0) break;
+    const n = Math.max(1, Math.round(costOf(out[i]) / costOf(breed)));
+    out.splice(i, 1, ...Array(n).fill(breed));
+    have += n;
+  }
+  return out;
+}
 
 /**
  * Keep the heavy charger rare early on. `bodies` is the budget's list; returns it with at most `max` of `breed` (the rest become Slayers,
@@ -179,9 +205,16 @@ export function createRoom(level, roomIdx, rooms, rng = Math.random) {
   const C = ROOM.charger;
   const g = runRoomIndex(level, roomIdx);
   const early = !fixed && C && g < C.rooms;
-  const capped = early ? capBreed(bodies, C.breed, Math.max(0, C.cap(g) - (boss === C.breed ? 1 : 0))) : bodies;
+  let capped = early ? capBreed(bodies, C.breed, Math.max(0, C.cap(g) - (boss === C.breed ? 1 : 0))) : bodies;
+  const T = ROOM.thrower;
+  const throwers = !fixed && T && pool.includes(T.breed);
+  if (throwers) {
+    capped = ensureBreed(capped, T.breed, T.min);
+    if (g < T.rooms) capped = capBreed(capped, T.breed, T.cap(g));
+  }
   const batches = split(capped, ROOM.batches);
   if (early) spreadBreed(batches, C.breed);
+  if (throwers) spreadBreed(batches, T.breed);
   if (boss) {
     if (batches.length) batches[batches.length - 1].push(boss);
     else batches.push([boss]);

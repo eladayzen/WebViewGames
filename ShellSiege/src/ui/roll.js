@@ -1,21 +1,30 @@
-// THE ROLL, drawn: a quick PIZZA WHEEL (or, every other box, a pick between two cards).
+// THE ROLL, drawn: a TIME JUMP (or, where a pick is asked for, two cards).
 //
 // All of the behaviour -- what was rolled, how long each part takes -- is in core/roll.js. This file puts the result on
-// screen. The wheel has eight slices of different abilities; it spins for ROLL.spinS and stops with the rolled one under the
-// pointer, then the result panel and Raphael's sheet show what it gave.
+// screen. Elad, 3 Dec, on the wheel it replaces: "out of the language and out of the theme ... maybe some kind of faster time
+// machine effect ... maybe like a slot machine", and the screen after it was "super buggy, I can't see the image and it's too
+// big" (the icon flying out of the card was a big empty disc at phone size). So:
+//   spin    a time-warp tunnel streams out of the centre; ONE slot-machine window races through abilities and slams onto
+//           the rolled one (ROLL.spinS)
+//   reveal  a flash in the window, the head says what kind of thing it is, the card slides out beside the window
+//   beat    the window and card fade, YOUR BUILD arrives and the new one pops into its socket. Nothing flies across the screen.
 import { ABILITIES, offerable } from '../core/abilities.js';
-import { ROLL } from '../core/roll.js';
+import { ROLL, ALLY_KEYS } from '../core/roll.js';
 import { BURN, lifeOf } from '../core/burn.js';
 import { iconFor } from './icons.js';
 
-
-const SLICES = 8;
+/** How many icons race past before the winner. More is faster-looking for the same ROLL.spinS. */
+const REEL = 18;
+/** After the reveal, how long the card is read before YOUR BUILD replaces it (ms). The rest of ROLL.holdS is the build. */
+const READ_MS = 1250;
 
 export function createRollUi() {
   const root = document.getElementById('roll-overlay');
-  const wheelBox = root?.querySelector('.roll-wheelbox');
-  const spinEl = root?.querySelector('.wheel-spin');
-  const icon = root?.querySelector('.rr-icon');
+  const tjEl = root?.querySelector('.tj');
+  const reelEl = root?.querySelector('.tj-reel');
+  const stripEl = root?.querySelector('.tj-strip');
+  const headEl = root?.querySelector('.tj-head > span');
+  const icon = null;
   const label = root?.querySelector('.rr-label');
   const blurb = root?.querySelector('.rr-blurb');
   const ribbon = root?.querySelector('.rr-ribbon');
@@ -40,10 +49,13 @@ export function createRollUi() {
     shownKey = key;
   }
 
+  /** What the head of the reveal says. */
+  const dropHead = (key) => ABILITIES[key]?.kind === 'perm' ? 'NEW SKILL' : ALLY_KEYS.includes(key) ? 'NEW ALLY' : 'NEW WEAPON';
+
   /**
-   * THE LAST BEAT (Direction 2, 30 Nov; designed in Figma page "Build stack beat"): the icon circle flies out of the card, the rest of the card
-   * shrinks away, the WHOLE BUILD STACK arrives in the middle (weapons and skills, new style) and the new icon finds its socket in it with a
-   * ring pulse. No small tray, no flames. `cardEl` is the card that is leaving, `iconEl` its icon circle.
+   * THE LAST BEAT: whatever is on screen (the time jump, or the chosen card) fades, the WHOLE BUILD STACK arrives in the middle and the new
+   * one pops into its socket with a ring pulse. (3 Dec: it used to clone the icon and fly it across; at phone size that clone was a huge
+   * empty disc over the card, so nothing flies any more.)
    */
   const buildEl = document.createElement('div');
   buildEl.id = 'roll-build';
@@ -66,56 +78,37 @@ export function createRollUi() {
     };
     return `<div class="rb-card"><span class="rb-tag">YOUR BUILD</span>${group('temp', BURN.on ? 'WEAPONS  ·  EACH LASTS A FEW ROOMS' : 'WEAPONS  ·  THIS LEVEL')}${group('perm', 'SKILLS  ·  PERMANENT')}</div>`;
   };
-  function beat(cardEl, iconEl, key) {
-    if (!key || !iconEl) return;
-    // the icon lifts out as a clone on top; the card shrinks and fades behind it
-    const r = iconEl.getBoundingClientRect();
-    const fly = iconEl.cloneNode(true);
-    fly.classList.add('rb-fly');
-    Object.assign(fly.style, { position: 'fixed', left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', margin: '0', zIndex: '70', pointerEvents: 'none' });
-    document.body.appendChild(fly);
-    iconEl.style.visibility = 'hidden';
-    cardEl?.animate([{ opacity: 1 }, { opacity: 0, transform: 'scale(.72)' }], { duration: 420, easing: 'ease-in', fill: 'forwards' });
-    fly.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.35)', offset: 0.55 }, { transform: 'scale(1.25)' }], { duration: 520, easing: 'ease-out', fill: 'forwards' });
-    // then the whole build stack arrives
-    setTimeout(() => {
+  function beat(cardEl, key) {
+    if (!key) return;
+    cardEl?.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.86)' }], { duration: 340, easing: 'ease-in', fill: 'forwards' });
+    beatTimer = setTimeout(() => {
       buildEl.innerHTML = stackHtml(ctx.build, key);
       buildEl.classList.add('on');
-    }, 480);
-    // and the new icon flies to its socket
-    setTimeout(() => {
       const target = buildEl.querySelector('.slot.incoming') || buildEl.querySelector(`.slot[data-key="${key}"]`);
-      if (!target || !fly.isConnected) { fly.remove(); return; }
-      const a = fly.getBoundingClientRect(), b = target.getBoundingClientRect();
-      const dx = b.left + b.width / 2 - (a.left + a.width / 2), dy = b.top + b.height / 2 - (a.top + a.height / 2);
-      const k = b.width / Math.max(1, a.width / 1.25);
-      const anim = fly.animate([{ transform: 'translate(0,0) scale(1.25)' }, { transform: `translate(${dx}px, ${dy}px) scale(${k})` }], { duration: 640, easing: 'cubic-bezier(.5,0,.2,1)', fill: 'forwards' });
-      anim.onfinish = () => {
-        fly.remove();
+      beatTimer = setTimeout(() => {
+        if (!target) return;
         target.classList.remove('incoming', 'bump');
         target.classList.add('landed');
         const bdg = target.querySelector('b'); if (bdg) bdg.textContent = String(((ctx.build || {})[key] || 0) + 1);
-      };
-    }, 1150);
+      }, 420);
+    }, 300);
   }
 
-  /** The wheel: the winner on a random slice, the others filled with different abilities. */
-  function buildWheel(key, build) {
-    if (!spinEl) return;
+  /** The slot reel: REEL different abilities race past and the strip stops on the rolled one. The overlay must be visible (it is measured). */
+  function spinReel(key, build) {
+    if (!stripEl || !reelEl) return;
     const pool = offerable(build || {}).filter((k) => k !== key && !ABILITIES[k].locked);
     for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
-    winSlice = Math.floor(Math.random() * SLICES);
     const keys = [];
-    for (let i = 0; i < SLICES; i++) keys.push(i === winSlice ? key : (pool.length ? pool[i % pool.length] : key));
-    const step = 360 / SLICES;
-    spinEl.innerHTML = keys.map((k, i) => `<div class="wslice" data-i="${i}" style="--a:${(i * step + step / 2).toFixed(1)}deg"><span>${iconFor(k)}</span></div>`).join('');
-    // the slice colours (Direction 2: a steel chrono dial; it was cheese and tomato), alternating, drawn as one conic gradient
-    const cols = ['#2a3548', '#35405a'];
-    spinEl.style.background = `conic-gradient(${keys.map((_, i) => `${cols[i % 2]} ${i * step}deg ${(i + 1) * step}deg`).join(',')})`;
-    spinEl.style.transform = 'rotate(0deg)';
-    // spin: a few turns, ending with the winner's slice under the pointer at the top (slice centres are clockwise from the top)
-    const end = 360 * 3 - (winSlice * step + step / 2);
-    spinEl.animate([{ transform: 'rotate(0deg)' }, { transform: `rotate(${end}deg)` }], { duration: ROLL.spinS * 1000, easing: 'cubic-bezier(.12,.7,.15,1)', fill: 'forwards' });
+    for (let i = 0; i < REEL; i++) keys.push(pool.length ? pool[i % pool.length] : key);
+    keys.push(key, pool[0] || key);                  // the winner, and one more so the overshoot has something to show below it
+    stripEl.innerHTML = keys.map((k) => `<div class="tj-cell">${iconFor(k)}</div>`).join('');
+    stripEl.getAnimations().forEach((a) => a.cancel());
+    const h = reelEl.getBoundingClientRect().height || 1;
+    const ms = ROLL.spinS * 1000;
+    // fast at once, a long slow-down, and a small kick past the winner and back: the slam of a reel stopping
+    stripEl.animate([{ transform: 'translateY(0)' }, { transform: `translateY(${-REEL * h}px)` }], { duration: ms, easing: 'cubic-bezier(.18,.72,.26,1.06)', fill: 'forwards' });
+    stripEl.animate([{ filter: 'blur(0)' }, { filter: 'blur(2.5px)', offset: 0.12 }, { filter: 'blur(2px)', offset: 0.6 }, { filter: 'blur(0)' }], { duration: ms });
   }
 
   const cardHtml = (k, i) => {
@@ -144,7 +137,7 @@ export function createRollUi() {
     // a small icon, flies to a cream tray and burns in (Elad: "low and small makes no sense, big in the center, lose the burn effect").
     clearTimeout(beatTimer);
     pending = null;
-    beatTimer = setTimeout(() => { const c = choiceEl?.querySelector('.choice-card.chosen'); beat(c, c?.querySelector('.choice-icon'), k); }, 500);
+    beatTimer = setTimeout(() => beat(choiceEl?.querySelector('.choice-card.chosen'), k), 900);
   }
 
   function showChoice(roll) {
@@ -160,7 +153,7 @@ export function createRollUi() {
     ctx = { build, bank, burn };
     pending = null; picked = false; clearTimeout(beatTimer);
     buildEl.classList.remove('on'); buildEl.innerHTML = '';
-    root.querySelector('.roll-result')?.getAnimations().forEach((a) => a.cancel());      // the card is reused: forget last time's shrink
+    tjEl?.getAnimations().forEach((a) => a.cancel());      // reused: forget last time's fade
     root.classList.toggle('over-black', black);
     choiceEl?.classList.remove('after');
     if (roll.choices && !roll.key) {
@@ -172,9 +165,10 @@ export function createRollUi() {
     }
     if (choiceEl) choiceEl.hidden = true;
     fill(roll.key, build, bank);
-    buildWheel(roll.key, build);
+    if (headEl) headEl.textContent = 'TIME DROP';
     root.dataset.phase = roll.phase;               // 'spin'
     root.classList.remove('hidden');
+    spinReel(roll.key, build);                     // after it is shown: the reel is measured
   }
 
   choiceEl?.addEventListener('click', (e) => {
@@ -216,7 +210,8 @@ export function createRollUi() {
       if (roll.phase === 'reveal') {
         clearTimeout(beatTimer); pending = null;
         const k = shownKey;
-        beatTimer = setTimeout(() => { const card = root.querySelector('.roll-result'); beat(card, card?.querySelector('.rr-icon'), k); }, 650);
+        if (headEl) headEl.textContent = dropHead(k);
+        beatTimer = setTimeout(() => beat(tjEl, k), READ_MS);
       }
     }
   }

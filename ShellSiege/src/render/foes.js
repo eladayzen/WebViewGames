@@ -205,7 +205,13 @@ export function createFoes(scene, enemies, _unusedAtlas) {
   const toonRampTex = toonRamp();
   // ONE COLOUR FAMILY PER BREED (2 Dec). The five share one grey-and-rust atlas, and on a dark floor five grey bodies are one grey crowd.
   // The atlas is multiplied by the breed's colour, so who is coming is readable from across the room before the silhouette is.
-  const TINTS = { slayer: 0xdccfff, evilgod: 0xa8ffd0, mechgolem: 0xffa890, elemgolem: 0x9bdcff, fortgolem: 0xffdc8a };
+  // 3 Dec, Elad: the basic troops are "too close to the background ... hard to see them". The Slayer was lavender on lavender-grey steel.
+  // It is now FOOT CLAN RED-ORANGE (no floor in the game is that hue, and red reads as the enemy beside green turtles), pushed brighter,
+  // and it carries a little light of its own (GLOW) so its shade band does not sink into the dark floor either.
+  // The charger was salmon, which beside the new Slayer read as a big Slayer: it is GOLD now, and the Fort Golem (pale yellow) went cool white.
+  const TINTS = { slayer: 0xff6a3d, evilgod: 0xa8ffd0, mechgolem: 0xffd24a, elemgolem: 0x9bdcff, fortgolem: 0xe8eeff };
+  const TINT_K = { slayer: 1.9, evilgod: 2.3 };      // over 1 on purpose: the atlas is dark, and a multiply can only darken
+  const GLOW = { slayer: 0x3a0e06 };
   // HP BARS over every head: a dark back plate and a fill, both camera-facing sprites. The fill is
   // anchored to the plate's left edge through `center` (the sprite pivots on its position), so it
   // shrinks toward the left and no yaw maths is needed.
@@ -217,7 +223,8 @@ export function createFoes(scene, enemies, _unusedAtlas) {
     const breed = enemy.breed || BREEDS[key] || {};
     const height = breed.height ?? ENEMY.height;
     const slots = [];
-    const tint = new THREE.Color(TINTS[key] ?? 0xffffff).multiplyScalar(key === 'evilgod' ? 2.3 : 1.5);      // over 1 on purpose: the atlas is dark, and a multiply can only darken
+    const tint = new THREE.Color(TINTS[key] ?? 0xffffff).multiplyScalar(TINT_K[key] ?? 1.5);
+    const glow = new THREE.Color(GLOW[key] ?? 0x000000);
     for (let i = 0; i < ENEMY.pool; i++) {
       const holder = new THREE.Group();
       const body = cloneSkinned(enemy.scene);
@@ -273,7 +280,7 @@ export function createFoes(scene, enemies, _unusedAtlas) {
       const bar = { back, fill, bw, y: height + 0.5 };
       let hand = null;                                   // the throwing hand, for synced orbs
       body.traverse((o) => { if (o.isBone && /^Hand_R/.test(o.name)) hand = o; });
-      slots.push({ base: tint, bar, holder, body, mat, mats, ink, hand, shadow, mixer, act, baseY, walked: 0, alpha: 1, owner: null });
+      slots.push({ base: tint, glow, bar, holder, body, mat, mats, ink, hand, shadow, mixer, act, baseY, walked: 0, alpha: 1, owner: null });
     }
     pools[key] = slots;
   }
@@ -398,7 +405,8 @@ export function createFoes(scene, enemies, _unusedAtlas) {
     // BEING SUMMONED (core/rooms.js): it materialises -- grows up out of the floor, glowing, while the beam (render/telegraph.js) plays
     const sm = f.summonT > 0 ? 1 - f.summonT / (f.summonDur || 1) : 1;
     const em = 1 - Math.pow(1 - sm, 3), sg = sm < 1 ? (1 - sm) : 0;
-    for (const m of mats) m.emissive.setRGB(Math.max(hk > 0.45 ? 1 : hk * 1.8, sg * 0.95), Math.max(hk > 0.45 ? 0.95 : hk * 0.5, sg * 0.55), Math.max(hk > 0.45 ? 0.9 : hk * 0.4, sg * 0.85));
+    const gl = s.glow;
+    for (const m of mats) m.emissive.setRGB(Math.max(hk > 0.45 ? 1 : hk * 1.8, sg * 0.95, gl.r), Math.max(hk > 0.45 ? 0.95 : hk * 0.5, sg * 0.55, gl.g), Math.max(hk > 0.45 ? 0.9 : hk * 0.4, sg * 0.85, gl.b));
     const sc = 1 + 0.16 * hk;
     holder.scale.set(sc * (0.4 + 0.6 * em), sc * (0.04 + 0.96 * em), sc * (0.4 + 0.6 * em));
     const mode = f.stunT > 0 ? 1 : f.slowT > 0 ? 2 : 0;

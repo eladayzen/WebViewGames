@@ -168,17 +168,21 @@
     <div id="roll-overlay" class="hidden" data-phase="">
       <!-- A FLOW LAYOUT, not stacked layers (Elad, 25 Nov, after phone screenshots showed the sheet drawn over the card): the main
            area takes whatever height is left above Raphael's sheet and sizes its contents from it, so nothing can overlap. -->
+      <!-- THE TIME JUMP (3 Dec; it was a pizza wheel, then a chrono dial -- Elad: "out of the language and out of the theme"):
+           a time-warp tunnel rushes at you while ONE slot-machine window races through abilities and slams on yours, then the
+           card slides out beside it. All of it ui/roll.js + look-d2.css "THE TIME JUMP". -->
+      <div class="tj-warp" aria-hidden="true"><b></b><i></i><i></i><i></i><i></i><i></i><i></i></div>
       <div class="roll-main">
-        <!-- the PIZZA WHEEL: slices of different abilities spin and stop under the pointer (ui/roll.js) -->
-        <div class="roll-wheelbox">
-          <div class="wheel-pointer"></div>
-          <div class="wheel"><div class="wheel-spin"></div><div class="wheel-hub"></div></div>
-        </div>
-        <div class="roll-result">
-          <div class="rr-icon"></div>
-          <div class="rr-label"></div>
-          <div class="rr-blurb"></div>
-          <div class="rr-ribbon"></div>
+        <div class="tj">
+          <h2 class="choice-head tj-head"><span>TIME DROP</span></h2>
+          <div class="tj-row">
+            <div class="tj-reel"><div class="tj-strip"></div><u class="tj-flash"></u></div>
+            <div class="tj-info"><div class="tj-in">
+              <div class="rr-label"></div>
+              <div class="rr-blurb"></div>
+              <div class="rr-ribbon"></div>
+            </div></div>
+          </div>
         </div>
         <!-- every OTHER box is a pick between two: tap a card, or lean and hold (ui/roll.js) -->
         <div id="roll-choice" hidden></div>

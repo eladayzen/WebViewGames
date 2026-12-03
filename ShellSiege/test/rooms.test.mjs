@@ -266,3 +266,27 @@ _t('across 300 seeded rooms, rooms 1-12 of a run never exceed the charger cap, t
     }
   }
 });
+
+// THE THROWER FROM ROOM 2 (3 Dec, Elad: room 1 "super fast, really easy"; then throwers "basically on every room").
+test('LEVEL 1 ROOM 1 IS A SHORT WARM-UP WITH NO THROWERS; EVERY LATER ROOM HOLDS AT LEAST TWO', async () => {
+  const { createRoom } = await import('../src/core/rooms.js');
+  const { roomsIn, LEVELS } = await import('../src/core/breeds.js');
+  let seed = 7; const rng = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const count = (r, k) => r.batches.flat().filter((b) => b === k).length;
+  for (let n = 0; n < 20; n++) {
+    const r1 = createRoom(1, 0, roomsIn(0), rng);
+    assert.equal(count(r1, 'evilgod'), 0);
+    assert.ok(r1.total <= 4, `room 1 holds ${r1.total}`);
+    for (let level = 1; level <= LEVELS.length; level++) {
+      for (let i = level === 1 ? 1 : 0; i < roomsIn(level - 1); i++) {
+        const r = createRoom(level, i, roomsIn(level - 1), rng);
+        const t = count(r, 'evilgod');
+        assert.ok(t >= 2, `level ${level} room ${i + 1}: ${t} throwers`);
+        if (level === 1) assert.ok(t <= 3, `level 1 room ${i + 1}: ${t} throwers`);
+        // spread: never two in one wave while another wave has none
+        const per = r.batches.map((b) => b.filter((k) => k === 'evilgod').length);
+        if (Math.max(...per) > 1) assert.ok(Math.min(...per) >= 1, `throwers bunched: ${per}`);
+      }
+    }
+  }
+});

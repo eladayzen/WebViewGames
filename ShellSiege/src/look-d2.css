@@ -440,3 +440,60 @@ html body .rb-slots .slot.incoming .pips { opacity: 0; }
 #burned .slot svg { width: 100%; height: 100%; color: #fff; }
 #burned .slot::after { content: ''; position: absolute; left: -3px; right: -3px; top: 50%; height: 3px; background: var(--mag); transform: rotate(-38deg); box-shadow: 0 0 4px var(--mag); }
 @keyframes burnedIn { 0% { opacity: 0; transform: translate(-50%, 10px); } 12% { opacity: 1; transform: translate(-50%, 0); } 80% { opacity: 1; } 100% { opacity: 0; } }
+
+/* ---------- THE TIME JUMP (3 Dec): replaces the wheel. A warp tunnel, one slot-machine window, the card slides out beside it ---------- */
+html body #roll-overlay .roll-wheelbox, html body #roll-overlay .roll-result { display: none !important; }
+html body #roll-overlay > .tj-warp { position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; opacity: 0; transition: opacity .5s ease; }
+html body #roll-overlay[data-phase="spin"] > .tj-warp { opacity: 1; transition-duration: .12s; }
+html body #roll-overlay[data-phase="reveal"] > .tj-warp { opacity: .32; }
+/* streaks: thin radial lines that turn and breathe, kept off the centre so the window reads */
+.tj-warp b { position: absolute; left: 50%; top: 50%; width: 220vmax; height: 220vmax; margin: -110vmax 0 0 -110vmax;
+  background: repeating-conic-gradient(from 0deg, transparent 0 6deg, rgba(53,224,255,.45) 6deg 6.5deg, transparent 6.5deg 13deg, rgba(232,0,166,.38) 13deg 13.35deg, transparent 13.35deg 19deg);
+  -webkit-mask: radial-gradient(circle, transparent 6%, #000 30%); mask: radial-gradient(circle, transparent 6%, #000 30%); animation: tjTurn 2.4s linear infinite; }
+@keyframes tjTurn { from { transform: rotate(0deg) scale(1); } 50% { transform: rotate(14deg) scale(1.06); } to { transform: rotate(28deg) scale(1); } }
+/* the tunnel: chamfered frames rushing out of the centre at you, cyan and magenta in turn */
+.tj-warp i { position: absolute; left: 50%; top: 50%; width: 34vh; height: 34vh; margin: -17vh 0 0 -17vh; box-sizing: border-box; border: 3px solid var(--cyan);
+  clip-path: polygon(18% 0, 82% 0, 100% 18%, 100% 82%, 82% 100%, 18% 100%, 0 82%, 0 18%); box-shadow: inset 0 0 18px rgba(53,224,255,.5);
+  opacity: 0; animation: tjRing .9s cubic-bezier(.55,0,1,.45) infinite; }
+.tj-warp i:nth-child(2n+1) { border-color: var(--mag); box-shadow: inset 0 0 18px rgba(232,0,166,.5); }
+.tj-warp i:nth-child(2) { animation-delay: -.15s; } .tj-warp i:nth-child(3) { animation-delay: -.3s; } .tj-warp i:nth-child(4) { animation-delay: -.45s; }
+.tj-warp i:nth-child(5) { animation-delay: -.6s; }  .tj-warp i:nth-child(6) { animation-delay: -.75s; } .tj-warp i:nth-child(7) { animation-delay: -.05s; }
+@keyframes tjRing { 0% { transform: scale(.15) rotate(0deg); opacity: 0; } 20% { opacity: .95; } 100% { transform: scale(5.2) rotate(22deg); opacity: 0; } }
+#roll-overlay[data-phase="reveal"] .tj-warp i { animation-duration: 2.6s; }
+
+/* the scene: the head on top, the window (and, at the reveal, the card) below. Sized from the HEIGHT: a phone is short landscape. */
+html body #roll-overlay .tj { display: flex; flex-direction: column; align-items: center; gap: 2.6vh; }
+#roll-overlay[data-phase="choose"] .tj, #roll-overlay[data-phase="picked"] .tj, #roll-overlay[data-phase="choose"] > .tj-warp, #roll-overlay[data-phase="picked"] > .tj-warp { display: none; }
+html body .tj-head { margin: 0; }
+html body .tj-head > span { min-width: 30vh; text-align: center; }
+html body #roll-overlay[data-phase="reveal"] .tj-head > span { animation: tjHead .45s cubic-bezier(.3,1.6,.5,1); }
+@keyframes tjHead { 0% { transform: scale(.7); filter: brightness(2); } 100% { transform: none; filter: none; } }
+.tj-row { display: flex; align-items: center; justify-content: center; }
+
+/* ONE WINDOW: a chamfered steel frame, cyan inner edge, the top and bottom of the strip falling into shadow */
+.tj-reel { position: relative; flex: none; width: min(50vh, 230px); height: min(50vh, 230px); overflow: hidden; clip-path: var(--chamfer);
+  background: radial-gradient(circle at 50% 42%, #34405a, #141a28 80%); box-shadow: inset 0 0 0 3px var(--ink), inset 0 0 0 8px var(--cyan), inset 0 0 0 11px var(--ink); }
+.tj-reel::after { content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 2;
+  background: linear-gradient(180deg, rgba(8,12,24,.92), transparent 24%, transparent 76%, rgba(8,12,24,.92)), linear-gradient(90deg, var(--yel) 0 2.4%, transparent 2.4% 97.6%, var(--yel) 97.6%) 0 50% / 100% 4px no-repeat; }
+.tj-strip { position: absolute; left: 0; right: 0; top: 0; will-change: transform; }
+.tj-cell { position: relative; width: min(50vh, 230px); height: min(50vh, 230px); box-sizing: border-box; padding: 21%; display: grid; place-items: center; color: #fff; }
+.tj-cell svg { width: 100%; height: 100%; filter: drop-shadow(0 0 8px rgba(53,224,255,.7)); }
+.tj-cell .head-ico { position: relative; width: 100%; height: 100%; border: 3px solid var(--ink); box-sizing: border-box; box-shadow: 0 0 0 3px var(--cyan); }
+.tj-flash { position: absolute; inset: 0; z-index: 3; background: radial-gradient(circle, #fff, rgba(255,255,255,.5) 45%, transparent 75%); opacity: 0; pointer-events: none; text-decoration: none; }
+#roll-overlay[data-phase="reveal"] .tj-flash { animation: tjFlash .55s ease-out; }
+@keyframes tjFlash { 0% { opacity: .95; } 100% { opacity: 0; } }
+#roll-overlay[data-phase="reveal"] .tj-reel { box-shadow: inset 0 0 0 3px var(--ink), inset 0 0 0 8px var(--yel), inset 0 0 0 11px var(--ink); animation: tjSlam .4s cubic-bezier(.3,1.8,.5,1); }
+@keyframes tjSlam { 0% { transform: scale(1.12); } 100% { transform: none; } }
+#roll-overlay[data-phase="reveal"] .tj-cell svg { filter: drop-shadow(0 0 6px #fff) drop-shadow(0 0 16px var(--yel)); }
+
+/* THE CARD: zero wide while the reel runs (so the window sits dead centre in the tunnel), slides out to its right at the reveal */
+.tj-info { flex: none; width: 0; overflow: hidden; transition: width .42s cubic-bezier(.25,1.2,.4,1), margin .42s cubic-bezier(.25,1.2,.4,1); }
+#roll-overlay[data-phase="reveal"] .tj-info { width: min(44vw, 330px); margin-left: 2.4vw; }
+.tj-in { width: min(44vw, 330px); box-sizing: border-box; min-height: min(50vh, 230px); display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 1.6vh;
+  padding: 2.6vh 2.4vw 2.6vh 2.8vw; clip-path: var(--chamfer); background: linear-gradient(180deg, var(--panel-hi), var(--panel-lo)); box-shadow: inset 0 0 0 2px var(--ink), inset 5px 0 0 0 var(--cyan); text-align: left; }
+html body .tj-in .rr-label { margin: 0; font: italic 700 clamp(16px, 7vh, 30px)/1.05 var(--comic); }
+html body .tj-in .rr-blurb { margin: 0; font: 500 clamp(11px, 4.2vh, 17px)/1.3 var(--comic); }
+html body .tj-in .rr-ribbon { position: static; transform: none; margin: 0; padding: .5vh 1.4vw; font-size: clamp(9px, 3vh, 12px); letter-spacing: .18em; color: #fff; }
+/* YOUR BUILD at phone height (844x390): the tag sat on the WEAPONS line and the room pips on its caption */
+html body .rb-card { padding-top: calc(2vh + clamp(22px, 7vh, 34px) + 1.4vh); }
+html body .rb-group i { margin-bottom: calc(1vh + 12px); }

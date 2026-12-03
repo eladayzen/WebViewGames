@@ -143,7 +143,9 @@ export const LEVELS = [
   // and the enemies keep growing (levelMul). Names after the first two are placeholders.
   {
     name: 'Technodrome Break-in', place: 'TECHNODROME', rooms: 5,
-    pools: [['slayer'], ['slayer', 'mechgolem'], ['slayer', 'mechgolem'], ['slayer', 'mechgolem'], ['mechgolem', 'slayer']],
+    // 3 Dec, Elad: the THROWER "really changes stuff", so it is in from room 2 and in almost every room after. Room 1 is Slayers only
+    // and short (rooms.js ROOM.early). The charger comes a room later, so the two new things do not arrive together.
+    pools: [['slayer'], ['slayer', 'evilgod'], ['slayer', 'evilgod', 'mechgolem'], ['slayer', 'evilgod', 'mechgolem'], ['mechgolem', 'slayer', 'evilgod']],
     boss: 'mechgolem',
     looks: [{ theme: 'tech', layout: 'open' }, { theme: 'chrono', layout: 'pillars' }, { theme: 'alert', layout: 'barricade' }, { theme: 'rift', layout: 'ruins' }, { theme: 'core', layout: 'cross' }],
   },
@@ -155,19 +157,19 @@ export const LEVELS = [
   },
   {
     name: 'The Lost Age', place: 'PLACEHOLDER', rooms: 5,
-    pools: [['slayer', 'evilgod'], ['evilgod', 'mechgolem'], ['slayer', 'evilgod', 'mechgolem'], ['evilgod', 'mechgolem', 'elemgolem'], ['mechgolem', 'elemgolem']],
+    pools: [['slayer', 'evilgod'], ['evilgod', 'mechgolem'], ['slayer', 'evilgod', 'mechgolem'], ['evilgod', 'mechgolem', 'elemgolem'], ['evilgod', 'mechgolem', 'elemgolem']],
     boss: 'fortgolem',
     looks: [{ theme: 'sewer', layout: 'open' }, { theme: 'roof', layout: 'ruins' }, { theme: 'warm', layout: 'pillars' }, { theme: 'dusk', layout: 'barricade' }, { theme: 'ember', layout: 'cross' }],
   },
   {
     name: 'Neon Future', place: 'PLACEHOLDER', rooms: 5,
-    pools: [['slayer', 'mechgolem'], ['mechgolem', 'elemgolem'], ['slayer', 'mechgolem', 'elemgolem'], ['evilgod', 'mechgolem', 'elemgolem'], ['mechgolem', 'elemgolem', 'fortgolem']],
+    pools: [['slayer', 'evilgod', 'mechgolem'], ['evilgod', 'mechgolem', 'elemgolem'], ['slayer', 'evilgod', 'mechgolem', 'elemgolem'], ['evilgod', 'mechgolem', 'elemgolem'], ['evilgod', 'mechgolem', 'elemgolem', 'fortgolem']],
     boss: 'fortgolem',
     looks: [{ theme: 'roof', layout: 'open' }, { theme: 'rift', layout: 'pillars' }, { theme: 'tech', layout: 'barricade' }, { theme: 'alert', layout: 'ruins' }, { theme: 'chrono', layout: 'cross' }],
   },
   {
     name: 'The Core', place: 'PLACEHOLDER', rooms: 5,
-    pools: [['slayer', 'evilgod', 'mechgolem'], ['evilgod', 'mechgolem', 'elemgolem'], ['mechgolem', 'elemgolem', 'fortgolem'], ['evilgod', 'elemgolem', 'fortgolem'], ['evilgod', 'mechgolem', 'elemgolem', 'fortgolem']],
+    pools: [['slayer', 'evilgod', 'mechgolem'], ['evilgod', 'mechgolem', 'elemgolem'], ['evilgod', 'mechgolem', 'elemgolem', 'fortgolem'], ['evilgod', 'elemgolem', 'fortgolem'], ['evilgod', 'mechgolem', 'elemgolem', 'fortgolem']],
     boss: 'fortgolem',
     looks: [{ theme: 'chrono', layout: 'open' }, { theme: 'alert', layout: 'barricade' }, { theme: 'rift', layout: 'ruins' }, { theme: 'tech', layout: 'pillars' }, { theme: 'core', layout: 'cross' }],
   },
