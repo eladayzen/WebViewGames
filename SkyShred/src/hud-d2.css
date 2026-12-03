@@ -85,7 +85,7 @@ body.dev .pill-btn { display: block; border: 0; border-radius: 0; background: va
 .xf-col { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: min(3vh, 22px); }
 .xf-row { display: flex; gap: min(1.6vw, 14px); justify-content: center; width: 100%; padding: 0 3vw; }
 .xf-p { position: relative; flex: 0 0 auto; width: min(31vw, 38vh * 1.78); aspect-ratio: 16 / 9; background: var(--steel) center / cover no-repeat; clip-path: polygon(7% 0, 100% 0, 93% 100%, 0 100%); box-shadow: inset 0 0 0 3px var(--ink); opacity: 0; filter: drop-shadow(0 0 0 var(--cyan)); }
-.xf-p.p1 { background-image: url(/ui/tf-1.jpg); } .xf-p.p2 { background-image: url(/ui/tf-2.jpg); } .xf-p.p3 { background-image: url(/ui/tf-3.jpg); display: none; }   /* frame 3 (on the board) is still missing: two panels until it exists, then remove display:none */
+.xf-p.p1 { background-image: url(/ui/tf-1.jpg); } .xf-p.p2 { background-image: url(/ui/tf-2.jpg); } .xf-p.p3 { display: none; }   /* frame 3 (on the board) is still missing: two panels until it exists, then give it url(/ui/tf-3.jpg) and remove display:none */
 .xf-p.p2 { width: min(40vw, 38vh * 1.78 * 1.28); }
 .xf-p.p1 { background-color: #2a3a66; } .xf-p.p2 { background-color: #6a2a78; } .xf-p.p3 { background-color: #1f5f78; }
 #xform.on .p1 { animation: xfP .9s .00s cubic-bezier(.2,.9,.2,1) forwards; } #xform.on .p2 { animation: xfP .9s .16s cubic-bezier(.2,.9,.2,1) forwards; } #xform.on .p3 { animation: xfP .9s .32s cubic-bezier(.2,.9,.2,1) forwards; }
@@ -201,4 +201,47 @@ body.dev .pill-btn { display: block; border: 0; border-radius: 0; background: va
 .no-art .xf-p.p1::after { content: 'WINGS IN'; }
 .no-art .xf-p.p2::after { content: 'BOARD OUT'; }
 /* the title is see-through in this look, so the flight HUD waits until it is gone */
-.no-art body:has(#title:not([hidden])) :is(#hud, #corner-btns, #tmeter) { visibility: hidden; }
+.no-art body:has(#title:not([hidden])) :is(#hud, #tmeter) { visibility: hidden; }
+
+/* PAUSE and X: above every screen (lobby, comic, workshop, pause menu), under only the tuner.  The lobby and the comic get the X alone. */
+#corner-btns { z-index: 7; }
+body:has(#title:not([hidden])) #pause-btn, body:has(#comic:not([hidden])) #pause-btn { display: none; }
+
+/* ---------- the comic page before the run (built like Tube Rush's cut-scene): white page, one ink-framed panel over the frozen opening shot,
+   Tales Donnie slamming in on a purple starburst, a bubble with his name tag ---------- */
+#comic { position: fixed; inset: 0; z-index: 6; display: grid; padding: max(12px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); overflow: hidden; font-family: var(--comic); cursor: pointer; animation: cmIn .3s ease-out; }
+#comic[hidden] { display: none; }
+#comic.out { animation: cmOut .25s ease-in forwards; }
+body:has(#comic:not([hidden])) #hud { visibility: hidden; }
+.cm-panel { position: relative; overflow: hidden; box-shadow: inset 0 0 0 6px var(--ink), 0 0 0 100vmax #fff; transform: rotate(-.5deg); }
+.cm-panel::before { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, rgba(102,45,145,.55), rgba(232,0,166,.18) 45%, rgba(11,15,26,.1)); }
+.cm-dots { position: absolute; inset: 0; background: radial-gradient(circle, rgba(11,15,26,.4) 1.2px, transparent 1.7px) 0 0 / 7px 7px; mix-blend-mode: multiply; }
+.cm-speed { position: absolute; inset: -40%; background: repeating-conic-gradient(from 0deg at 30% 60%, rgba(255,255,255,.5) 0 .6deg, transparent .6deg 6deg); -webkit-mask: radial-gradient(circle at 30% 60%, transparent 18%, #000 50%); mask: radial-gradient(circle at 30% 60%, transparent 18%, #000 50%); opacity: .45; }
+.cm-burst { position: absolute; left: 2vw; bottom: 2vh; width: min(92vh, 560px); aspect-ratio: 1; background: radial-gradient(#d6b8ff, #8a4fe0 68%); clip-path: polygon(50% 0,57% 30%,79% 9%,70% 37%,98% 28%,76% 49%,100% 62%,71% 63%,84% 91%,59% 72%,50% 100%,41% 72%,16% 91%,29% 63%,0 62%,24% 49%,2% 28%,30% 37%,21% 9%,43% 30%); animation: cmBurst .5s .05s cubic-bezier(.2,1.5,.35,1) both; }
+.cm-char { position: absolute; left: 6vw; bottom: -3vh; height: min(96vh, 720px); width: auto; filter: drop-shadow(5px 0 0 var(--ink)) drop-shadow(-5px 0 0 var(--ink)) drop-shadow(0 5px 0 var(--ink)) drop-shadow(10px 12px 0 rgba(0,0,0,.35)); animation: cmSlam .5s .1s cubic-bezier(.2,1.5,.35,1) both; }
+.cm-cap { position: absolute; left: 6px; top: 6px; padding: 1.1vh 1.8vw; background: var(--yel); color: var(--ink); font: 700 clamp(10px, 3.4vh, 16px)/1.2 var(--comic); letter-spacing: .1em; box-shadow: inset 0 0 0 3px var(--ink); }
+.cm-say { position: absolute; right: 4vw; top: max(16vh, 64px); max-width: min(44vw, 440px); background: #fff; color: var(--ink); border: 5px solid var(--ink); border-radius: 46px / 38px; padding: 2.4vh 2.4vw 2vh; box-shadow: 8px 8px 0 rgba(0,0,0,.55); animation: cmBub .3s .45s cubic-bezier(.2,1.6,.35,1) both; }
+.cm-say b { position: absolute; top: -20px; left: 22px; padding: 2px 12px; background: #8a4fe0; color: #fff; border: 3px solid var(--ink); transform: rotate(-4deg) skewX(-8deg); font: italic 700 clamp(13px, 4vh, 20px) var(--comic); letter-spacing: .08em; }
+.cm-say p { margin: 0; font: italic 700 clamp(15px, 5.6vh, 28px)/1.12 var(--comic); text-transform: uppercase; }
+.cm-say::after { content: ''; position: absolute; left: 14%; bottom: -30px; border: 16px solid transparent; border-top: 30px solid var(--ink); transform: skewX(-38deg); }
+.cm-skip { position: absolute; right: 16px; bottom: 12px; font: italic 700 clamp(12px, 3.6vh, 18px) var(--comic); color: #fff; -webkit-text-stroke: 1px var(--ink); paint-order: stroke fill; animation: bob .8s infinite alternate ease-in-out; }
+@keyframes cmIn { from { opacity: 0; } }
+@keyframes cmOut { to { opacity: 0; transform: scale(.97); } }
+@keyframes cmBurst { from { transform: scale(.3) rotate(-30deg); opacity: 0; } }
+@keyframes cmSlam { from { transform: translateX(-40vw) rotate(-8deg) scale(1.15); opacity: 0; } }
+@keyframes cmBub { from { transform: scale(.4); opacity: 0; } }
+
+/* ---------- SETTINGS (gear, left of pause): music and sound fx switches ---------- */
+#setpop { position: fixed; inset: 0; z-index: 7; display: grid; place-items: center; background: rgba(11,15,26,.72); font-family: var(--comic); }
+#setpop[hidden] { display: none; }
+#setpop .sp { display: grid; gap: 12px; min-width: min(70vw, 340px); padding: 22px 26px 20px; background: var(--steel); clip-path: var(--chamfer); box-shadow: inset 0 0 0 3px var(--cyan); }
+#setpop h2 { margin: 0 0 4px; font: italic 700 clamp(20px, 7vh, 32px) var(--comic); letter-spacing: .08em; color: #fff; text-shadow: -3px 2px 0 var(--mag), 3px -2px 0 var(--cyan); text-align: center; }
+.sp-t { display: flex; justify-content: space-between; align-items: center; gap: 18px; padding: 12px 18px; border: 0; color: #fff; background: var(--steel-2); clip-path: var(--chamfer); box-shadow: inset 0 0 0 2px var(--ink); font: italic 700 clamp(14px, 5vh, 20px) var(--comic); letter-spacing: .12em; cursor: pointer; }
+.sp-t em { font-style: normal; min-width: 3.4em; padding: 2px 10px; text-align: center; background: var(--dim); clip-path: var(--cham6); }
+.sp-t.on em { background: var(--yel); color: var(--ink); }
+.sp-go { padding: 12px; border: 0; color: #fff; background: var(--org, #f15a24); clip-path: var(--chamfer); box-shadow: inset 0 0 0 3px var(--ink); font: italic 700 clamp(15px, 5vh, 22px) var(--comic); letter-spacing: .14em; cursor: pointer; }
+.sp-row { display: grid; grid-template-columns: minmax(0, 1.1fr) 1fr; align-items: center; gap: 14px; }
+.sp-vol { -webkit-appearance: none; appearance: none; width: min(34vw, 220px); height: 14px; margin: 0; background: linear-gradient(90deg, var(--cyan) var(--v, 50%), var(--ink) var(--v, 50%)); border: 2px solid var(--ink); cursor: pointer; }
+.sp-vol:disabled { opacity: .35; }
+.sp-vol::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; background: var(--yel); border: 3px solid var(--ink); clip-path: polygon(30% 0,100% 0,70% 100%,0 100%); }
+.sp-vol::-moz-range-thumb { width: 22px; height: 22px; background: var(--yel); border: 3px solid var(--ink); border-radius: 0; }

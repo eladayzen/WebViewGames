@@ -11,7 +11,7 @@ import { Combat, GUN } from './combat.js';
 import { EnemyFire } from './enemy.js';
 import { Input } from './input.js';
 import { initTuner } from './tuner.js';
-import { sfx, beds, setSound, soundOn, unlock, probe as audioProbe } from './audio.js';
+import { sfx, beds, roadBed, chase, music, setSfx, sfxOn, setMusic, musicOn, setVol, vol, unlock, probe as audioProbe } from './audio.js';
 import { SK, loadRoadModels } from './skate.js';
 import { OPT, clamp, lerp, damp, smoothstep, easeInOut, mulberry32 } from './util.js';
 
@@ -23,7 +23,7 @@ OPT.lr = MODE === 'lr'; OPT.test = Q.get('test') === 'skate'; OPT.env = Q.get('e
 const CITY = OPT.env === 'city';
 // The licensed Tales art (public/ui) never ships, so a build shows the no-art look: the live city behind the title, an original emblem in the
 // portrait, drawn transformation panels.  ?noart=1 shows it in dev; ?art=1 forces the art look.
-document.documentElement.classList.toggle('no-art', (import.meta.env.PROD || Q.has('noart')) && !Q.has('art'));
+document.documentElement.classList.toggle('no-art', Q.has('noart'));      // since 3 Dec 2026 the Tales art ships (Elad: Paramount clearance, partner demos); ?noart=1 shows the drawn fallback
 if (CITY) { SK.SPEED = 52; SK.DIVE = 96; }
 const $ = (id) => document.getElementById(id);
 
@@ -208,6 +208,7 @@ function startGlide() {
 // THE JUMP OFF THE TOWER (start of every leg in the city): a run-up across the roof, a leap off the edge with a forward roll, wings snap out a beat later.
 const LEAP_RUN = 1.0, LEAP_BACK = 16;
 function startLeap() {
+  music(G.legIdx);       // every leg starts with this jump: its own track (the lobby has another)
   G.hold = false; G.autoJump = 0; $('title').hidden = true;
   G.leap = { t: 0, x: G.pos.x, y: G.pos.y, z: G.pos.z, h: G.leg.hdgAt(0) }; rider.setMode('run');
   updateLeap(0);
@@ -279,7 +280,7 @@ function transformCut() {
 }
 function skateHit(it, chained) {
   if (it.kind === 'car') {           // the road run: a car costs energy and speed
-    sfx.hurt();
+    chase.crash(clamp((it.lat - G.lat) / 6, -1, 1));
     G.energy = Math.max(0, (G.energy || 0) - Math.round(18 * Math.pow(0.7, G.up.armor))); G.skCombo = 0; G.skBoost = Math.min(G.skBoost, 0) - 9; G.shake = Math.max(G.shake, 0.9); G.hurtT = 0.7; G.energyPulse = -1;
     award(0, it.g.position.clone().add(new THREE.Vector3(0, 3, 0)), 'CRASH  -18 ENERGY'); combat.particles.burst(it.g.position, 40, 22, [1, 0.6, 0.25], 0.6, 2.2); return;
   }
@@ -292,7 +293,7 @@ function skateHit(it, chained) {
     award(0, it.g.position.clone().add(new THREE.Vector3(0, 2.5, 0)), 'BUMP - COMBO LOST'); combat.particles.burst(it.g.position, 22, 16, [1, 0.3, 0.25], 0.5, 1.6);
     if (SK.HURT) hurt(9);
   } else if (it.kind === 'stuff') {
-    sfx.smash(); G.skCombo++; const pts = Math.round(it.pts * (1 + Math.min(G.skCombo, 24) * 0.1)), c = it.col;
+    if (it.biker) chase.wreck(clamp((it.lat - G.lat) / 6, -1, 1)); else sfx.smash(); G.skCombo++; const pts = Math.round(it.pts * (1 + Math.min(G.skCombo, 24) * 0.1)), c = it.col;
     award(pts, it.g.position.clone().add(new THREE.Vector3(0, 2.5, 0)), (chained ? 'CHAIN +' : 'SMASH +') + pts + (G.skCombo > 3 ? ' x' + G.skCombo : ''));
     combat.particles.burst(it.g.position, it.big ? 70 : 44, it.big ? 30 : 22, [((c >> 16) & 255) / 255, ((c >> 8) & 255) / 255, (c & 255) / 255], 0.6, 2.4); combat.particles.burst(it.g.position, 18, 12, [1, 0.95, 0.7], 0.4, 3);
     G.shake = Math.max(G.shake, it.big ? 0.8 : 0.45); G.fovKick = Math.max(G.fovKick, chained ? 3 : 6); G.skBoost = Math.min(10, G.skBoost + 1);
@@ -469,7 +470,7 @@ function updateGlide(dt, lean) {
       if (!SKT.spin && (K.s0 - G.s) < G.v * 0.6) { SKT.spin = true; rider.startFlip(0.58); G.fovKick = Math.max(G.fovKick, 8); }      // a forward somersault through the last half second: the gear transforms mid-flip, he lands upright
       if (!SKT.flip && (K.s0 - G.s) < G.v * 0.28) { SKT.flip = true; rider.setMode('skate'); G.fovKick = Math.max(G.fovKick, 6); }       // the gear transforms as the deck rushes up
       if (G.s >= K.s0) {            // TOUCHDOWN
-        SKT.state = 'ride'; SKT.t = 0; SKT.dyds = 0; if (!SKT.flip) { SKT.flip = true; rider.setMode('skate'); }
+        SKT.state = 'ride'; SKT.t = 0; SKT.dyds = 0; chase.start(); if (!SKT.flip) { SKT.flip = true; rider.setMode('skate'); }
         G.shake = Math.max(G.shake, 1.1); G.fovKick = Math.max(G.fovKick, 12); G.hitStop = 0.09; banner('SKATE!', '#ff8be8');
         for (const c of [[0.35, 0.9, 1], [1, 0.8, 0.3]]) combat.particles.burst(new THREE.Vector3(G.pos.x, deckY - 0.6, G.pos.z), 40, 22, c, 0.5, 2.2);
       }
@@ -507,6 +508,16 @@ function updateGlide(dt, lean) {
   G.skK = damp(G.skK || 0, SKT && SKT.state !== 'out' ? 1 : 0, SKT && SKT.state === 'in' ? 5 : 2.2, dt); G.world.tubeK = 1 - G.skK;
   if (G.world.skate) { _bag.copy(rider.root.position); _bag.y += 1.2; _bag.x -= Math.sin(G.hdg) * 0.4; _bag.z += Math.cos(G.hdg) * 0.4;
     G.world.skate.update(dt, G.s, G.lat, !!SKT && SKT.state === 'ride', skateHit, () => { rider.playMelee(); }, _bag, () => { G.scrap = (G.scrap || 0) + 1; G.scrapPulse = 1; sfx.pickup(); }); }
+  // THE CAR CHASE sound: Doppler whooshes as he overtakes cars and racers (panned to their side), truck horns when he is in their lane, tyre squeal on hard swerves
+  { const ride = !!SKT && SKT.state === 'ride' && !G.paused, sw = clamp(Math.abs(G.latV) / 30, 0, 1); roadBed(ride, G.v, sw);
+    if (ride && G.world.skate) {
+      for (const it of G.world.skate.items) { if (!it.alive || (it.kind !== 'car' && !(it.kind === 'stuff' && it.v))) continue;
+        const ds = it.s - G.s, dl = it.lat - G.lat, pan = clamp(dl / 8, -1, 1);
+        if (!it.passed && ds < 0.5 && ds > -4 && Math.abs(dl) < 14) { it.passed = true; chase.pass(pan, clamp(1 - (Math.abs(dl) - (it.hw || 1.5)) / 6, 0, 1), it.kind === 'car' && it.hw >= 2); }
+        if (it.kind === 'car' && it.hw >= 2 && !it.honked && ds > 6 && ds < 24 && Math.abs(dl) < it.hw + 1) { it.honked = true; chase.horn(pan * 0.6); } }
+      if (Math.abs(G.latV) > 22 && Math.sign(G.latV) !== Math.sign(G.prevLatV || 0) ) chase.screech(clamp(G.latV / 30, -1, 1));
+      if (Math.abs(G.latV) > 22) G.prevLatV = G.latV; else if (Math.abs(G.latV) < 6) G.prevLatV = 0;
+    } }
   if (dt > 0) { _w.set((G.pos.x - G.pp.x) / dt, (G.pos.y - G.pp.y) / dt, (G.pos.z - G.pp.z) / dt); G.vel.lerp(_w, 1 - Math.exp(-dt * 14)); }
   // skim points
   const sk = clamp((T.skimH - G.h) / (T.skimH - 2), 0, 1);
@@ -874,8 +885,17 @@ const setSteer = (v) => { G.steer = v; try { localStorage.setItem('skyshred.stee
 for (const b of document.querySelectorAll('[data-steer]')) b.addEventListener('click', () => setSteer(b.dataset.steer)); setSteer(G.steer);
 const setSensor = (v) => { input.setSensor(v); for (const b of document.querySelectorAll('[data-sensor]')) b.classList.toggle('on', b.dataset.sensor === input.sensor); };
 const tuner = initTuner(input, $);
-const paintSound = () => { $('set-sound').textContent = 'SOUND: ' + (soundOn() ? 'ON' : 'OFF'); $('set-sound').classList.toggle('on', soundOn()); };
-$('set-sound').addEventListener('click', () => { setSound(!soundOn()); unlock(); paintSound(); }); paintSound();
+// SETTINGS (the gear left of pause): MUSIC on/off, SOUND FX on/off.  Opening it mid-run pauses the game; DONE resumes only if it paused it.
+const paintSet = () => { for (const [id, on, k] of [['set-music', musicOn(), 'music'], ['set-sfx', sfxOn(), 'sfx']]) { const b = $(id); b.classList.toggle('on', on); b.querySelector('em').textContent = on ? 'ON' : 'OFF'; const r = $('vol-' + k); r.value = Math.round(vol(k) * 100); r.disabled = !on; r.style.setProperty('--v', r.value + '%'); } };
+for (const k of ['music', 'sfx']) $('vol-' + k).addEventListener('input', (e) => { setVol(k, e.target.value / 100); unlock(); e.target.style.setProperty('--v', e.target.value + '%'); if (k === 'sfx') sfx.pickup(); });
+let setPaused = false;
+const openSet = () => { setPaused = !G.paused && !G.hold && G.phase !== 'title' && G.phase !== 'loading'; if (setPaused) G.paused = true; paintSet(); $('setpop').hidden = false; };
+const closeSet = () => { $('setpop').hidden = true; if (setPaused) { G.paused = false; setPaused = false; } };
+$('set-btn').addEventListener('click', () => ($('setpop').hidden ? openSet() : closeSet()));
+$('setpop-close').addEventListener('click', closeSet);
+$('set-music').addEventListener('click', () => { setMusic(!musicOn()); unlock(); paintSet(); });
+$('set-sfx').addEventListener('click', () => { setSfx(!sfxOn()); unlock(); paintSet(); });
+paintSet();
 document.addEventListener('click', (e) => { if (e.target.closest('button')) sfx.click(); });
 unlock();      // the host may allow audio without a touch (board players never tap); otherwise the first touch / key starts it
 for (const b of document.querySelectorAll('[data-sensor]')) b.addEventListener('click', () => { setSensor(b.dataset.sensor); tuner.paint(); }); setSensor(input.sensor);
@@ -944,14 +964,21 @@ async function boot() {
   await rider.load('/models/raphael.glb', '/models/clips.json', '/models/clips_run.json', '/models/attacks.json');
   if (CITY) { rider.heroLook(1.6); await loadRoadModels(); }
   if (OPEN) startOpen(); else { startLeg(G.legIdx); if (!G.hold) G.phase = 'title'; }
-  window.__game = { G, rider, combat, T, input, startLeg, audioProbe, get leg() { return G.leg; }, camera, scene, renderer, startGlide, handover, nextLeg, enemy, startLoop, setAuto, setMode, ow, startDrop };
-  const begin = () => { if (G.hold) { G.hold = false; $('title').hidden = true; if (CITY) startLeap(); else banner('LEAN TO STEER', '#9fe8ff'); return; } if (G.phase !== 'title') return; $('title').hidden = true; if (G.open) { G.phase = 'open'; banner('LEAN LEFT / RIGHT TO STEER', '#9fe8ff'); return; } G.phase = 'run'; G.runT = 0; banner('RUN!', '#9fe8ff'); };
+  window.__game = { G, rider, combat, T, input, startLeg, audioProbe, sfx, chase, setMusic, get leg() { return G.leg; }, camera, scene, renderer, startGlide, handover, nextLeg, enemy, startLoop, setAuto, setMode, ow, startDrop };
+  // ONE COMIC FRAME before the first run: over the frozen opening shot, 3.5 s or tap / lean to jump.  Only once per session (legs 2+ jump on their own).
+  let comicSeen = !CITY || Q.has('nocomic') || Q.get('start') === '1' || Q.has('s');
+  const comic = () => {
+    comicSeen = true; $('title').hidden = true; const el = $('comic'); el.hidden = false; sfx.click();
+    let done = false; const end = () => { if (done) return; done = true; G.comicEnd = null; el.classList.add('out'); setTimeout(() => { el.hidden = true; el.classList.remove('out'); }, 250); begin(); };
+    G.comicEnd = end; input.consumePress(); setTimeout(end, 4500); el.onclick = end;
+  };
+  const begin = () => { if (G.comicEnd) return; if (!comicSeen && (G.hold || G.phase === 'title')) return comic(); if (G.hold) { G.hold = false; $('title').hidden = true; if (CITY) startLeap(); else banner('LEAN TO STEER', '#9fe8ff'); return; } if (G.phase !== 'title') return; $('title').hidden = true; if (G.open) { G.phase = 'open'; banner('LEAN LEFT / RIGHT TO STEER', '#9fe8ff'); return; } G.phase = 'run'; G.runT = 0; banner('RUN!', '#9fe8ff'); };
   window.__begin = begin;
   $('go').addEventListener('click', begin);
   if (Q.get('start') === '1' || G.auto) begin();
   // dev: jump straight into the glide at a given distance (?s=300)
   if (Q.get('s') && !OPEN) { begin(); if (!FLY_START) startGlide(); G.s = Number(Q.get('s')); }
-  const tick = () => { if ((G.phase === 'title' || G.hold) && input.consumePress()) begin(); setTimeout(tick, 50); };
+  const tick = () => { if (G.comicEnd) { if (input.consumePress()) G.comicEnd(); } else if ((G.phase === 'title' || G.hold) && input.consumePress()) begin(); setTimeout(tick, 50); };
   tick();
   requestAnimationFrame(frame);
 }

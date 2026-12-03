@@ -3,9 +3,7 @@ import fs from 'node:fs';
 import { CLIPS_USED } from './src/clipset.js';
 
 // GoBalance contract: base '/', normal multi-file ES-module output (GOBALANCE_SDK.md).
-// Tales / Viacom art (Donnie head, key art, title art, transformation panels) lives in public/ui for local use ONLY. A build never ships it:
-// this plugin removes dist/ui at the end of every build, and tools/verify-dist.mjs (run by `npm run build`) fails if any image or ui folder is left.
-const stripInternalArt = { name: 'strip-internal-art', apply: 'build', closeBundle() { fs.rmSync('dist/ui', { recursive: true, force: true }); fs.rmSync('dist/env', { recursive: true, force: true }); } };
+// Tales art in public/ui ships with the build since 3 Dec 2026 (Elad: Paramount clearance, partner demos); tools/verify-dist.mjs checks it is all there.
 
 // Ship only the animation clips the game plays (src/clipset.js): the source files keep every clip.  Clip data is copied unchanged.
 const pruneClips = { name: 'prune-clips', apply: 'build', closeBundle() {
@@ -18,7 +16,7 @@ const pruneClips = { name: 'prune-clips', apply: 'build', closeBundle() {
 } };
 
 export default defineConfig({
-  plugins: [stripInternalArt, pruneClips],
+  plugins: [pruneClips],
   base: '/',
   server: { host: '127.0.0.1', port: 8141 },
   preview: { host: '127.0.0.1', port: 8141 },

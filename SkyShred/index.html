@@ -53,7 +53,12 @@
     </div>
     <div id="comm"><i class="face"></i><div><b>DONNIE // COMM</b><span id="comm-t">Wings are out. Dimension Y, here we go.</span></div></div>
   </div>
+  <div id="setpop" hidden><div class="sp"><h2>SETTINGS</h2>
+    <div class="sp-row"><button id="set-music" class="sp-t"><b>MUSIC</b><em></em></button><input id="vol-music" class="sp-vol" type="range" min="0" max="100" step="5" aria-label="Music volume"></div>
+    <div class="sp-row"><button id="set-sfx" class="sp-t"><b>SOUND FX</b><em></em></button><input id="vol-sfx" class="sp-vol" type="range" min="0" max="100" step="5" aria-label="Sound effects volume"></div>
+    <button id="setpop-close" class="sp-go">DONE</button></div></div>
   <div id="corner-btns">
+    <button id="set-btn" class="round-btn" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M10.3 2h3.4l.5 2.6 1.7.7 2.2-1.5 2.4 2.4-1.5 2.2.7 1.7 2.6.5v3.4l-2.6.5-.7 1.7 1.5 2.2-2.4 2.4-2.2-1.5-1.7.7-.5 2.6h-3.4l-.5-2.6-1.7-.7-2.2 1.5-2.4-2.4 1.5-2.2-.7-1.7L2 13.7v-3.4l2.6-.5.7-1.7-1.5-2.2 2.4-2.4 2.2 1.5 1.7-.7z" fill-rule="evenodd"/><circle cx="12" cy="12" r="3.4" fill="var(--steel)"/></svg></button>
     <button id="pause-btn" class="round-btn" aria-label="Pause"><svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/></svg></button>
     <button id="gb-back" class="round-btn" aria-label="Exit" onclick="(window.__gbBack || function(){ if(window.Unity) window.Unity.call('nav:back'); })()"><svg viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" fill="none" stroke-width="3" stroke-linecap="round"/></svg></button>
     <button id="mode-btn" class="pill-btn" aria-label="Altitude test mode">ALT: PATH</button>
@@ -64,6 +69,16 @@
     <div class="xf-col"><div class="xf-row"><i class="xf-p p1"></i><i class="xf-p p2"></i><i class="xf-p p3"></i></div>
     <div class="xf-title"><small>DIMENSION Y // TRANSFORM</small><b>SKATE MODE</b></div></div>
     <div class="xf-flash"></div>
+  </div>
+  <div id="comic" hidden aria-label="Story">
+    <div class="cm-panel">
+      <div class="cm-dots"></div><div class="cm-speed"></div>
+      <span class="cm-burst"></span>
+      <img class="cm-char" src="/ui/comic-donnie.webp" alt="">
+      <div class="cm-cap">DIMENSION Y &middot; THE TALLEST TOWER IN TOWN</div>
+      <div class="cm-say"><b>DONNIE</b><p>The Foot Clan's whole regime is up there. Wings checked... here goes nothing!</p></div>
+      <small class="cm-skip">TAP / LEAN &#9654;</small>
+    </div>
   </div>
   <div id="shop" hidden><div class="shop-in"><small>ROOFTOP WORKSHOP</small><h2>BUILD ONE UPGRADE</h2><div id="shop-cards"></div><p>LEAN to choose &nbsp;·&nbsp; HOLD to assemble &nbsp;·&nbsp; or tap</p></div></div>
   <div id="flash"></div>
@@ -92,7 +107,7 @@
     </div>
     <div id="tune-knobs" class="tn-r"><div class="tk tk-ma"><div class="tk-h"><b>BOARD MAX ANGLE (app)</b><em id="ma-v">—</em></div><div class="tk-c"><button id="ma-dn">−</button><span id="ma-msg">this game only, until it closes</span><button id="ma-up">+</button></div><div class="tn-b"><button id="ma-measure">MEASURE 45°</button><button id="ma-def">APP DEFAULT</button><button id="ma-all">SET FOR ALL GAMES</button></div></div></div>
   </div></div>
-  <div id="pause-overlay" hidden><div class="pz"><h2>PAUSED</h2><button id="resume-btn">RESUME</button><div id="settings"><small>STEERING FEEL (city, changes at once)</small><span class="row3"><button data-steer="rate">RATE</button><button data-steer="direct">DIRECT</button><button data-steer="snappy">SNAPPY</button></span><small>PLAYING WITH (no board? lay the phone flat, screen up)</small><span class="row3"><button data-sensor="board">BOARD</button><button data-sensor="phone">PHONE</button></span><span class="row3"><button id="tune-open">TUNE CONTROLS…</button><button id="set-sound">SOUND: ON</button></span><small>CONTROLS (restarts the game)</small><button id="set-lr">LEAN LEFT / RIGHT</button><button id="set-pitch">LEAN + UP / DOWN</button></div></div></div>
+  <div id="pause-overlay" hidden><div class="pz"><h2>PAUSED</h2><button id="resume-btn">RESUME</button><div id="settings"><small>STEERING FEEL (city, changes at once)</small><span class="row3"><button data-steer="rate">RATE</button><button data-steer="direct">DIRECT</button><button data-steer="snappy">SNAPPY</button></span><small>PLAYING WITH (no board? lay the phone flat, screen up)</small><span class="row3"><button data-sensor="board">BOARD</button><button data-sensor="phone">PHONE</button></span><button id="tune-open">TUNE CONTROLS…</button><small>CONTROLS (restarts the game)</small><button id="set-lr">LEAN LEFT / RIGHT</button><button id="set-pitch">LEAN + UP / DOWN</button></div></div></div>
   <script type="module" src="/src/main.js"></script>
 </body>
 </html>
