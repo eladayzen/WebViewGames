@@ -23,6 +23,12 @@ const $ = (id) => document.getElementById(id);
 // Elad 2026-11-24: after the two trainings the goal is POINTS, not metres — distance plus
 // everything else you score (pizza, kicks, cuts, combos). Set from a measured blind ride
 // (tools/drive.mjs --script=scorerate) a little under what it makes over the old distance.
+// Elad 2026-12-03: CITY "a bit too difficult", NIGHT CITY "way too difficult", and the ones
+// after. Measured (drive.mjs --script=scorerate, blind 40 s rides): the old goals asked for
+// 1,100-1,600 m against the sewers' ~500 m, and difficulty() ramps with distance, so they
+// also got faster and denser the whole way. Now each goal is ~700 m of a blind ride, the
+// night and Dimension X get the steady extra Foot stream (more to score), and `ease`
+// scales the distance ramp (speed + hazard density) down for the later levels.
 export const LEVELS = [
   { key: 'home', n: 1, title: 'GET HOME', world: 'sewers', open: false, deck: 'nofoes', scene: 'intro', goal: { type: 'dist', n: 600 }, pickups: [],
     routes: { kinds: ['rise'], every: 220 },   // up only: the pipe climbs
@@ -30,19 +36,19 @@ export const LEVELS = [
   { key: 'dojo', n: 2, title: 'TRAINING', world: 'dojo', open: false, deck: 'dojo', goal: { type: 'ko', n: 12 }, pickups: [],
     routes: { kinds: ['y', 'rise', 'drop'], every: 260 },   // a split, a climb, a drop — wood all the way round, all the way (Elad 2026-11-23)
     say: "Let's get you trained. Knock down the dummies!" },
-  { key: 'sewers', n: 3, title: 'SEWERS', world: 'sewers', open: false, deck: 'normal', goal: { type: 'pts', n: 7500 }, unlock: 'shield', pickups: ['shield'],
+  { key: 'sewers', n: 3, title: 'SEWERS', world: 'sewers_vault', open: false, deck: 'normal', goal: { type: 'pts', n: 7500 }, unlock: 'shield', pickups: ['shield'],
     routes: { kinds: ['rise', 'y', 'drop'], every: 300 },   // every route kind
     say: "You're ready. Go fight them!" },
-  { key: 'city', n: 4, title: 'CITY', open: true, deck: 'city', foeEvery: 38, goal: { type: 'pts', n: 15000 }, unlock: 'sai',   // Elad 2026-11-25: too hard — an extra Foot group every 38 m = more points to earn
+  { key: 'city', n: 4, title: 'CITY', open: true, deck: 'city', foeEvery: 38, ease: 0.7, goal: { type: 'pts', n: 9000 }, unlock: 'sai',   // Elad 2026-11-25: too hard — an extra Foot group every 38 m = more points to earn
     pickups: ['shield', 'sai'],
     say: 'They ran up to the street! Take these stars!' },
   // Elad 2026-11-23: the city again at twilight, Donnie's gear (backpack: glider +
   // saw arms), and a portal at the end — then inside the portal, then Dimension X
-  { key: 'night', n: 5, title: 'NIGHT CITY', open: true, night: true, scene: 'gear', deck: 'city', goal: { type: 'pts', n: 12000 }, unlock: 'glider', gear: true, portal: true,
+  { key: 'night', n: 5, title: 'NIGHT CITY', open: true, night: true, scene: 'gear', deck: 'city', foeEvery: 38, ease: 0.55, goal: { type: 'pts', n: 8500 }, unlock: 'glider', gear: true, portal: true,
     pickups: ['shield', 'sai', 'glider'], say: 'New gear in your backpack! Glide right over them!' },
-  { key: 'portal', n: 6, title: 'THE PORTAL', world: 'portal', open: false, deck: 'nofoes', speed: 1.45, goal: { type: 'pts', n: 12000 }, gear: true, gearGap: 220,
+  { key: 'portal', n: 6, title: 'THE PORTAL', world: 'portal', open: false, deck: 'nofoes', speed: 1.45, ease: 0.7, goal: { type: 'pts', n: 11000 }, gear: true, gearGap: 220,
     pickups: ['glider', 'shield'], routes: { kinds: ['drop', 'rise'], every: 230 }, say: 'Whoa, a portal! Hold on tight, Mikey!' },
-  { key: 'dimx', n: 7, title: 'DIMENSION X', world: 'dimx', open: true, theme: 'dimx', deck: 'alien', goal: { type: 'pts', n: 16000 }, gear: true, unlock: 'saws',
+  { key: 'dimx', n: 7, title: 'DIMENSION X', world: 'dimx', open: true, theme: 'dimx', deck: 'alien', foeEvery: 45, ease: 0.6, goal: { type: 'pts', n: 9500 }, gear: true, unlock: 'saws',
     pickups: ['shield', 'sai', 'glider', 'saws'], routes: { kinds: ['y', 'rise', 'drop'], every: 300 }, say: 'Dimension X! I upgraded your pack: SAW ARMS!' },
 ];
 

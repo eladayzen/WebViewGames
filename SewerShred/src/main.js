@@ -185,7 +185,7 @@ const C_SLIME = new THREE.Color(0.45, 1.0, 0.3), C_SPARK = new THREE.Color(1.0, 
   C_SEWAGE = new THREE.Color(0.72, 0.9, 1.0), C_SCUM = new THREE.Color(1.0, 1.0, 1.0),
   C_KICK = new THREE.Color(1.0, 0.8, 0.35), C_FOOT = new THREE.Color(0.75, 0.35, 1.0);
 
-function difficulty() { return THREE.MathUtils.clamp(player.s / RAMP_DIST, 0, 1); }
+function difficulty() { return THREE.MathUtils.clamp(player.s / RAMP_DIST, 0, 1) * (LEVELS[G.level].ease ?? 1); }
 
 const _foeCol = new THREE.Color();
 const C_JFOAM = new THREE.Color(0.8, 0.92, 1.0), C_JSPRAY = new THREE.Color(0.45, 0.6, 0.7);   // look test: light splash
@@ -623,7 +623,10 @@ window.addEventListener('keydown', (e) => {
 // ── pause / mute ─────────────────────────────────────────────────────────────
 G.paused = false;
 function setPaused(p) {
-  if (p && !(G.state === 'play' || G.state === 'countdown')) return;
+  // Elad 2026-12-03: "pause should pause music" — the button is up in the comics, the level
+  // clear and the wipeout too, and it used to do nothing there (music played on). It now
+  // freezes the game AND the sound wherever it's visible; only loading / the quit card refuse.
+  if (p && (G.state === 'loading' || G.state === 'quit')) return;
   G.paused = p;
   G.resumeHold = 0;
   G.pausedAt = performance.now();
@@ -643,6 +646,9 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyM') setMuted(!audio.muted);
 });
 try { setMuted(localStorage.getItem('sewershred.muted') === '1'); } catch { /* private mode */ }
+// the app going to the background (home button, a call, the screen locking) silences the
+// game too; coming back restores the sound unless the player had paused
+document.addEventListener('visibilitychange', () => audio.setHidden(document.hidden));
 
 // ── scoring / combo ──────────────────────────────────────────────────────────
 function addCombo(amount) {
@@ -1342,7 +1348,7 @@ async function loadFootGeo(url) {
 
 // ── boot ─────────────────────────────────────────────────────────────────────
 (async function boot() {
-  const names = ['wall', 'slime', 'graffiti', 'crate', 'pipe', 'water', 'sewage_toon', 'concrete_grey', 'concrete_warm', 'wood_planks', 'scrap_atlas', 'portal_wall', 'dimx_rock'];
+  const names = ['wall', 'slime', 'graffiti', 'crate', 'pipe', 'water', 'sewage_toon', 'concrete_grey', 'concrete_warm', 'wood_planks', 'scrap_atlas', 'portal_wall', 'dimx_rock', 'vault_concrete', 'vault_brick', 'portal_vault'];
   const loaded = await Promise.all(names.map((n) => loadTex(`/tex/${n}.jpg`)));
   names.forEach((n, i) => (tex[n.replace('wall_', '')] = loaded[i]));
   tex.sewage = tex.sewage_toon;                 // look test: flat cartoon water (Kolbo, ref '55')

@@ -374,6 +374,7 @@ const PATINA_GRADE = { tint: 0xffffff, fog: 0x4a5860, hemi: [0xf2f6f6, 0x6e7876]
 // noisy (Elad) — parked, and so is HAZARD LINE (its stripes smear); the sewers
 // are the three calm patina areas.
 const SUBWAY_GRADE = { fog: 0x544f48, hemi: [0xfaf4ea, 0x777068] };
+const VAULT_BOOST = 1.6;   // the seam shading halves the upper half; the painting gets most of it back
 export const WORLDS = [
   { key: 'sewers', name: 'THE SEWERS', river: 1, falls: 1, rails: 0, trains: 0, areaLen: 300, perVisit: 3, areas: [
     // the concrete tiles here too (Elad: "lets use the subway textures for the sewers as
@@ -403,11 +404,25 @@ export const WORLDS = [
   // streaming past) and DIMENSION X (alien purple rock with crystal veins)
   { key: 'portal', name: 'THE PORTAL', river: 0, falls: 0, rails: 0, trains: 0, areaLen: 300, perVisit: 3, areas: [
     // Elad 2026-11-23: the sewers' grey floor where you ride, the art above the seams
-    // as a backdrop (upper), boosted + streaming TOWARD you so the speed reads
-    { key: 'concrete_grey', upper: 'portal_wall', upperAround: 3, upperBoost: 2.6, upperScroll: [0.02, 1.4], lamps: false, name: 'THE PORTAL', around: 8, tint: 0xdcd8f0, bright: 1.75, fog: 0x2a1c70, hemi: [0xf0e8ff, 0x9a8ad0] },
+    // as a backdrop (upper), boosted + streaming TOWARD you so the speed reads.
+    // Elad 2026-12-03: now a painted portal-tunnel vault (Kolbo; metal hoops over a nebula),
+    // one painting across the whole upper half, fixed to the tube (the hoops read the speed).
+    { key: 'concrete_grey', upper: 'portal_vault', upperAround: 2, upperBoost: 1.7, lamps: false, name: 'THE PORTAL', around: 8, tint: 0xdcd8f0, bright: 1.75, fog: 0x2a1c70, hemi: [0xf0e8ff, 0x9a8ad0] },
   ] },
   { key: 'dimx', name: 'DIMENSION X', river: 0, falls: 0, rails: 0, trains: 0, areaLen: 300, perVisit: 3, areas: [
     { key: 'concrete_grey', upper: 'dimx_rock', upperAround: 4, upperBoost: 1.9, name: 'DIMENSION X', around: 8, tint: 0xe4dcec, bright: 1.7, fog: 0x2e1446, hemi: [0xf4dcff, 0x9a7ab0] },
+  ] },
+  // Elad 2026-12-03: level 3 only (level 1 keeps the plain pipe) — the same sewers, roofed
+  // with painted vaults instead of the floor tile wrapped up.
+  { key: 'sewers_vault', name: 'THE SEWERS', river: 1, falls: 1, rails: 0, trains: 0, areaLen: 300, perVisit: 3, areas: [
+    // the concrete tiles here too (Elad: "lets use the subway textures for the sewers as
+    // well. current sewers are not good"); the patina redraws (clean_*.jpg) are parked.
+    // Tints keep the areas apart.
+    // Elad 2026-12-03: the roof is a matte painting (Kolbo), not the floor tile wrapped up:
+    // one painting spans the whole upper half (upperAround 2), its centre on the crown.
+    { key: 'concrete_grey', upper: 'vault_concrete', upperAround: 2, upperBoost: VAULT_BOOST, name: 'STORM DRAIN',  around: 8, tint: 0xffffff, fog: 0x4a5860, hemi: [0xf2f6f6, 0x6e7876] },
+    { key: 'concrete_warm', upper: 'vault_brick',    upperAround: 2, upperBoost: VAULT_BOOST, name: 'OLD MAINLINE', around: 8, tint: 0xf4f0ea, fog: 0x544f48, hemi: [0xfaf4ea, 0x777068] },
+    { key: 'concrete_grey', upper: 'vault_concrete', upperAround: 2, upperBoost: VAULT_BOOST, name: 'SLIME WORKS',  around: 8, tint: 0xecf6ec, fog: 0x4e6058, hemi: [0xf4fbf2, 0x74847a] },
   ] },
   // (the subway / trains world is saved for a later "underground mines" level — Elad
   //  2026-11-17; trains.js is kept, no world turns it on)

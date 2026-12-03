@@ -38,6 +38,8 @@ const browser = await puppeteer.launch({
   args: ['--mute-audio', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', `--window-size=${W},${H}`],
 });
 const page = await browser.newPage();
+// every AudioContext the game makes, so a script can read its state (pause test)
+await page.evaluateOnNewDocument(() => { const A = window.AudioContext; window.__ctxs = []; window.AudioContext = class extends A { constructor(...a) { super(...a); window.__ctxs.push(this); } }; });
 await page.setViewport({ width: W, height: H });
 const logs = [];
 page.on('console', (m) => logs.push(`[${m.type()}] ${m.text()}`));
@@ -345,9 +347,9 @@ if (script === 'default') {
 } else if (script === 'scorerate') {
   // what a (blind, swaying) ride scores: points per metre, to set the levels' points goals
   await page.waitForFunction(() => window.__game.G.state === 'play', { timeout: 20000 });
-  await page.evaluate(() => { const g = window.__game; g.G.lives = 99; g.LEVELS[g.G.level].goal.n = 1e9; });
+  await page.evaluate(() => { const g = window.__game; g.G.lives = 99; g.LEVELS[g.G.level]._goal = g.LEVELS[g.G.level].goal.n; g.LEVELS[g.G.level].goal.n = 1e9; });
   for (let t = 0; t < 10; t++) { await lean(Math.sin(t * 1.3) * 0.8); await wait(4000); }
-  console.log('rate', JSON.stringify(await page.evaluate(() => { const g = window.__game; return { key: g.LEVELS[g.G.level].key, s: Math.round(g.player.s), score: Math.round(g.G.score), kicks: g.G.kicks, foes: g.obstacles.list.filter(o => o.type === 'foot').length, perM: +(g.G.score / g.player.s).toFixed(2) }; })));
+  console.log('rate', JSON.stringify(await page.evaluate(() => { const g = window.__game; return { key: g.LEVELS[g.G.level].key, s: Math.round(g.player.s), score: Math.round(g.G.score), kicks: g.G.kicks, hits: 99 - g.G.lives, goal: g.LEVELS[g.G.level]._goal, foes: g.obstacles.list.filter(o => o.type === 'foot').length, perM: +(g.G.score / g.player.s).toFixed(2) }; })));
 } else if (script === 'lbdebug') {
   await page.evaluate(() => localStorage.removeItem('sewerShred.progress'));
   await wait(1500); await page.keyboard.press('Space'); await wait(5000);
@@ -377,6 +379,27 @@ if (script === 'default') {
     }
     return out;
   })));
+} else if (script === 'pause') {
+  // pause must stop the music, unpause must bring it back (Elad 2026-12-03)
+  const st = () => page.evaluate(() => ({ g: window.__game.G.state, paused: window.__game.G.paused, ctx: window.__ctxs.map((c) => c.state + '@' + c.currentTime.toFixed(2)) }));
+  await page.waitForFunction(() => window.__game.G.state === 'play', { timeout: 20000 }); await wait(1500);
+  console.log('playing ', JSON.stringify(await st()));
+  await page.click('#pause-btn'); await wait(1500);
+  console.log('paused  ', JSON.stringify(await st()));
+  await page.mouse.click(400, 400); await wait(800);
+  console.log('tap     ', JSON.stringify(await st()));
+  await wait(1000);
+  console.log('resumed ', JSON.stringify(await st()));
+  await page.keyboard.press('KeyP'); await wait(1200);
+  console.log('P paused', JSON.stringify(await st()));
+  await page.keyboard.press('KeyP'); await wait(1200);
+  console.log('P resume', JSON.stringify(await st()));
+  await page.keyboard.press('KeyP'); await wait(600);   // unpause
+  const vis = (h) => page.evaluate((h) => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => h }); document.dispatchEvent(new Event('visibilitychange')); }, h);
+  await vis(true); await wait(800); console.log('app hidden', JSON.stringify(await st()));
+  await vis(false); await wait(800); console.log('app back  ', JSON.stringify(await st()));
+  await page.evaluate(() => { window.__game.G.state = 'clear'; }); await page.click('#pause-btn'); await wait(800);
+  console.log('clear+pause', JSON.stringify(await st()));
 } else if (script === 'scene') {
   // lobby → GO → the level's comic cut-scene, line by line → the ride
   await wait(1500); await page.keyboard.press('Space'); await wait(900);

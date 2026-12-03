@@ -10,7 +10,7 @@ export class Audio {
     this.enabled = true;
     this.musicBuf = null;
     const unlock = () => {
-      if (this.paused) return;
+      if (this.paused || this.hidden) return;
       this.init();
       if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
     };
@@ -95,10 +95,12 @@ export class Audio {
   }
 
   /** Pause freezes every sound, music included, exactly where it was. */
-  setPaused(p) {
-    this.paused = p;
+  setPaused(p) { this.paused = p; this._apply(); }
+  /** The page went to the background (app hidden / screen off): silent until it's back. */
+  setHidden(h) { this.hidden = h; this._apply(); }
+  _apply() {
     if (!this.ctx) return;
-    if (p) this.ctx.suspend(); else this.ctx.resume();
+    if (this.paused || this.hidden) this.ctx.suspend(); else this.ctx.resume();
   }
 
   muffle(on, time = 0.05) {
