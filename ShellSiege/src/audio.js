@@ -84,15 +84,16 @@ export function sfxOn() { return on; }
 const QS_A = typeof location === 'undefined' ? '' : location.search;
 const MUSIC = { tracks: ['/music/theme.mp3', '/music/chill.mp3'], vol: 0.32, fade: 0.6 };
 let musicOn = true, musicGain = null, musicEl = null, trackIdx = 0;
+let musicHeld = false;      // the PAUSE button holds the music (Elad, 3 Dec: "pause should pause music, unpause should unpause it")
 try { musicOn = !/[?&]music=0/.test(QS_A) && localStorage.getItem('ss:music') !== '0'; } catch (e) {}
 
 function startMusic() {
   const c = getCtx();
-  if (!c || !musicOn) return;
+  if (!c || !musicOn || musicHeld) return;
   if (!musicEl) {
     try {
       musicEl = new Audio(); musicEl.preload = 'auto'; musicEl.src = MUSIC.tracks[trackIdx];
-      musicEl.addEventListener('ended', () => { trackIdx = (trackIdx + 1) % MUSIC.tracks.length; musicEl.src = MUSIC.tracks[trackIdx]; if (musicOn) musicEl.play().catch(() => {}); });
+      musicEl.addEventListener('ended', () => { trackIdx = (trackIdx + 1) % MUSIC.tracks.length; musicEl.src = MUSIC.tracks[trackIdx]; if (musicOn && !musicHeld) musicEl.play().catch(() => {}); });
       try {
         musicGain = c.createGain(); musicGain.gain.value = 0; musicGain.connect(c.destination);
         c.createMediaElementSource(musicEl).connect(musicGain);
@@ -104,12 +105,13 @@ function startMusic() {
 }
 function fadeMusic() {
   if (!musicEl) return;
-  if (!musicGain || !ctx) { if (!musicOn) musicEl.pause(); return; }
+  const audible = musicOn && !musicHeld;
+  if (!musicGain || !ctx) { if (!audible) musicEl.pause(); return; }
   const t = ctx.currentTime, g = musicGain.gain;
   g.cancelScheduledValues(t); g.setValueAtTime(g.value, t);
-  g.linearRampToValueAtTime(musicOn ? MUSIC.vol : 0, t + MUSIC.fade);
+  g.linearRampToValueAtTime(audible ? MUSIC.vol : 0, t + (musicHeld ? 0.25 : MUSIC.fade));
   clearTimeout(fadeMusic.t);
-  if (!musicOn) fadeMusic.t = setTimeout(() => { if (!musicOn) musicEl.pause(); }, MUSIC.fade * 1000 + 50);      // off means stopped, not playing silently
+  if (!audible) fadeMusic.t = setTimeout(() => { if (!musicOn || musicHeld) musicEl.pause(); }, (musicHeld ? 0.25 : MUSIC.fade) * 1000 + 50);      // off means stopped, not playing silently
 }
 if (typeof window !== 'undefined') for (const ev of ['pointerdown', 'touchstart', 'keydown']) window.addEventListener(ev, () => { unlock(); startMusic(); }, { passive: true });
 
@@ -120,3 +122,8 @@ export function setMusicOn(v) {
   fadeMusic();
 }
 export function musicIsOn() { return musicOn; }
+/** Pause / resume the music where it is (the pause button). Resuming picks up at the same point in the track. */
+export function holdMusic(v) {
+  musicHeld = !!v;
+  if (!musicHeld) startMusic(); else fadeMusic();
+}

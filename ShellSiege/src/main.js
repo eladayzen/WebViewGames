@@ -33,7 +33,7 @@ import { createStage } from './render/stage.js';
 import { createFx } from './render/fx.js';
 import { createHeld } from './render/held.js';
 import { FLOORS } from './render/floors.js';
-import { play as sfx, setSfxOn, sfxOn, setMusicOn, musicIsOn } from './audio.js';
+import { play as sfx, setSfxOn, sfxOn, setMusicOn, musicIsOn, holdMusic } from './audio.js';
 import { THEMES, layoutObstacles, usedFloors } from './core/looks.js';
 import { createFoes, loadEnemies } from './render/foes.js';
 import { createDebris, loadDebris } from './render/debris.js';
@@ -172,10 +172,12 @@ async function boot() {
 
   document.getElementById('pause-button')?.addEventListener('click', () => {
     paused = !paused;
+    holdMusic(paused);
     document.getElementById('paused-overlay')?.classList.toggle('hidden', !paused);
   });
   document.getElementById('resume-button')?.addEventListener('click', () => {
     paused = false;
+    holdMusic(false);
     document.getElementById('paused-overlay')?.classList.add('hidden');
   });
 
