@@ -749,7 +749,9 @@ img.pip.boss { width: 46px; }
 .quit-card .card-title { font-size: 30px; margin-bottom: 16px; }
 .quit-buttons { display: flex; gap: 16px; justify-content: center; }
 .quit-buttons .alt { background: var(--cream); color: var(--green-d); -webkit-text-stroke: 0; }
-body.in-lobby #chrome { z-index: 60; }
+/* Above the lobby (#lobby is z-index 70), or the only way back to the GoBalance lobby is drawn underneath it.
+   Below the explainer (90) and the BURNED OUT notice (80). Elad, 3 Dec: "in lobby, we dont have an exit button". */
+body.in-lobby #chrome { z-index: 75; }
 body.in-lobby #pause-button, body.in-lobby #dev-button { display: none; }
 
 
