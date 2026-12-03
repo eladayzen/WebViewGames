@@ -78,7 +78,21 @@
       <button id="go">TAP TO START</button>
     </div>
   </div>
-  <div id="pause-overlay" hidden><div class="pz"><h2>PAUSED</h2><button id="resume-btn">RESUME</button><div id="settings"><small>STEERING FEEL (city, changes at once)</small><span class="row3"><button data-steer="rate">RATE</button><button data-steer="direct">DIRECT</button><button data-steer="snappy">SNAPPY</button></span><small>PLAYING WITH (no board? lay the phone flat, screen up)</small><span class="row3"><button data-sensor="board">BOARD</button><button data-sensor="phone">PHONE</button></span><small>CONTROLS (restarts the game)</small><button id="set-lr">LEAN LEFT / RIGHT</button><button id="set-pitch">LEAN + UP / DOWN</button></div></div></div>
+  <div id="tmeter" hidden><i class="tm-mid"></i><b id="tm-raw"></b><b id="tm-out"></b><em id="tm-t"></em></div>
+  <div id="tune" hidden><div class="tn">
+    <div class="tn-l">
+      <div class="tn-top"><h3>TUNE · <span id="tune-kind">BOARD</span></h3><button id="tune-close" class="tn-go">BACK</button></div>
+      <canvas id="tune-graph" width="300" height="150"></canvas>
+      <p id="tune-live">—</p><p id="tune-live2"></p>
+      <div class="tn-b"><button id="tune-rec">REC 10 s</button><button id="tune-view">CURVE</button><button id="tune-ax">AXIS X</button></div>
+      <div class="tn-b"><button id="tune-centre">CENTRE</button><button id="tune-inv">FLIP L/R</button><button id="tune-meter">METER</button><button id="tune-reset">DEFAULT</button></div>
+      <small>PRESETS</small><div class="tn-b"><button data-preset="CALM">CALM</button><button data-preset="NORMAL">NORMAL</button><button data-preset="SHARP">SHARP</button><button data-preset="LINEAR">LINEAR</button><button data-preset="BOBO">BOBO</button></div>
+      <small>MY SLOTS (tap SAVE, then a slot)</small><div class="tn-b"><button id="tune-save">SAVE</button><button data-slot="1">1</button><button data-slot="2">2</button><button data-slot="3">3</button></div>
+      <code id="tune-code"></code>
+    </div>
+    <div id="tune-knobs" class="tn-r"><div class="tk tk-ma"><div class="tk-h"><b>BOARD MAX ANGLE (app)</b><em id="ma-v">—</em></div><div class="tk-c"><button id="ma-dn">−</button><span id="ma-msg">this game only, until it closes</span><button id="ma-up">+</button></div><div class="tn-b"><button id="ma-measure">MEASURE 45°</button><button id="ma-def">APP DEFAULT</button><button id="ma-all">SET FOR ALL GAMES</button></div></div></div>
+  </div></div>
+  <div id="pause-overlay" hidden><div class="pz"><h2>PAUSED</h2><button id="resume-btn">RESUME</button><div id="settings"><small>STEERING FEEL (city, changes at once)</small><span class="row3"><button data-steer="rate">RATE</button><button data-steer="direct">DIRECT</button><button data-steer="snappy">SNAPPY</button></span><small>PLAYING WITH (no board? lay the phone flat, screen up)</small><span class="row3"><button data-sensor="board">BOARD</button><button data-sensor="phone">PHONE</button></span><button id="tune-open">TUNE CONTROLS…</button><small>CONTROLS (restarts the game)</small><button id="set-lr">LEAN LEFT / RIGHT</button><button id="set-pitch">LEAN + UP / DOWN</button></div></div></div>
   <script type="module" src="/src/main.js"></script>
 </body>
 </html>

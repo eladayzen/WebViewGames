@@ -150,3 +150,38 @@ body.dev .pill-btn { display: block; border: 0; border-radius: 0; background: va
 #settings button { color: #fff; background: #3a4660; font-size: clamp(11px, 3.4vh, 15px); padding: 1.2vh 2vw; }
 #settings button.on { background: var(--yel); color: var(--ink); }
 #settings .row3 { justify-content: center; }
+
+/* live control tuner: two columns that fit a short landscape phone, the right one scrolls */
+#tune { position: fixed; inset: 0; z-index: 8; display: grid; place-items: stretch; padding: max(8px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) 8px max(10px, env(safe-area-inset-left)); background: #120e2a; color: #fff; font-family: var(--comic); }
+#tune[hidden], #tmeter[hidden] { display: none; }
+#tune .tn { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: 2vw; min-height: 0; height: 100%; }
+#tune .tn-l { display: flex; flex-direction: column; gap: 1.2vh; min-height: 0; overflow-y: auto; }
+#tune .tn-r { display: grid; grid-template-columns: 1fr 1fr; gap: 1.4vh 1.4vw; align-content: start; overflow-y: auto; min-height: 0; }
+#tune .tn-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+#tune .tk-ma { grid-column: 1 / -1; box-shadow: inset 0 0 0 2px var(--cyan); }
+#tune #ma-msg { text-align: center; font: 700 clamp(8px, 2.4vh, 11px) var(--comic); color: rgba(255,255,255,.7); }
+#tune #ma-msg.err { color: #ff6a6a; }
+#tune h3 { margin: 0; font: italic 700 clamp(13px, 4vh, 20px) var(--comic); letter-spacing: .08em; color: var(--yel); }
+#tune canvas { width: 100%; height: 26vh; background: rgba(255,255,255,.06); box-shadow: inset 0 0 0 2px var(--ink); }
+#tune p { margin: 0; font: 700 clamp(9px, 2.8vh, 12px) var(--comic); color: var(--cyan); letter-spacing: .04em; }
+#tune small { font: 700 clamp(8px, 2.4vh, 10px) var(--comic); letter-spacing: .16em; color: var(--cyan); }
+#tune button { padding: 1.4vh 1vw; border: 0; color: #fff; background: var(--steel-2); clip-path: var(--chamfer); font: italic 700 clamp(10px, 3vh, 13px) var(--comic); letter-spacing: .06em; box-shadow: inset 0 0 0 2px var(--ink); cursor: pointer; }
+#tune button:disabled { opacity: .35; cursor: default; }
+#tune button.on { background: var(--yel); color: var(--ink); }
+#tune button.full:not(.on) { box-shadow: inset 0 0 0 2px var(--yel); }
+#tune .tn-b { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
+#tune code { font: 700 clamp(9px, 2.6vh, 12px) ui-monospace, monospace; color: #fff; background: rgba(255,255,255,.08); padding: .8vh 1vw; word-break: break-all; user-select: text; -webkit-user-select: text; }
+#tune .tn-go { background: var(--yel); color: var(--ink); }
+#tune .tk { display: grid; gap: .4vh; padding: 1vh 1vw; background: rgba(255,255,255,.05); }
+#tune .tk-h { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
+#tune .tk-h b { font: italic 700 clamp(10px, 3vh, 13px) var(--comic); letter-spacing: .06em; }
+#tune .tk-h em { font: 700 clamp(11px, 3.4vh, 15px) var(--comic); color: var(--yel); font-style: normal; }
+#tune .tk-c { display: grid; grid-template-columns: auto 1fr auto; gap: 6px; align-items: center; }
+#tune .tk-c button { padding: .6vh 2.2vw; font-size: clamp(14px, 4.4vh, 20px); }
+#tune input[type=range] { width: 100%; accent-color: #ffd24a; height: 5vh; min-height: 22px; }
+#tune .tk small { letter-spacing: .04em; color: rgba(255,255,255,.55); font-weight: 400; }
+#tmeter { position: fixed; left: 50%; top: calc(max(12px, env(safe-area-inset-top)) + min(17vh, 76px)); transform: translateX(-50%); width: min(36vw, 300px); height: 34px; z-index: 5; pointer-events: none; background: rgba(10,8,28,.6); box-shadow: inset 0 0 0 2px var(--ink); }
+#tmeter .tm-mid { position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; background: rgba(255,255,255,.4); }
+#tmeter b { position: absolute; height: 7px; }
+#tm-raw { top: 4px; background: #5ff0ff; } #tm-out { top: 13px; background: #ffd24a; }
+#tmeter em { position: absolute; left: 0; right: 0; bottom: 1px; text-align: center; font: 700 9px ui-monospace, monospace; color: #fff; font-style: normal; }

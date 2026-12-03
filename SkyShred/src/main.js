@@ -10,6 +10,7 @@ import { Post } from './post.js';
 import { Combat, GUN } from './combat.js';
 import { EnemyFire } from './enemy.js';
 import { Input } from './input.js';
+import { initTuner } from './tuner.js';
 import { SK, loadRoadModels } from './skate.js';
 import { OPT, clamp, lerp, damp, smoothstep, easeInOut, mulberry32 } from './util.js';
 
@@ -233,7 +234,7 @@ function landOnRoof() {
 function updateRoof(dt) {
   const R = G.roof; R.t += dt; if (R.done) { R.fade = (R.fade || 0) + dt; setFade(clamp(R.fade / 0.5, 0, 1)); if (R.fade > 0.6) { const n = G.legIdx + 1; G.roof = null; $('shop').hidden = true; startLeg(n); G.autoJump = 0.9; setFade(0); } return; }
   if (R.t < 0.9) return;                                                        // a beat to land before the cards react
-  const lean = G.auto ? 0 : input.read(dt), pick = lean < -0.3 ? 0 : lean > 0.3 ? 2 : 1;
+  const lean = G.auto ? 0 : input.read(dt), th = input.thr(0.3), pick = lean < -th ? 0 : lean > th ? 2 : 1;
   if (pick !== R.pick) { R.pick = pick; R.hold = 0; } else R.hold += dt / 1.8;      // hold your choice for 1.8 s to assemble it
   const cards = $('shop-cards').children; for (let i = 0; i < cards.length; i++) { cards[i].classList.toggle('on', i === R.pick); cards[i].querySelector('em').style.width = (i === R.pick ? clamp(R.hold, 0, 1) * 100 : 0) + '%'; }
   if (R.hold >= 1) buildUpgrade(R.pick);
@@ -418,14 +419,14 @@ function updateGlide(dt, lean) {
   const LM = SKT ? SK.W / 2 - 2.4 : CITY ? L.halfAt(G.s) - 9 : LAT_MAX;
   const edge = smoothstep(LM * (CITY ? 0.85 : 0.6), LM, Math.abs(G.lat));
   if (CITY && G.steer === 'direct') {
-    const tgt = lean * LM, want = clamp((tgt - G.lat) * 3.2, -34, 34);
-    G.latV = damp(G.latV, want, 9, dt);
+    const tgt = lean * LM, want = clamp((tgt - G.lat) * 3.2 * input.tune.steer, -34 * input.tune.steer, 34 * input.tune.steer);
+    G.latV = damp(G.latV, want, 9 * input.tune.resp / 6, dt);
   } else {
     const snap = CITY && G.steer === 'snappy';
-    let lv = lean * T.latRate * (SKT ? 1.2 : 1) * (snap ? 1.45 : 1);
+    let lv = lean * T.latRate * input.tune.steer * (SKT ? 1.2 : 1) * (snap ? 1.45 : 1);
     if (lv * G.lat > 0) lv *= Math.pow(1 - edge, 1.7);
     lv -= Math.sign(G.lat) * edge * 2.5;                           // and the wall eases him back a touch
-    G.latV = damp(G.latV, lv, snap ? 11 : T.latResp, dt);
+    G.latV = damp(G.latV, lv, (snap ? 11 : T.latResp) * input.tune.resp / 6, dt);
   }
   G.lat += G.latV * dt;
   // scraping a wall: sparks at the wing tip, a kick back and a little speed lost -- a clear bump instead of a soft invisible push
@@ -866,7 +867,8 @@ G.steer = (() => { try { return localStorage.getItem('skyshred.steer') || 'rate'
 const setSteer = (v) => { G.steer = v; try { localStorage.setItem('skyshred.steer', v); } catch (e) {} for (const b of document.querySelectorAll('[data-steer]')) b.classList.toggle('on', b.dataset.steer === v); };
 for (const b of document.querySelectorAll('[data-steer]')) b.addEventListener('click', () => setSteer(b.dataset.steer)); setSteer(G.steer);
 const setSensor = (v) => { input.setSensor(v); for (const b of document.querySelectorAll('[data-sensor]')) b.classList.toggle('on', b.dataset.sensor === input.sensor); };
-for (const b of document.querySelectorAll('[data-sensor]')) b.addEventListener('click', () => setSensor(b.dataset.sensor)); setSensor(input.sensor);
+const tuner = initTuner(input, $);
+for (const b of document.querySelectorAll('[data-sensor]')) b.addEventListener('click', () => { setSensor(b.dataset.sensor); tuner.paint(); }); setSensor(input.sensor);
 window.addEventListener('keydown', (e) => { if (e.code === 'KeyK') { const o = ['rate', 'direct', 'snappy']; setSteer(o[(o.indexOf(G.steer) + 1) % 3]); banner('STEERING: ' + G.steer.toUpperCase(), '#9fe8ff'); } });
 const paintMode = () => { $('mode-btn').textContent = G.mode === 'pitch' ? 'CTRL: LEAN+PITCH' : 'CTRL: LEAN ONLY'; $('set-lr').classList.toggle('on', G.mode === 'lr'); $('set-pitch').classList.toggle('on', G.mode === 'pitch'); };
 paintMode();
