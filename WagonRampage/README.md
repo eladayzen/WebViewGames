@@ -358,6 +358,22 @@ synthesised.
 - `tools/audio-check.mjs [port] [level]` checks the wiring in muted Chrome: clips decoded, track,
   loop point, gains. Nobody has listened to the mix yet.
 
+## The X, the exit popup and the level list
+
+- The X (top right, right of pause) is the only way out. **In play** it pauses and shows ARE YOU
+  SURE? with RESUME and EXIT. **On a story or end screen** it goes straight to the level list.
+  **On the level list** it calls GoBalance's native Back (`Unity.call('nav:back')`).
+- The level list (`#lobby`, `openLobby()` in `main.js`) shows all six levels, locked or unlocked,
+  with the best stars. Winning level N unlocks N+1; that is saved the moment the level is won,
+  before the outro, so leaving mid-scene keeps it.
+- Progress is `localStorage['wr_progress'] = { unlocked, stars }`. It is not in the GoBalance save
+  yet, so it is per device. `?unlock=all` opens every level for testing.
+- A returning player (anything unlocked) boots into the level list. A first run, `?level=N` and
+  the autopilot go straight into a level.
+- Leaving for the level list bumps `levelRun` and calls `cancelScene()` (`story.js`), so an outro
+  or end screen that was waiting on the old level never fires.
+- `tools/exit-flow.mjs` walks the whole flow, including a real win and a reload.
+
 ## Tools (`tools/`)
 
 Every browser tool runs headless Chrome with **`--mute-audio`**, against the preview server on

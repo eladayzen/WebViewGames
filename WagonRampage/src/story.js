@@ -38,6 +38,9 @@ function typeInto(el, text, cps = 55) {
 // SKIP) advances; each line also moves on by itself. Ends on the title card and resolves.
 // bg: 'night' (level intros, fails) or 'win'.
 // unlock: [{ img, name }] — powers new on this level, shown on the title card
+// Ends the scene on screen, if any, without running what was waiting on it (leaving for the lobby).
+let cancel = null;
+export function cancelScene() { if (cancel) cancel(); }
 export function playScene({ lines, title, objective, level = '', start = 'GO!', bg = 'night', unlock = [], unlockFirst = false }) {
   const root = $('story');
   const stage = $('story-cast'), bubble = $('story-bubble'), card = $('story-card');
@@ -61,8 +64,9 @@ export function playScene({ lines, title, objective, level = '', start = 'GO!', 
   return new Promise((done) => {
     let i = -1, timer = 0, finishType = null, busy = false, momentDone = false, flyTo = false;
     const newOnes = unlock.filter((u) => u.isNew);
+    let dead = false;
     const next = () => {
-      if (busy) return;
+      if (busy || dead) return;
       // first tap on a line still being lettered just finishes the lettering
       if (finishType) { const f = finishType; finishType = null; if (bubble.dataset.typing === '1') { f(); bubble.dataset.typing = '0'; return; } }
       clearTimeout(timer);
@@ -107,12 +111,20 @@ export function playScene({ lines, title, objective, level = '', start = 'GO!', 
         $('story-skip').removeEventListener('pointerdown', skip);
         card.classList.remove('pop');
         root.classList.add('hidden');
+        cancel = null;
         done();
       }
     };
     const skip = (e) => { e.stopPropagation(); finishType = null; i = Math.max(i, lines.length - 1); next(); };
     root.addEventListener('pointerdown', next);
     $('story-skip').addEventListener('pointerdown', skip);
+    cancel = () => {
+      cancel = null; dead = true; clearTimeout(timer);
+      root.removeEventListener('pointerdown', next); $('story-skip').removeEventListener('pointerdown', skip);
+      card.classList.remove('pop'); root.classList.add('hidden');
+      const fx = $('unlockfx'); fx.className = ''; fx.innerHTML = '';
+      done();
+    };
     next();
   });
 }

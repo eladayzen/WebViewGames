@@ -58,8 +58,8 @@
     <button id="pause-btn" class="round-btn" aria-label="Pause">
       <svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
     </button>
-    <!-- GoBalance SDK: native-bridge Back, drawn as an X. Returns to the games list. -->
-    <button id="gb-back" class="round-btn" aria-label="Close" onclick="if(window.Unity)window.Unity.call('nav:back');">
+    <!-- The X. In play: pause and ask. Elsewhere: the level list. On the level list: GoBalance's native Back (main.js). -->
+    <button id="gb-back" class="round-btn" aria-label="Close">
       <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke-width="3" stroke-linecap="round"/></svg>
     </button>
   </div>
@@ -89,6 +89,18 @@
   <div id="countdown"></div>
   <div id="loading">LOADING…</div>
 
+  <div id="exit-overlay" class="overlay hidden">
+    <div class="panel"><h2>ARE YOU SURE?</h2><p>This run will be lost.</p>
+      <button id="exit-resume" class="big-btn">RESUME</button>
+      <button id="exit-go" class="big-btn">EXIT</button>
+    </div>
+  </div>
+  <!-- the level list: unlocked and locked levels; its X goes back to the GoBalance games list -->
+  <div id="lobby" class="hidden">
+    <h1>WAGON RAMPAGE</h1>
+    <small>PICK A LEVEL</small>
+    <div id="lobby-grid"></div>
+  </div>
   <div id="settings-overlay" class="overlay hidden">
     <div class="panel"><h2>SETTINGS</h2>
       <button id="set-music" class="switch" role="switch"><span>MUSIC</span><b></b></button>

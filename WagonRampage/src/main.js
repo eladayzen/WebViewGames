@@ -15,7 +15,7 @@ import { FX, Weather } from './fx.js';
 import { Audio } from './audio.js';
 import { Input } from './input.js';
 import { devPanelWanted, loadSavedLook, buildDevPanel } from './devpanel.js';
-import { playScene, say, clearSay, preloadStory } from './story.js';
+import { playScene, cancelScene, say, clearSay, preloadStory } from './story.js';
 
 // ── Tuning ───────────────────────────────────────────────────────────────────
 // Two levels, played in order; failing one restarts that same level. Each opens with the
@@ -377,7 +377,10 @@ const input = new Input(canvas);
   await preloadStory();
   $('loading').classList.add('hidden');
   requestAnimationFrame(loop);
-  startLevel(Math.min(LEVELS.length - 1, (+new URLSearchParams(location.search).get('level') || 1) - 1), true);
+  // a returning player (something unlocked) lands on the level list; a first run, ?level=N and the autopilot go straight in
+  const askLevel = +new URLSearchParams(location.search).get('level');
+  if (!askLevel && !AUTO && prog.unlocked > 1) { LV = LEVELS[0]; startRun(); openLobby(); }
+  else startLevel(Math.min(LEVELS.length - 1, (askLevel || 1) - 1), true);
 })();
 
 // One turtle model, two instances: Leo (the same mesh, red wraps recoloured blue) who leaps
@@ -663,6 +666,11 @@ function aimHero(H, tgt, face, dt, rate = 20) {
 
 // a level: reset the street and the cars, then (first time in) the talking scene, then the countdown
 let levelRun = 0;
+// Progress: the highest level unlocked and the best stars per level. Kept in localStorage.
+const prog = (() => { try { return JSON.parse(localStorage.getItem('wr_progress')) || {}; } catch (e) { return {}; } })();
+prog.unlocked = Math.min(LEVELS.length, Math.max(1, prog.unlocked | 0)); prog.stars = prog.stars || {};
+if (new URLSearchParams(location.search).get('unlock') === 'all') prog.unlocked = LEVELS.length;   // testing
+const saveProg = () => { try { localStorage.setItem('wr_progress', JSON.stringify(prog)); } catch (e) { /* storage blocked */ } };
 async function startLevel(i, intro) {
   LV = LEVELS[i];
   const run = ++levelRun;
@@ -2271,7 +2279,8 @@ function updateHud() {
 // ── Main loop ────────────────────────────────────────────────────────────────
 let last = performance.now();
 const _story = document.getElementById('story'), _over = document.getElementById('gameover-overlay');
-const covered = () => !_story.classList.contains('hidden') || !_over.classList.contains('hidden');
+const _lobby = document.getElementById('lobby');
+const covered = () => !_story.classList.contains('hidden') || !_over.classList.contains('hidden') || !_lobby.classList.contains('hidden');
 // Quality governor. The fill cost of this scene on a phone GPU can't be measured from a desk, so
 // the game measures it: if the smoothed frame time sits over 21 ms for 1.5 s of play, the render
 // resolution drops one step (the canvas stays full-size; the picture is upscaled). Each step is
@@ -2739,6 +2748,7 @@ async function endLevel(win, title, why = '') {
   $('turn').className = ''; $('follow').className = 'hidden'; $('follow-arrow').className = 'hidden';
   const last = LV.n === LEVELS.length;
   if (win) {
+    prog.unlocked = Math.max(prog.unlocked, Math.min(LEVELS.length, LV.n + 1)); saveProg();   // before the outro: leaving mid-scene keeps the win
     audio.win();
     banner({ april: 'APRIL IS SAFE!', boss: 'BOSS DOWN!', dist: 'TECHNODROME REACHED!' }[LV.kind] || 'STREET CLEARED!');
     await new Promise((r) => setTimeout(r, 1300));
@@ -2749,6 +2759,7 @@ async function endLevel(win, title, why = '') {
   const stars = LV.april ? [1, 50, 80].filter((h) => win && april.hp >= h).length
     : LV.stars ? LV.stars.filter((s) => G.wrecks >= s).length
     : [1, 40, 75].filter((h) => win && G.hp >= h).length;   // boss / distance: by shell left
+  if (win) { prog.stars[LV.n] = Math.max(prog.stars[LV.n] | 0, stars); saveProg(); }
   $('over-level').textContent = `LEVEL ${LV.n} - ${LV.title}`;
   $('over-title').textContent = win ? (last ? 'COWABUNGA!' : 'LEVEL CLEAR!') : title;
   $('over-title').classList.toggle('fail', !win);
@@ -2762,7 +2773,7 @@ async function endLevel(win, title, why = '') {
   $('next-button').classList.toggle('hidden', !win || last);
   const ov = $('gameover-overlay');
   ov.classList.toggle('win', win); ov.classList.toggle('fail', !win);
-  setTimeout(() => ov.classList.remove('hidden'), win ? 0 : 1100);
+  setTimeout(() => { if (run === levelRun) ov.classList.remove('hidden'); }, win ? 0 : 1100);
 }
 
 // ── Buttons ──────────────────────────────────────────────────────────────────
@@ -2776,10 +2787,42 @@ function setPaused(p) {
   if (G.state === 'over' || G.state === 'loading' || G.state === 'story') return;
   G.paused = p;
   $('pause-overlay').classList.toggle('hidden', !p);
+  $('exit-overlay').classList.add('hidden');
   audio.setPaused(p);
 }
 $('pause-btn').addEventListener('click', () => setPaused(!G.paused));
 $('resume-button').addEventListener('click', () => setPaused(false));
+// ── The X, the "are you sure?" popup and the level list ─────────────────────────────────────
+// In play the X pauses and asks; EXIT goes to the level list. On a story or end screen it goes
+// straight to the level list. On the level list it is GoBalance's native Back (the games lobby).
+const lobbyOpen = () => !$('lobby').classList.contains('hidden');
+const LOCK = '<svg viewBox="0 0 24 24"><path d="M7 10V7a5 5 0 0 1 10 0v3h1.5v11h-13V10zm2.5 0h5V7a2.5 2.5 0 0 0-5 0z"/></svg>';
+function openLobby() {
+  levelRun++;                       // whatever was waiting on the old level (an outro, the end screen) is dropped
+  cancelScene(); clearSay(); hint('');
+  G.state = 'story'; G.paused = false; audio.setPaused(false); audio.duck(true); audio.hover(false);
+  for (const id of ['pause-overlay', 'exit-overlay', 'gameover-overlay', 'settings-overlay']) $(id).classList.add('hidden');
+  $('lobby-grid').innerHTML = LEVELS.map((l) => {
+    const open = l.n <= prog.unlocked, st = prog.stars[l.n] | 0;
+    return `<button class="lv${open ? '' : ' locked'}" data-n="${l.n}" ${open ? '' : 'disabled'}><i>${l.n}</i><b>${l.title}</b>` +
+      (open ? `<span>${[0, 1, 2].map((k) => `<u class="${k < st ? '' : 'dim'}">★</u>`).join('')}</span>` : `<span class="lock">${LOCK}</span>`) + '</button>';
+  }).join('');
+  $('lobby').classList.remove('hidden');
+}
+$('lobby-grid').addEventListener('click', (e) => {
+  const b = e.target.closest('.lv'); if (!b || b.disabled) return;
+  $('lobby').classList.add('hidden'); audio.start();
+  startLevel(+b.dataset.n - 1, true);
+});
+$('gb-back').addEventListener('click', () => {
+  if (lobbyOpen()) { if (window.Unity) window.Unity.call('nav:back'); return; }
+  if (G.state === 'play' || G.state === 'countdown') {
+    setPaused(true); $('pause-overlay').classList.add('hidden'); $('settings-overlay').classList.add('hidden'); settingsPaused = false;
+    $('exit-overlay').classList.remove('hidden');
+  } else if (G.state !== 'loading') openLobby();
+});
+$('exit-resume').addEventListener('click', () => setPaused(false));
+$('exit-go').addEventListener('click', openLobby);
 // Settings (the gear left of pause): music and sound effects, each on its own switch. Opening it
 // during play pauses the game; closing it resumes only if it was the one that paused.
 let settingsPaused = false;
