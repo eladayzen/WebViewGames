@@ -105,8 +105,15 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1a1622; col
 .round-btn { width: 42px; height: 42px; border-radius: 50%; border: none; background: rgba(20,20,40,.72); display: grid; place-items: center;
   cursor: pointer; padding: 0; -webkit-tap-highlight-color: transparent; }
 .round-btn svg { width: 22px; height: 22px; fill: #eafcff; stroke: #eafcff; }
-#mute-btn .off, #mute-btn.muted .on { display: none; }
-#mute-btn.muted .off { display: block; }
+#settings-overlay { z-index: 46; }
+.switch { display: flex; align-items: center; justify-content: space-between; gap: 24px; width: 100%; min-height: 52px; margin: 0 0 10px; padding: 8px 14px;
+  background: rgba(0,0,0,.28); border: 2px solid #000; border-radius: 14px; color: #fff; font-family: var(--display); font-size: 24px; letter-spacing: 1.5px;
+  cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.switch b { position: relative; flex: none; width: 58px; height: 30px; border-radius: 15px; background: #4a4060; border: 2px solid #000; transition: background .15s; }
+.switch b::after { content: ''; position: absolute; top: 2px; left: 2px; width: 22px; height: 22px; border-radius: 50%; background: #fff; transition: transform .15s; }
+.switch.on b { background: var(--green); }
+.switch.on b::after { transform: translateX(28px); }
+#settings-overlay .big-btn { margin-top: 8px; }
 
 .overlay { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(14,10,24,.72); z-index: 40; }
 .overlay.hidden { display: none; }
@@ -119,7 +126,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1a1622; col
 .stats div { display: flex; flex-direction: column; }
 .stats b { font-family: var(--display); font-size: 34px; }
 .stats span { font-size: 11px; letter-spacing: 1.5px; color: #b8aed6; }
-/* phones: the top corners belong to Back / pause / mute, so the HUD drops below them */
+/* phones: the top right corner belongs to settings / pause / X, so the HUD drops below them */
 @media (max-width: 640px) {
   #hud-top { top: 62px; gap: 8px; }
   #timer, #goal { font-size: 28px; }
@@ -221,7 +228,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1a1622; col
   border-radius: 14px; border: 4px solid var(--ink); background: #e8321f; color: #fff; -webkit-text-stroke: 1.5px var(--ink); paint-order: stroke fill;
   box-shadow: 0 6px 0 var(--ink); transform: rotate(-2deg); animation: goPulse .6s ease-in-out infinite alternate; }
 @keyframes goPulse { to { transform: rotate(-2deg) scale(1.08); } }
-#story-skip { position: absolute; right: 22px; top: 22px; z-index: 5; font-family: var(--display); font-size: 18px; letter-spacing: 2px;
+#story-skip { position: absolute; right: 66px; top: 22px; z-index: 5; font-family: var(--display); font-size: 18px; letter-spacing: 2px;
   padding: 5px 16px; border: 3px solid var(--ink); background: #fff; color: var(--ink); cursor: pointer; transform: rotate(2deg); box-shadow: 3px 3px 0 var(--ink); }
 #story-tap { position: absolute; bottom: 24px; right: 28px; z-index: 5; font-family: var(--display); letter-spacing: 3px; font-size: 18px;
   color: var(--ink); background: #ffd23a; border: 3px solid var(--ink); padding: 3px 14px; transform: rotate(-2deg); box-shadow: 3px 3px 0 var(--ink);
@@ -291,7 +298,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1a1622; col
   box-shadow: 0 6px 0 var(--ink); transform: rotate(-1deg); margin: 6px 6px 0; }
 #gameover-overlay #next-button { background: #3fae2a; }
 .big-btn.hidden { display: none !important; }
-body.covered #corner-btns { display: none; }
+body.covered #pause-btn, body.covered #settings-btn { display: none; }   /* the X (back to the games list) stays on every screen */
 #turn.low { top: 31%; }
 #turn.under { top: 36%; }
 #boss-tag b { background: #e8321f; color: #fff; -webkit-text-stroke: 1px var(--ink); paint-order: stroke fill; font-size: 19px; }
@@ -409,3 +416,44 @@ body.covered #corner-btns { display: none; }
 #say { max-width: min(46vw, 460px); }
 #follow { top: calc(60px + 96px * var(--s)); }
 #follow { zoom: max(var(--s), .74); }
+
+/* ── In-play UI in the comic language of the story and end screens (2026-12-03) ──────────────
+   Paper panels, thick ink outlines, hard offset shadows, a slight tilt. Everything above this
+   block still sets the layout; this block only restyles. */
+#timer, #goal, #score { background: var(--paper); color: var(--ink); border: 3px solid var(--ink); border-radius: 6px; box-shadow: 3px 3px 0 var(--ink);
+  text-shadow: none; padding: 1px 12px; line-height: 1.15; }
+#timer { transform: rotate(-2deg); }
+#score { transform: rotate(1.5deg); background: #ffd23a; }
+#goal { color: #1f9a2e; background: #fff; }
+#goal .of { color: var(--ink); }
+#goal small { color: var(--ink); background: none; }
+#timer.low { background: #e8321f; color: #fff; }
+#shell { height: 15px; border: 3px solid var(--ink); border-radius: 5px; box-shadow: 3px 3px 0 var(--ink); background: #2a2436; top: 60px; }
+#shell span { line-height: 9px; color: rgba(0,0,0,.75); }
+#combo { color: #ffd23a; -webkit-text-stroke: 2px var(--ink); paint-order: stroke fill; text-shadow: 3px 3px 0 var(--ink); transform: rotate(-3deg); }
+#combo-bar { border: 2px solid var(--ink); height: 9px; border-radius: 2px; background: #fff; }
+#combo-wrap { top: 82px; }
+.round-btn { background: var(--paper); border: 3px solid var(--ink); box-shadow: 2px 3px 0 var(--ink); }
+.round-btn svg { fill: var(--ink); stroke: var(--ink); }
+.round-btn:active { transform: translate(2px, 3px); box-shadow: none; }
+#gb-back { background: #e8321f; }
+#gb-back svg { stroke: #fff; }
+#pause-overlay .panel, #settings-overlay .panel { position: relative; background: var(--paper); color: var(--ink); border: 6px solid var(--ink); border-radius: 6px;
+  box-shadow: 8px 8px 0 var(--ink); transform: rotate(-1deg); padding: 16px 26px 20px; }
+#pause-overlay .panel::after, #settings-overlay .panel::after { content: ''; position: absolute; inset: 0; background: var(--dots); opacity: .35; pointer-events: none; }
+#pause-overlay .panel h2, #settings-overlay .panel h2 { color: #ffd23a; -webkit-text-stroke: 3px var(--ink); paint-order: stroke fill; text-shadow: 4px 4px 0 var(--ink);
+  transform: rotate(-2deg); margin-bottom: 12px; }
+#pause-overlay .big-btn, #settings-overlay .big-btn { background: #3fae2a; color: #fff; border: 4px solid var(--ink); border-radius: 14px; -webkit-text-stroke: 1.5px var(--ink);
+  paint-order: stroke fill; box-shadow: 0 6px 0 var(--ink); transform: rotate(1deg); position: relative; z-index: 1; }
+.switch { position: relative; z-index: 1; background: #fff; color: var(--ink); border: 3px solid var(--ink); border-radius: 6px; box-shadow: 3px 3px 0 var(--ink); }
+.switch b { background: #b9b2c6; border: 3px solid var(--ink); height: 32px; }
+.switch.on b { background: #3fae2a; }
+.switch b::after { border: 2px solid var(--ink); top: 1px; left: 1px; }
+.switch.hidden { display: none; }
+@media (max-width: 640px) { #shell { top: 110px; } }
+@media (max-height: 420px) {
+  #settings-overlay .panel { padding: 8px 22px 12px; }
+  #settings-overlay .panel h2 { font-size: 34px; margin-bottom: 6px; }
+  .switch { min-height: 42px; font-size: 20px; margin-bottom: 7px; padding: 4px 12px; }
+  #settings-overlay .big-btn { font-size: 24px; padding: 6px 30px; }
+}

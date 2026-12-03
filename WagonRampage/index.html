@@ -46,26 +46,21 @@
   <link rel="stylesheet" href="/src/style.css" />
 </head>
 <body>
-  <!-- GoBalance SDK: native-bridge Back button. Returns to the SDK games list. -->
-  <button id="gb-back"
-    onclick="if(window.Unity)window.Unity.call('nav:back');"
-    style="position:fixed;top:12px;left:12px;z-index:9999;padding:8px 16px;border:none;
-           border-radius:999px;background:rgba(20,20,40,0.72);color:#eafcff;
-           font:600 15px system-ui,-apple-system,Segoe UI,Roboto,sans-serif;cursor:pointer;
-           -webkit-tap-highlight-color:transparent;">&#8249; Back</button>
-
   <canvas id="game"></canvas>
   <div id="flash"></div>
   <div id="hurt"></div>
   <div id="speedlines"></div>
 
   <div id="corner-btns">
+    <button id="settings-btn" class="round-btn" aria-label="Settings">
+      <svg viewBox="0 0 24 24"><path stroke="none" fill-rule="evenodd" d="M10.3 2h3.4l.5 2.6 1.7.7 2.2-1.5 2.4 2.4-1.5 2.2.7 1.7 2.6.5v3.4l-2.6.5-.7 1.7 1.5 2.2-2.4 2.4-2.2-1.5-1.7.7-.5 2.6h-3.4l-.5-2.6-1.7-.7-2.2 1.5-2.4-2.4 1.5-2.2-.7-1.7L1.7 13.7v-3.4l2.6-.5.7-1.7-1.5-2.2 2.4-2.4 2.2 1.5 1.7-.7zM12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z"/></svg>
+    </button>
     <button id="pause-btn" class="round-btn" aria-label="Pause">
       <svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
     </button>
-    <button id="mute-btn" class="round-btn" aria-label="Mute">
-      <svg class="on" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 8.5a5 5 0 0 1 0 7" fill="none" stroke-width="2"/><path d="M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke-width="2"/></svg>
-      <svg class="off" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9l6 6M22 9l-6 6" fill="none" stroke-width="2"/></svg>
+    <!-- GoBalance SDK: native-bridge Back, drawn as an X. Returns to the games list. -->
+    <button id="gb-back" class="round-btn" aria-label="Close" onclick="if(window.Unity)window.Unity.call('nav:back');">
+      <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke-width="3" stroke-linecap="round"/></svg>
     </button>
   </div>
 
@@ -94,6 +89,14 @@
   <div id="countdown"></div>
   <div id="loading">LOADING…</div>
 
+  <div id="settings-overlay" class="overlay hidden">
+    <div class="panel"><h2>SETTINGS</h2>
+      <button id="set-music" class="switch" role="switch"><span>MUSIC</span><b></b></button>
+      <button id="set-sfx" class="switch" role="switch"><span>SOUND EFFECTS</span><b></b></button>
+      <button id="set-dev" class="switch hidden" role="switch"><span>DEV LOOK PANEL</span><b></b></button>
+      <button id="settings-close" class="big-btn">DONE</button>
+    </div>
+  </div>
   <div id="pause-overlay" class="overlay hidden">
     <div class="panel"><h2>PAUSED</h2><button id="resume-button" class="big-btn">RESUME</button></div>
   </div>

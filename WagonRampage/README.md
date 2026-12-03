@@ -288,6 +288,76 @@ WebView.
 - **Mikey and Donnie:** the same rig as Raph, recoloured by `tools/recolor-turtle.py`. Each is
   frozen in one pose found by `tools/pose-probe.mjs`.
 
+## Rendering cost: what a frame is made of (measured 2026-12-03)
+
+`tools/perf.mjs` freezes a level 9 s in and times the whole render with `gl.finish()`, at
+1372x618 (a phone in landscape at the 1.5 pixel-ratio cap), on a desktop GPU. The numbers are for
+comparing before and after, not for predicting a phone.
+
+| Level | Draw calls before | now | Render ms before | now |
+| --- | --- | --- | --- | --- |
+| 1 Midtown | 1,359 | 481 | 4.26 | 1.52 |
+| 3 Chinatown | 3,175 | 945 | 10.16 | 2.75 |
+| 4 Docks | 1,595 | 732 | 4.60 | 2.14 |
+| 6 Technodrome | 2,530 | 1,029 | 8.08 | 2.79 |
+
+What did it, and the traps:
+
+- **Static batching (`World._bake`).** A 24 m chunk used to be about 60 meshes. It is still built
+  that way, into a scratch group, then merged into one mesh per material. Ground meshes stay a
+  separate bucket (the mirror pass hides them). Lamps and vents point at the chunk group, not at a
+  sub-group, because `_drop` finds them by parent.
+- **Fewer materials (`World._aliases`).** The flat colours share one material that reads a palette
+  texture; the four neon signs share one; each tinted facade shares its untinted twin (tint in the
+  vertex colours). The street is still written with the original materials: `_bake` swaps them.
+  `setEnv` must call `_palette()` after changing a flat colour.
+- **Cars.** Tyre and rims are one mesh on an atlas (`wheelTextures`), the four lamps one mesh, the
+  turret one mesh per material per moving part: about 33 meshes a car down to about 16.
+- **Never hide a light.** three compiles every lit shader for the exact NUMBER of lights. The
+  pooled lamp lights used to be hidden when fewer than four lamps were ahead: 20-33 shaders
+  recompiled in one frame (64-162 ms stalls, about once a second on the docks). They are dimmed to
+  0 now. The same goes for any light added later.
+- **`warmShaders()`** compiles everything at level start, behind the story page, with and without
+  fog (the mirror pass has none). One small compile is left when the countdown ends on level 3.
+- **Anti-aliasing:** the scene renders into a 4x multisampled target (`?aa=0` turns it off). No
+  measurable cost here; a phone has not been measured.
+- **Quality governor (`govern` in `main.js`).** Frame time over 21 ms for 1.5 s of play lowers the
+  render resolution one step (x0.82, x0.67, x0.55). If a step doesn't help by 8% it is undone and
+  the governor stops (a 30 Hz screen is not a GPU problem). `?q=N` forces a step.
+  `tools/perf-governor.mjs` tests those decisions with made-up frame times.
+- **Still the biggest single cost:** the wet-road mirror, about 35-40% of the render. Not touched.
+
+## Sound (`src/audio.js`, `public/audio/`)
+
+Added 2026-12-03, all generated with Kolbo: 18 clips (17 ElevenLabs SFX v3, and Leo's "Cowabunga!" from ElevenLabs V4 speech, stock voice Finn): crash, boom, pickup, power, win, lose, and one per ability (sai,
+zap, slash, saw, shield, nitro, harpoon). The first four were regenerated the same day in a softer
+arcade style after Elad found the realistic ones annoying. 47 credits in total. The engine, scrapes, thuds and countdown beeps are still
+synthesised.
+
+- Every clip is optional. Until it has decoded, or if it fails, the old synthesised sound plays.
+- Only one music track is decoded at a time: the 120 s one is about 46 MB of samples.
+- Music is one track on every level: `dungeon.m4a`, Action Dungeon's theme
+  (`ShellSiege/public/music/theme.mp3`, Kolbo/Suno, 120 s, re-encoded to AAC 96 kbps, 1.45 MB),
+  picked by Elad. The two tracks generated for this game and Tube Rush's `music2.mp3` were tried
+  the same day and dropped as annoying.
+- Each track has its own gain and loop tail (`MUSIC` in `audio.js`): the ring-out is cut off before
+  looping, and the cut is not beat-matched. Music drops to a third on the end screen (`duck`).
+- The engine is a low idle whose pitch barely moves (42 to 52 Hz); speed opens its filter and
+  quickens the chug. The first version swept two saws with speed and sounded like a siren.
+- Settings (the gear left of pause) has a MUSIC and a SOUND EFFECTS switch, one audio bus each,
+  remembered in `wr_music` / `wr_sfx`. It replaced the single mute button. `M` toggles both.
+  `tools/settings-check.mjs` checks the panel.
+- Mikey's pizza shot has no sound of its own: he fires about three a second, and both a recorded
+  cannon clip and a soft synthesised pop were annoying on repeat (Elad). The hit still bumps.
+- Pause suspends the whole audio context, music included. A tap while paused (a settings switch)
+  must not resume it: `tools/pause-audio.mjs` checks.
+- Raph's sai picks one of four throw clips per throw. Leo shouts "Cowabunga!" as his strike starts.
+  Donnie's lift has a hum (`hover.mp3`, looped) for as long as any car hangs in the air.
+- Bumps are limited to one every 90 ms; a pizza volley used to fire dozens at once.
+- `tools/ability-sounds.mjs` starts every power on level 6 and counts which clips really played.
+- `tools/audio-check.mjs [port] [level]` checks the wiring in muted Chrome: clips decoded, track,
+  loop point, gains. Nobody has listened to the mix yet.
+
 ## Tools (`tools/`)
 
 Every browser tool runs headless Chrome with **`--mute-audio`**, against the preview server on
@@ -296,6 +366,7 @@ port 8155.
 | Tool | Checks |
 | --- | --- |
 | `levels.mjs` | The level loop: `intro` (level 1 scene and tutorial), `april` (level 2 to the end), `wrong` (takes the other fork; logs when Raph warns and when she's lost), `level3` / `level4` / `level5` |
+| `perf.mjs`, `perf-census.mjs`, `perf-hitch.mjs`, `perf-stall.mjs`, `perf-governor.mjs` | Render time with one part off at a time, draw calls and triangles; what the draw calls are; chunk-build cost and frame-time spread; what a stalled frame was doing (new shaders, new objects); the quality governor's decisions |
 | `env-shots.mjs`, `env-techno.mjs` | One screenshot set per level's environment (any size) with sky / building / road colours and frame time; the Technodrome backdrop with the goal pulled in |
 | `fork-mid.mjs` | Holds one side into a fork, switches `switchAt` m past its start; logs which way it went, u at the lock, and the biggest per-frame jump in position and yaw around it |
 | `l1-pickups.mjs`, `pickup-mix.mjs`, `card.mjs` | Level 1's pickup rule; which pickups a level hands out; a level's title card |

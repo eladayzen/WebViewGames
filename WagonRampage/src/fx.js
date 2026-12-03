@@ -107,7 +107,7 @@ class Debris {
 // Weather: one object that follows the camera. 'rain' = a field of thin streaks (one LineSegments),
 // 'embers' = slow glowing sparks drifting up (one Points). Positions wrap inside a box around the
 // camera, so the cost is fixed and nothing is ever spawned or freed.
-const RAIN_N = 700, EMBER_N = 170, BOX = 22, TALL = 20;
+const RAIN_N = 700, EMBER_N = 240, BOX = 22, TALL = 20;
 export class Weather {
   constructor(scene) {
     this.kind = null;
@@ -121,7 +121,7 @@ export class Weather {
     this.ex = new Float32Array(EMBER_N * 4);
     for (let i = 0; i < EMBER_N; i++) {
       this.ex.set([Math.random(), Math.random(), Math.random(), Math.random() * 6.28], i * 4);
-      ec.set([2.2, 0.8 + Math.random() * 0.6, 0.25, 0.7 + Math.random() * 0.3], i * 4); es[i] = 0.3 + Math.random() * 0.45;
+      ec.set([3.2, 0.9 + Math.random() * 0.7, 0.12, 0.7 + Math.random() * 0.3], i * 4); es[i] = 0.1 + Math.random() * 0.16;   // small hot sparks, not discs
     }
     const eg = new THREE.BufferGeometry();
     eg.setAttribute('position', new THREE.BufferAttribute(ep, 3)); eg.setAttribute('col', new THREE.BufferAttribute(ec, 4)); eg.setAttribute('size', new THREE.BufferAttribute(es, 1));
@@ -147,13 +147,17 @@ export class Weather {
       this.rain.geometry.attributes.position.needsUpdate = true;
     } else {
       const g = this.embers.geometry, p = g.attributes.position.array, c = g.attributes.col.array, e = this.ex;
+      // Each ember has a fixed place in the world, repeated every box: the camera drives through
+      // them and they stream past. (They used to ride along with the camera, like dust on the lens.)
+      const W = BOX * 2, D = BOX * 2.4;
       for (let i = 0; i < EMBER_N; i++) {
         e[i * 4 + 1] = wrap(e[i * 4 + 1] + dt * (1.6 + (i % 5) * 0.4) / TALL);
         const k = e[i * 4 + 1], ph = e[i * 4 + 3];
-        p[i * 3] = cx + (e[i * 4] - 0.5) * BOX * 2 + Math.sin(this.t * 0.9 + ph) * 1.2;
-        p[i * 3 + 1] = k * TALL * 0.8;
-        p[i * 3 + 2] = cz + (e[i * 4 + 2] - 0.5) * BOX * 2.4 - 6 + Math.cos(this.t * 0.7 + ph) * 1.2;
-        c[i * 4 + 3] = Math.sin(k * Math.PI) * (0.6 + 0.4 * Math.sin(this.t * 5 + ph));
+        const wx = e[i * 4] * W + Math.sin(this.t * 0.9 + ph) * 1.2, wz = e[i * 4 + 2] * D + Math.cos(this.t * 0.7 + ph) * 1.2;
+        p[i * 3] = cx + (wrap((wx - cx) / W + 0.5) - 0.5) * W;
+        p[i * 3 + 1] = 0.3 + k * TALL * 0.8;
+        p[i * 3 + 2] = cz + (wrap((wz - cz) / D + 0.5) - 0.5) * D;
+        c[i * 4 + 3] = Math.sin(k * Math.PI) * (0.55 + 0.45 * Math.sin(this.t * 7 + ph * 3));
       }
       g.attributes.position.needsUpdate = g.attributes.col.needsUpdate = true;
     }

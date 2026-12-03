@@ -112,7 +112,8 @@ const rand = (a, b) => a + Math.random() * (b - a);
 // ── Renderer / scene ─────────────────────────────────────────────────────────
 const canvas = $('game');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
-const DPR = Math.min(1.5, window.devicePixelRatio || 1);
+const DPR0 = Math.min(1.5, window.devicePixelRatio || 1);
+let DPR = DPR0;   // lowered by the quality governor (see govern) on a device that can't hold the frame rate
 renderer.setPixelRatio(DPR);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -183,7 +184,10 @@ scene.add(head, head.target);
 // measured 2026-11-15, buildings and cars vanished; the lamps and neon light the cars instead)
 
 // post: bloom on everything bright (windows, neon, lamps, fire), then tone map
-const composer = new EffectComposer(renderer);
+// The scene is drawn into a 4x multisampled target: edges of buildings, lane paint and cars were
+// stair-stepped before (antialias on the canvas does nothing once a composer is in the chain).
+const AA = +(new URLSearchParams(location.search).get('aa') ?? 4);
+const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType, samples: AA }));
 composer.addPass(new RenderPass(scene, camera));
 const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.45, 0.5, 1.0);
 composer.addPass(bloom);
@@ -205,6 +209,8 @@ void main(){
   c = (c - 0.5) * uCon + 0.5;
   c += vec3(-0.006, 0.0, 0.015) * (1.0 - l);
   c *= mix(1.0, 1.0 - uVig, smoothstep(0.55, 1.25, r));
+  // a little noise, under one 8-bit step: breaks up the banding in the dark sky and fog gradients
+  c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
   gl_FragColor = vec4(max(c, 0.0), 1.0);
 }`,
 });
@@ -215,6 +221,7 @@ refl.tRefl.value = reflRT.texture;
 
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
+  renderer.setPixelRatio(DPR);
   renderer.setSize(w, h, false);
   composer.setPixelRatio(DPR);
   composer.setSize(w, h);
@@ -366,6 +373,7 @@ const input = new Input(canvas);
   backdrop = new Backdrop(stage);
   applyEnv(1);
   if (DEV) devGui = buildDevPanel(LOOK, LOOK_PRESETS, applyLook, G);
+  if (devGui) { devGui.domElement.style.display = 'none'; $('set-dev').classList.remove('hidden'); }   // the dev panel lives behind a settings switch
   await preloadStory();
   $('loading').classList.add('hidden');
   requestAnimationFrame(loop);
@@ -678,6 +686,7 @@ function startRun() {
   endGadget();
   resetHatch();
   applyEnv(LV.n);
+  audio.duck(false); audio.music('dungeon');
   world.reset(LV.firstLen);
   player.reset();
   Object.assign(player, { s: 0, u: 0, vs: SPEED.start, alive: true, active: true });
@@ -695,6 +704,23 @@ function startRun() {
   $('goal').classList.toggle('survive', !LV.target);
   $('goal').querySelector('small').textContent = LV.kind === 'dist' ? 'TO GO' : 'WRECKED';
   updateHud();
+  warmShaders();
+}
+// Compile every shader the level can need now, behind the story page, instead of on the frame
+// each thing first appears (an enemy, a gadget, a wreck: 12-42 ms each on a desktop GPU, far
+// longer on a phone). compile() also covers hidden objects. Twice: the mirror pass renders
+// without fog, and that is a different program for every material.
+function warmShaders() {
+  const fog = scene.fog;
+  // the first pickup is built when the countdown ends: a stand-in with the same three materials
+  // goes through compile() so that frame doesn't pay for them
+  const geo = new THREE.PlaneGeometry(1, 1), warm = new THREE.Group();
+  warm.add(iconOnly(new THREE.Sprite(new THREE.SpriteMaterial({ map: headTex.raph, transparent: true }))), new THREE.Mesh(geo, haloMats.raph),
+    new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xffd23a, transparent: true, opacity: 0.8, side: THREE.DoubleSide })));
+  stage.add(warm);
+  setTimeout(() => { stage.remove(warm); geo.dispose(); }, 0);
+  renderer.compile(scene, camera);
+  scene.fog = null; renderer.compile(scene, camera); scene.fog = fog;
 }
 
 // ── Enemies ──────────────────────────────────────────────────────────────────
@@ -819,7 +845,12 @@ function enemyAI(e, dt) {
   const heavy = e.kind === 'truck';
   // a passing wave closes fast, then settles; the boss can always run
   if (ai.pass && rel > ai.rel - 4) ai.pass = false;
-  const wantVs = player.vs + clamp((ai.rel - rel) * (heavy ? 0.8 : 1.3), ai.pass ? -9 : -16, ai.mode === 'flee' ? 14 : ai.pass ? 20 : e.boss ? 12 : 9);
+  // Before a fork, nobody may pass the end of the divider ahead of the wagon (the road beyond it
+  // isn't chosen yet). So cars ahead ease back toward the wagon as the fork nears and take it
+  // together with it. They used to be removed at the divider, which read as cars vanishing.
+  const cap = path.junction ? path.junction.s + FORK_MID - 8 : Infinity;
+  const relWant = Math.min(ai.rel, cap - 6 - player.s);
+  const wantVs = player.vs + clamp((relWant - rel) * (heavy ? 0.8 : 1.3), ai.pass ? -9 : -16, ai.mode === 'flee' ? 14 : ai.pass ? 20 : e.boss ? 12 : 9);
   e.vs += clamp(wantVs - e.vs, -1, 1) * (heavy ? 9 : 16) * dt;
   // lateral: steer toward the chosen line; a ram is a hard swing
   const latMax = ai.mode === 'ram' ? (heavy ? 7 : 9.5) : (heavy ? 4 : 6.5);
@@ -834,8 +865,8 @@ function enemyAI(e, dt) {
   if (ai.mode === 'flee' && rel > 70) retire(e);
   // nobody drives past the end of the divider before the wagon has chosen (they may enter the
   // junction: past it, the road under them blends by which side of the divider they're on)
-  if (e.boss) { if (path.junction) e.s = Math.min(e.s, path.junction.s + FORK_MID - 8); return; }
-  if (path.junction && e.s > path.junction.s + FORK_MID - 6) retire(e);
+  if (e.s > cap) { e.s = cap; e.vs = Math.min(e.vs, player.vs); }      // the hard stop, if easing back wasn't enough
+  if (e.boss) return;
   if (rel < -70 || rel > 115) retire(e);
 }
 
@@ -1150,7 +1181,7 @@ function tryPower() {
   leo.flip.reset(); leo.flip.time = 1.45; leo.flip.timeScale = 1.25; leo.flip.play();
   $('popups').replaceChildren();
   banner('LEO!', 'leo');
-  audio.raph();
+  audio.cowabunga();
   G.powersUsed = (G.powersUsed || 0) + 1;
   G.power = null;
 }
@@ -1266,7 +1297,7 @@ function startGadget(kind) {
   gadgetIcon.material.uniforms.uCol.value.copy(BUFF_RING[kind]);
   gadgetIcon.material.uniforms.uOn.value = 1;
   banner(d.name + '!', kind);
-  audio.raph();
+  if (kind === 'nitro') audio.nitro(); else audio.raph();
   G.powersUsed = (G.powersUsed || 0) + 1;
 }
 function endGadget() {
@@ -1391,7 +1422,7 @@ function updateSaws(dt) {
     for (const S of saws.side) { pointAt(player.s, player.u + S.s * player.W * 0.45, _p).setY(0.25); sawSparks(_p, S.s, 2); }
   if (saws.lastExt < 0.85 && x >= 0.85) {
     for (const S of saws.side) { pointAt(player.s, player.u + S.s * reach, _p).setY(SAW.y); sawSparks(_p, S.s, 14); }
-    audio.scrape(); G.shake = Math.max(G.shake, 0.12);
+    audio.saw(); G.shake = Math.max(G.shake, 0.12);
   }
 }
 // side-swipe and grind: anything alongside inside the blades' reach is cut hard
@@ -1463,7 +1494,7 @@ function bounceShot(b) {
   shield.flash = 1;
   fx.add.emit(b.m.position, _n.set(0, 0, 0), new THREE.Color(0.8, 1.8, 3.2), 2.2, 0.12, { grow: 1 });
   fx.sparks(b.m.position, _n.set(0, 0, 0), 10, 0.8);
-  audio.scrape();
+  audio.shield();
   if (!tgt) { stage.remove(b.m); return; }
   G.bounced = (G.bounced || 0) + 1;
   bolts.push({ m: b.m, v: new THREE.Vector3(), target: tgt, t: 0, dmg: 45, splash: 10, label: 'BOUNCED!', trail: 0x6fc8ff, spin: 'sai', straight: true });
@@ -1576,7 +1607,7 @@ function updateHarpoon(dt) {
     harp.mode = 'fly'; harp.target = aim; harp.t = 0;
     harp.head.position.copy(_hA); harp.head.visible = true; harp.cable.visible = true;
     fx.add.emit(_hA, _n.set(0, 0, 0), new THREE.Color(0.6, 2.6, 2.2), 1.2, 0.1, { grow: 0.8 });
-    audio.scrape();
+    audio.harpoon();
   }
   if (harp.mode === 'fly') {
     const e = harp.target;
@@ -1748,7 +1779,7 @@ function updateBuff(dt) {
       const v = new THREE.Vector3().copy(_T).multiplyScalar(player.vs + 20); v.y = 6;
       bolts.push({ m, v, target: tgt, t: 0, dmg: 20, splash: 8, label: "PIZZA'D!", trail: 0xff9a2a, spin: 'flat' });
       fx.add.emit(m.position, _n.set(0, 0, 0), new THREE.Color(0xffb040), 1.6, 0.1, { grow: 0.5 });
-      audio.scrape();
+      /* no sound per pizza: at three a second every version tried was annoying (Elad) */
     }
   } else if (B.kind === 'donnie') {
     // Donnie: wind-up, swing the staff down at a Foot car, and at the bottom of the swing a
@@ -1786,7 +1817,7 @@ function updateBuff(dt) {
           hitEnemy(tgt, 10, hitAt, Math.sign(tgt.u - player.u) || 1, 'ZAPPED!');
           if (tgt.alive && !tgt.boss) { startLift(tgt); popupAt(hitAt.clone().setY(3), 'ZAPPED!', 'big'); }
           flash(0.12); G.shake = Math.max(G.shake, 0.15);
-          audio.crunch(0.6);
+          audio.zap();
         }
       }
       if (sw.time >= DON.swingTo) {
@@ -1845,7 +1876,7 @@ function throwSai(from, tgt) {
   frameAt(player.s, _T, _R);
   const v = new THREE.Vector3().copy(_T).multiplyScalar(player.vs + 25); v.y = 5;
   bolts.push({ m, v, target: tgt, t: 0, dmg: 28, splash: 12, label: 'SAI!', trail: 0xff3b2e, spin: 'sai', straight: true });
-  audio.scrape();
+  audio.sai();
 }
 
 // pizzas and sais: arc off the roof, then home in hard
@@ -2066,7 +2097,7 @@ function updateStrike(realDt) {
     leo.holder.rotateY(Math.PI);
     leoTrail(realDt);
     if (k >= 1) {
-      slashAt(to.clone().setY(to.y + 0.6), st.i);
+      slashAt(to.clone().setY(to.y + 0.6), st.i); audio.slash();
       if (e.alive && e.boss) { hitEnemy(e, 250, to, st.side, 'KATANA!'); popupAt(to, 'KATANA! -250', 'big'); }   // the boss takes a big cut, not a one-shot
       else if (e.alive) wreckEnemy(e, st.side, st.i === 0 ? 'KATANA!' : st.i === 1 ? 'DOUBLE CUT!' : 'TRIPLE CUT!', true);
       fx.pickupBurst(to, TURTLES.leo.color);
@@ -2133,7 +2164,10 @@ function updateCamera(dt) {
   if (backdrop) backdrop.update(camera);
   // hang the pooled point lights on the lamps just ahead of the wagon
   const near = world.routeLamps().filter((l) => l.s > player.s - 12).sort((a, b) => a.s - b.s);
-  lampLights.forEach((l, i) => { const lp = near[i]; l.visible = !!lp; if (lp) l.position.copy(lp.pos); });
+  // A lamp light with no lamp to hang on is dimmed to 0, never hidden: three keys every lit
+  // shader on the NUMBER of lights, so hiding one recompiled 20-30 programs in a single frame
+  // (measured 64-162 ms stalls on a desktop GPU, wherever fewer than 4 lamps were ahead).
+  lampLights.forEach((l, i) => { const lp = near[i]; l.intensity = lp ? LOOK.lampLight : 0; if (lp) l.position.copy(lp.pos); });
   const k0 = Math.floor((player.s - 6) / 34);
   neonLights.forEach((l, i) => {
     const k = k0 + i, side = (k & 1) ? 1 : -1;
@@ -2238,8 +2272,35 @@ function updateHud() {
 let last = performance.now();
 const _story = document.getElementById('story'), _over = document.getElementById('gameover-overlay');
 const covered = () => !_story.classList.contains('hidden') || !_over.classList.contains('hidden');
+// Quality governor. The fill cost of this scene on a phone GPU can't be measured from a desk, so
+// the game measures it: if the smoothed frame time sits over 21 ms for 1.5 s of play, the render
+// resolution drops one step (the canvas stays full-size; the picture is upscaled). Each step is
+// checked 2 s later: if the frame time didn't improve by 8%, the device isn't limited by pixels
+// (a 30 Hz display, a slow CPU), so the step is undone and the governor stops. It never steps
+// back up in a session, so it can't oscillate. ?q=N forces step N.
+const Q = { tier: 0, scale: [1, 0.82, 0.67, 0.55], ema: 16.7, slowT: 0, check: null, locked: false };
+function setQuality(tier) {
+  Q.tier = clamp(tier, 0, Q.scale.length - 1);
+  DPR = DPR0 * Q.scale[Q.tier];
+  resize();
+}
+function govern(gapMs) {
+  if (Q.locked || G.state !== 'play' || G.paused || G.time < 2 || gapMs > 120) return;
+  Q.ema += (gapMs - Q.ema) * 0.05;
+  if (Q.check) {
+    if ((Q.check.t -= gapMs / 1000) > 0) return;
+    if (Q.ema > Q.check.before * 0.92) { setQuality(Q.tier - 1); Q.locked = true; }
+    Q.check = null; Q.slowT = 0;
+    return;
+  }
+  Q.slowT = Q.ema > 21 ? Q.slowT + gapMs / 1000 : 0;
+  if (Q.slowT > 1.5 && Q.tier < Q.scale.length - 1) { Q.check = { t: 2, before: Q.ema }; setQuality(Q.tier + 1); Q.slowT = 0; }
+}
+{ const q = new URLSearchParams(location.search).get('q'); if (q != null) { setQuality(+q); Q.locked = true; } }
+
 function loop(now) {
   requestAnimationFrame(loop);
+  govern(now - last);
   const cov = covered();
   if (cov !== document.body.classList.contains('covered')) document.body.classList.toggle('covered', cov);   // hides pause/mute on comic pages
   if (cov) { last = now; return; }
@@ -2353,6 +2414,7 @@ function step(dt, realDt) {
   flashV = Math.max(0, flashV - realDt * 3);
   $('flash').style.opacity = flashV.toFixed(2);
   audio.engine(player.vs, G.state === 'play');
+  audio.hover(G.state === 'play' && enemies.some((e) => e.active && e.lift));
   updateCamera(realDt);
   updateHud();
 }
@@ -2671,12 +2733,13 @@ function endRun(reason) { endLevel(false, reason, 'Your shell ran out. Grab pick
 async function endLevel(win, title, why = '') {
   if (G.state === 'over') return;
   G.state = 'over'; G.won = win;
+  audio.duck(true);
   const run = levelRun;
   hint(''); clearSay();
   $('turn').className = ''; $('follow').className = 'hidden'; $('follow-arrow').className = 'hidden';
   const last = LV.n === LEVELS.length;
   if (win) {
-    audio.beep(true);
+    audio.win();
     banner({ april: 'APRIL IS SAFE!', boss: 'BOSS DOWN!', dist: 'TECHNODROME REACHED!' }[LV.kind] || 'STREET CLEARED!');
     await new Promise((r) => setTimeout(r, 1300));
     if (run !== levelRun) return;
@@ -2717,12 +2780,25 @@ function setPaused(p) {
 }
 $('pause-btn').addEventListener('click', () => setPaused(!G.paused));
 $('resume-button').addEventListener('click', () => setPaused(false));
-const muteBtn = $('mute-btn');
-muteBtn.classList.toggle('muted', audio.muted);
-muteBtn.addEventListener('click', () => { audio.setMuted(!audio.muted); muteBtn.classList.toggle('muted', audio.muted); });
+// Settings (the gear left of pause): music and sound effects, each on its own switch. Opening it
+// during play pauses the game; closing it resumes only if it was the one that paused.
+let settingsPaused = false;
+function showSwitches() {
+  for (const [id, on] of [['set-music', audio.musicOn], ['set-sfx', audio.sfxOn], ['set-dev', !!devGui && devGui.domElement.style.display !== 'none']]) { $(id).classList.toggle('on', on); $(id).setAttribute('aria-checked', on); }
+}
+function setSettings(open) {
+  if (open) { settingsPaused = G.state === 'play' && !G.paused; if (settingsPaused) setPaused(true); showSwitches(); }
+  else if (settingsPaused) { settingsPaused = false; setPaused(false); }
+  $('settings-overlay').classList.toggle('hidden', !open);
+}
+$('settings-btn').addEventListener('click', () => setSettings($('settings-overlay').classList.contains('hidden')));
+$('settings-close').addEventListener('click', () => setSettings(false));
+$('set-music').addEventListener('click', () => { audio.start(); audio.setMusic(!audio.musicOn); showSwitches(); });
+$('set-dev').addEventListener('click', () => { if (devGui) devGui.domElement.style.display = devGui.domElement.style.display === 'none' ? '' : 'none'; showSwitches(); });
+$('set-sfx').addEventListener('click', () => { audio.start(); audio.setSfx(!audio.sfxOn); showSwitches(); });
 window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyP') setPaused(!G.paused);
-  if (e.code === 'KeyM') { audio.setMuted(!audio.muted); muteBtn.classList.toggle('muted', audio.muted); }
+  if (e.code === 'KeyM') { const on = !(audio.musicOn || audio.sfxOn); audio.setMusic(on); audio.setSfx(on); showSwitches(); }
   // dev hotkeys: summon a power without its pickup. Leo is back-dated past his 6 s wait so he
   // goes as soon as there's any car in reach.
   if (DEV && G.state === 'play') {
@@ -2761,4 +2837,4 @@ function autoLean() {
   const du = best.u - player.u;
   return Math.abs(best.s - player.s) < 6 ? Math.sign(du) : clamp(du * 0.5, -1, 1);
 }
-window.__game = { get backdrop() { return backdrop; }, G, april, boss, spawnEnemy, spawnWave, get donTop() { return donTop; }, get aprilCar() { return aprilCar; }, startLevel, endLevel, get LV() { return LV; }, LEVELS, startBuff, liftStep, get world() { return world; }, path, get player() { return player; }, enemies, orbs, camera, waves, bolts, zaps, shots, startBuff, get leo() { return leo; }, get raphTop() { return raphTop; }, hatchS, get fx() { return fx; }, saws, updateSaws, startGadget, get mikeTop() { return mikeTop; }, sky, scene, stage, renderer, composer };
+window.__game = { get backdrop() { return backdrop; }, G, april, boss, spawnEnemy, spawnWave, get donTop() { return donTop; }, get aprilCar() { return aprilCar; }, startLevel, endLevel, get LV() { return LV; }, LEVELS, startBuff, liftStep, get world() { return world; }, path, get player() { return player; }, enemies, orbs, camera, waves, bolts, zaps, shots, startBuff, get leo() { return leo; }, get raphTop() { return raphTop; }, hatchS, get fx() { return fx; }, saws, updateSaws, startGadget, get mikeTop() { return mikeTop; }, sky, scene, stage, renderer, composer, render, step, bloom, sun, grade, Q, govern, setQuality, audio };

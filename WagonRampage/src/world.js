@@ -182,7 +182,7 @@ export class World {
   constructor(stage, tex) {
     this.root = new THREE.Group();
     stage.add(this.root);
-    const rep = (t) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t; };
+    const rep = (t) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t; };   // the road and facades are seen at a grazing angle: 8 keeps them sharp into the distance
     const hdr = (r, g, b) => new THREE.Color(r, g, b);
     GLOW.warm = glowTex('rgba(255,196,120,1)'); GLOW.purple = glowTex('rgba(170,90,255,1)'); GLOW.green = glowTex('rgba(120,255,110,1)'); GLOW.blue = glowTex('rgba(90,160,255,1)');
     const facade = (map, glow, em, tint = 0xffffff) => new THREE.MeshLambertMaterial({ map: rep(map), emissiveMap: rep(glow), emissive: em, color: tint });
@@ -234,7 +234,44 @@ export class World {
     this.root.add(this.base);
     this.env = envFor(1);
     this.neonTint = new THREE.Color(1, 1, 1);
+    this._aliases(tex);
     this.reset();
+  }
+
+  // Fewer materials = fewer draw calls once a chunk is baked (one mesh per material). The street
+  // is still BUILT with the materials above; _bake swaps each for a shared one and moves what
+  // made it different into the vertices:
+  //   flat colours (kerb, paint, cornice, roof, iron, wood, manhole) -> one material reading a
+  //     1-row palette texture (colour + emissive), the UVs point at that material's cell;
+  //   the 4 neon signs (quarters of one texture) -> one material, the quarter baked into the UVs;
+  //   each tinted twin of an upper facade -> its untinted twin, the tint as a vertex colour.
+  _aliases(tex) {
+    const FLAT = ['curb', 'white', 'yellow', 'manhole', 'cornice', 'roof', 'iron', 'wood'], N = FLAT.length;
+    const pal = () => { const t = new THREE.DataTexture(new Uint8Array(N * 4), N, 1); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = t.minFilter = THREE.NearestFilter; return t; };
+    this.pal = { names: FLAT, c: pal(), e: pal() };
+    this.mat.flat = new THREE.MeshLambertMaterial({ map: this.pal.c, emissiveMap: this.pal.e, emissive: 0xffffff });
+    this.neonOne = this.neonMats[0].clone(); this.neonOne.map = tex.neon;
+    this.alias = new Map();
+    const fill = (geo, name, size, fn) => { const n = geo.attributes.position.count, arr = new Float32Array(n * size); for (let i = 0; i < n; i++) fn(arr, i); geo.setAttribute(name, new THREE.BufferAttribute(arr, size)); };
+    FLAT.forEach((k, i) => this.alias.set(this.mat[k], { mat: this.mat.flat, fix: (geo) => fill(geo, 'uv', 2, (a, j) => { a[j * 2] = (i + 0.5) / N; a[j * 2 + 1] = 0.5; }) }));
+    this.neonMats.forEach((m, i) => this.alias.set(m, { mat: this.neonOne, fix: (geo) => { const uv = geo.attributes.uv; for (let j = 0; j < uv.count; j++) uv.setXY(j, uv.getX(j) * 0.5 + (i % 2) * 0.5, uv.getY(j) * 0.5 + (i < 2 ? 0.5 : 0)); } }));
+    for (let i = 0; i < this.uppers.length; i += 2) {
+      const base = this.uppers[i].m, cast = this.uppers[i + 1].m.color.clone();
+      base.vertexColors = true;
+      this.alias.set(base, { mat: base, fix: (geo) => fill(geo, 'color', 3, (a, j) => { a[j * 3] = a[j * 3 + 1] = a[j * 3 + 2] = 1; }) });
+      this.alias.set(this.uppers[i + 1].m, { mat: base, fix: (geo) => fill(geo, 'color', 3, (a, j) => { a[j * 3] = cast.r; a[j * 3 + 1] = cast.g; a[j * 3 + 2] = cast.b; }) });
+    }
+    this._palette();
+  }
+  // copy the flat materials' colours into the palette (again whenever setEnv changes them)
+  _palette() {
+    this.pal.names.forEach((k, i) => {
+      for (const [t, col] of [[this.pal.c, this.mat[k].color], [this.pal.e, this.mat[k].emissive]]) {
+        const h = col.getHex(THREE.SRGBColorSpace);
+        t.image.data.set([h >> 16, (h >> 8) & 255, h & 255, 255], i * 4);
+        t.needsUpdate = true;
+      }
+    });
   }
 
   // Switch the look of the street to a level's environment (see env.js). Tints multiply the
@@ -259,6 +296,7 @@ export class World {
     this.mat.lantern.color.copy(col(N[0])).multiplyScalar(1.5);
     this.mat.pylon.color.copy(col(N[0])).multiplyScalar(2.4);
     this.mat.banner.color.setScalar(1.3);
+    this._palette();
   }
 
   // firstLen: metres of straight before the first fork (levels use it to pace their tutorial)
@@ -290,7 +328,7 @@ export class World {
       m.userData.em0 ??= m.emissive.clone();
       m.emissive.copy(m.userData.em0).multiplyScalar(windows);
     }
-    for (const m of this.neonMats) m.color.copy(this.neonTint).multiplyScalar(signs);
+    for (const m of [...this.neonMats, this.neonOne]) m.color.copy(this.neonTint).multiplyScalar(signs);
   }
   routeLamps() { return this.lamps.filter((l) => path.pieces.includes(l.p)); }
   routeVents() { return this.vents.filter((l) => path.pieces.includes(l.p)); }
@@ -439,8 +477,54 @@ export class World {
     path.prune(playerS);
   }
 
-  // build [st.d, st.d + SEG) of a piece into group g
-  _chunk(st, g) {
+  // build [st.d, st.d + SEG) of a piece into group dst. Everything is built as separate meshes
+  // into a scratch group, then baked: one mesh per material (see _bake).
+  _chunk(st, dst) {
+    const g = new THREE.Group(), g0 = this.ground.length, l0 = this.lamps.length, v0 = this.vents.length;
+    this._chunkParts(st, g);
+    this._bake(g, dst, g0);
+    for (let i = l0; i < this.lamps.length; i++) this.lamps[i].g = dst;
+    for (let i = v0; i < this.vents.length; i++) this.vents[i].g = dst;
+  }
+  // Static batching. A chunk used to be ~60 meshes (4+ per building, every paint dash its own
+  // strip): 1,400-3,200 draw calls a frame, twice over because of the mirror pass. The parts are
+  // freshly built and never move, so their transforms are applied to the vertices and they are
+  // merged per material (and per ground / shadow flag, which the mirror and the shadow pass key on).
+  _bake(tmp, dst, g0) {
+    tmp.updateMatrixWorld(true);
+    const isGround = new Set(this.ground.slice(g0));
+    this.ground.length = g0;
+    const buckets = new Map();
+    tmp.traverse((o) => {
+      if (!o.isMesh) return;
+      const gr = isGround.has(o), al = this.alias.get(o.material), mat = al ? al.mat : o.material;
+      const key = mat.uuid + (gr ? 'g' : '') + (o.receiveShadow ? 'r' : '') + (o.castShadow ? 'c' : '');
+      let b = buckets.get(key);
+      if (!b) buckets.set(key, b = { mat, gr, rs: o.receiveShadow, cs: o.castShadow, geos: [] });
+      const geo = o.geometry;
+      geo.applyMatrix4(o.matrixWorld);
+      if (al) al.fix(geo);
+      if (!geo.index) geo.setIndex([...Array(geo.attributes.position.count).keys()]);
+      b.geos.push(geo);
+    });
+    for (const b of buckets.values()) {
+      let geo = b.geos[0];
+      if (b.geos.length > 1) {
+        const common = Object.keys(geo.attributes).filter((k) => b.geos.every((q) => q.attributes[k]));
+        for (const q of b.geos) for (const k of Object.keys(q.attributes)) if (!common.includes(k)) q.deleteAttribute(k);
+        geo = mergeGeometries(b.geos, false);
+        if (!geo) { for (const q of b.geos) this._baked(dst, q, b); continue; }
+      }
+      this._baked(dst, geo, b);
+    }
+  }
+  _baked(dst, geo, b) {
+    const m = new THREE.Mesh(geo, b.mat);
+    m.receiveShadow = b.rs; m.castShadow = b.cs;
+    dst.add(m);
+    if (b.gr) this.ground.push(m);
+  }
+  _chunkParts(st, g) {
     const p = st.p, d0 = st.d, d1 = Math.min(d0 + SEG, st.end);
     st.d = d0 + SEG;
     const end = st.end;

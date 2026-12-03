@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { pointAt, yawAt, frameAt, GLOW } from './world.js';
 
 // Car kinds. Lengths are what the car reads as on screen; Meshy exports every model 1.9 long
@@ -71,11 +72,36 @@ function wheelTextures() {
   x.fillStyle = '#2a2c33';
   for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2 + 0.3; x.beginPath(); x.moveTo(64, 64); x.arc(64, 64, 38, a, a + 0.62); x.fill(); }
   x.fillStyle = '#c4c9d4'; x.beginPath(); x.arc(64, 64, 12, 0, Math.PI * 2); x.fill();
-  const t1 = new THREE.CanvasTexture(tread), t2 = new THREE.CanvasTexture(rim);
-  t1.colorSpace = t2.colorSpace = THREE.SRGBColorSpace; t1.wrapS = THREE.RepeatWrapping;
-  wheelTex = { tread: t1, rim: t2 };
+  // one atlas for both (tread across the top 32 rows, the rim below it), so a wheel is one mesh
+  // with one material instead of three meshes with two
+  const atlas = document.createElement('canvas'); atlas.width = 256; atlas.height = 160;
+  x = atlas.getContext('2d');
+  x.fillStyle = '#121216'; x.fillRect(0, 0, 256, 160);
+  x.drawImage(tread, 0, 0); x.drawImage(rim, 0, 32);
+  const t = new THREE.CanvasTexture(atlas);
+  t.colorSpace = THREE.SRGBColorSpace;
+  wheelTex = { atlas: t, mat: new THREE.MeshLambertMaterial({ map: t }) };
   return wheelTex;
 }
+// fold the direct mesh children of `parent` that share a material into one mesh each
+// (their transforms go into the vertices). Used for the parts of a car that move together.
+function mergeByMaterial(parent, skip = []) {
+  const by = new Map();
+  for (const o of [...parent.children]) {
+    if (!o.isMesh || skip.includes(o)) continue;
+    o.updateMatrix();
+    const geo = o.geometry; geo.applyMatrix4(o.matrix);
+    const k = o.material.uuid + (o.castShadow ? 'c' : '');
+    if (!by.has(k)) by.set(k, { mat: o.material, cs: o.castShadow, geos: [] });
+    by.get(k).geos.push(geo);
+    parent.remove(o);
+  }
+  for (const b of by.values()) {
+    const m = new THREE.Mesh(b.geos.length > 1 ? mergeGeometries(b.geos, false) : b.geos[0], b.mat);
+    m.castShadow = b.cs; parent.add(m);
+  }
+}
+const lampMat = new THREE.MeshBasicMaterial({ vertexColors: true });
 
 export async function loadCarModels() {
   const out = {};
@@ -161,12 +187,20 @@ export class Car {
       map: wagon ? GLOW.green : this.friendly ? GLOW.blue : GLOW.purple, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: wagon ? 0.35 : 0.5 }));
     this.glow.rotation.x = -Math.PI / 2; this.glow.position.y = 0.05;
     this.group.add(this.glow);
-    const lamp = (x, y, z, col, s) => { const m = new THREE.Mesh(new THREE.SphereGeometry(s, 8, 6), new THREE.MeshBasicMaterial({ color: col })); m.position.set(x, y, z); this.body.add(m); };
+    // head and tail lamps: four bulbs, one mesh (the colour is in the vertices)
+    const bulbs = [];
+    const lamp = (x, y, z, col, s) => {
+      const geo = new THREE.SphereGeometry(s, 8, 6); geo.translate(x, y, z);
+      const n = geo.attributes.position.count, arr = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) { arr[i * 3] = col.r; arr[i * 3 + 1] = col.g; arr[i * 3 + 2] = col.b; }
+      geo.setAttribute('color', new THREE.BufferAttribute(arr, 3)); bulbs.push(geo);
+    };
     const hy = this.H * (wagon ? 0.32 : 0.4);
     lamp(this.W * 0.3, hy, -this.L / 2 + 0.05, new THREE.Color(5, 4.6, 3.6), 0.13);
     lamp(-this.W * 0.3, hy, -this.L / 2 + 0.05, new THREE.Color(5, 4.6, 3.6), 0.13);
     lamp(this.W * 0.34, hy, this.L / 2 - 0.05, new THREE.Color(4, 0.25, 0.2), 0.1);
     lamp(-this.W * 0.34, hy, this.L / 2 - 0.05, new THREE.Color(4, 0.25, 0.2), 0.1);
+    this.body.add(new THREE.Mesh(mergeGeometries(bulbs, false), lampMat));
     if (this.friendly) {
       // turn signals: big amber blinkers on both rear corners and both front corners
       this.blink = { [-1]: [], [1]: [] };
@@ -183,18 +217,21 @@ export class Car {
     }
     // spinning wheel covers (see findWheels)
     this.wheels = [];
+    // Tyre + both rims are one mesh on the shared atlas material (UVs remapped into its two
+    // regions). They cast no shadow: they sit under the body, whose shadow covers theirs.
     const T = wheelTextures(), ww = WHEEL_W[kind] || 0.4;
-    const tyreMat = new THREE.MeshLambertMaterial({ map: T.tread }), rimMat = new THREE.MeshLambertMaterial({ map: T.rim });
+    const remap = (geo, u0, u1, v0, v1) => { const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, u0 + uv.getX(i) * (u1 - u0), v0 + uv.getY(i) * (v1 - v0)); return geo; };
     for (const w of proto.wheels || []) {
       const g = new THREE.Group();
       g.position.set(w.x - w.sx * (ww / 2 - 0.03), w.r, w.z);
-      const tyre = new THREE.Mesh(new THREE.CylinderGeometry(w.r * 1.03, w.r * 1.03, ww, 24, 1, true), tyreMat);
-      tyre.rotation.z = Math.PI / 2; g.add(tyre);
+      const tyre = remap(new THREE.CylinderGeometry(w.r * 1.03, w.r * 1.03, ww, 24, 1, true), 0, 1, 0.81, 0.99);
+      tyre.rotateZ(Math.PI / 2);
+      const parts = [tyre];
       for (const f of [-1, 1]) {   // a rim on both faces, so the inner side is closed too
-        const disc = new THREE.Mesh(new THREE.CircleGeometry(w.r * 1.03, 24), rimMat);
-        disc.position.x = f * ww / 2; disc.rotation.y = f * Math.PI / 2; g.add(disc);
+        const disc = remap(new THREE.CircleGeometry(w.r * 1.03, 24), 0.004, 0.496, 0.005, 0.795);
+        disc.rotateY(f * Math.PI / 2); disc.translate(f * ww / 2, 0, 0); parts.push(disc);
       }
-      g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+      g.add(new THREE.Mesh(mergeGeometries(parts, false), T.mat));
       this.body.add(g); this.wheels.push({ g, r: w.r });
     }
     this.wheelA = 0;
@@ -247,6 +284,8 @@ export class Car {
     const laser = new THREE.Mesh(laserGeo, new THREE.MeshBasicMaterial({ color: new THREE.Color(3.5, 0.3, 2.2), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
     laser.position.z = 1.22; laser.visible = false; laser.frustumCulled = false; barrel.add(laser);
     T.traverse((o) => { if (o.isMesh && o !== laser) o.castShadow = true; });
+    // 16 small meshes -> one per material in each part that moves together (base, head, barrel)
+    mergeByMaterial(barrel, [laser]); mergeByMaterial(head); mergeByMaterial(T);
     this.body.add(T);
     this.turret = { root: T, head, barrel, tip, laser, muzzleMat, glowMat, sc, recoil: 0 };
   }
