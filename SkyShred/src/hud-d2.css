@@ -185,3 +185,20 @@ body.dev .pill-btn { display: block; border: 0; border-radius: 0; background: va
 #tmeter b { position: absolute; height: 7px; }
 #tm-raw { top: 4px; background: #5ff0ff; } #tm-out { top: 13px; background: #ffd24a; }
 #tmeter em { position: absolute; left: 0; right: 0; bottom: 1px; text-align: center; font: 700 9px ui-monospace, monospace; color: #fff; font-style: normal; }
+
+/* ---------- the no-art look (every build: public/ui never ships) ---------- */
+/* title: the live city and Donnie behind the logo instead of the key art */
+.no-art #title { background: transparent; }
+.no-art .tt-bg { display: none; }
+.no-art .tt-shade { background: linear-gradient(90deg, rgba(11,15,26,.9) 0%, rgba(11,15,26,.62) 40%, rgba(11,15,26,0) 70%), linear-gradient(0deg, rgba(11,15,26,.55), transparent 35%); }
+/* portrait and comm: an original wing emblem, not the character art */
+.no-art #portrait .head, .no-art #comm .face { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M50 8 86 29v42L50 92 14 71V29z' fill='none' stroke='%235ff0ff' stroke-width='5'/%3E%3Cpath d='M50 60 8 38l9 14-11 1 15 11-8 4 33 3zM50 60l42-22-9 14 11 1-15 11 8 4-33 3z' fill='%23fff' stroke='%230b0f1a' stroke-width='2.5' stroke-linejoin='round'/%3E%3Ccircle cx='50' cy='52' r='9' fill='%23ffd24a' stroke='%230b0f1a' stroke-width='3'/%3E%3C/svg%3E") center / 78% no-repeat, radial-gradient(circle at 50% 40%, #8a4fd6, #3a1d66 72%); }
+/* transformation: drawn panels, wings fold -> board out */
+.no-art .xf-p { background-size: 70% auto, auto, auto; background-position: center 40%, center, center; background-repeat: no-repeat; }
+.no-art .xf-p.p1 { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 90'%3E%3Cg fill='none' stroke='%235ff0ff' stroke-width='4' stroke-linecap='round'%3E%3Cpath d='M30 30q20-14 38 4M130 30q-20-14-38 4'/%3E%3Cpath d='M60 22l8 12-14 2M100 22l-8 12 14 2'/%3E%3C/g%3E%3Cpath d='M80 62 34 44l8 10-10 1 12 8-6 3 42 2zM80 62l46-18-8 10 10 1-12 8 6 3-42 2z' fill='%23fff' stroke='%230b0f1a' stroke-width='3' stroke-linejoin='round'/%3E%3Ccircle cx='80' cy='55' r='8' fill='%23ffd24a' stroke='%230b0f1a' stroke-width='3'/%3E%3C/svg%3E"), repeating-linear-gradient(115deg, rgba(95,240,255,.10) 0 2px, transparent 2px 14px), linear-gradient(135deg, #2a3a66, #121a33); }
+.no-art .xf-p.p2 { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 90'%3E%3Cellipse cx='80' cy='70' rx='52' ry='7' fill='%235ff0ff' opacity='.45'/%3E%3Crect x='30' y='46' width='100' height='14' rx='7' fill='%23ffd24a' stroke='%230b0f1a' stroke-width='3'/%3E%3Cpath d='M44 60v6M116 60v6' stroke='%230b0f1a' stroke-width='5' stroke-linecap='round'/%3E%3Cg stroke='%23fff' stroke-width='4' stroke-linecap='round'%3E%3Cpath d='M80 14v20M70 26l10 10 10-10'/%3E%3C/g%3E%3Cpath d='M22 38h16M18 50h12M130 38h14M134 50h10' stroke='%235ff0ff' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E"), repeating-linear-gradient(115deg, rgba(255,210,74,.10) 0 2px, transparent 2px 14px), linear-gradient(135deg, #6a2a78, #2a1236); }
+.no-art .xf-p::after { position: absolute; left: 0; right: 0; bottom: 8%; text-align: center; font: italic 700 clamp(11px, 3.6vh, 18px) var(--comic); letter-spacing: .14em; color: #fff; text-shadow: 0 2px 0 var(--ink); }
+.no-art .xf-p.p1::after { content: 'WINGS IN'; }
+.no-art .xf-p.p2::after { content: 'BOARD OUT'; }
+/* the title is see-through in this look, so the flight HUD waits until it is gone */
+.no-art body:has(#title:not([hidden])) :is(#hud, #corner-btns, #tmeter) { visibility: hidden; }

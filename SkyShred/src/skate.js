@@ -42,6 +42,8 @@ export class Skate {
     this.tmp = {}; this.scrap = 0; this.city = OPT.env === 'city';
     if (this.city) { this._road(); this._debrisPool(); this._traffic(); } else { this._deck(); this._debrisPool(); if (!SK.EMPTY) this._stuff(); }
   }
+  /** a car model clone, listed so the game can stop drawing the cars (about 20k triangles each) while the road is far ahead */
+  _car(src) { const c = src.clone(); (this.cars || (this.cars = [])).push(c); return c; }
   top(s) { return this.leg.pathYAt(s) - SK.DROP; }
   place(g, s, lat, yy = 0, yawExtra = 0) { this.leg.at(s, lat, this.tmp); g.position.set(this.tmp.x, this.top(s) + yy, this.tmp.z); g.rotation.y = -this.leg.hdgAt(s) + yawExtra; }
 
@@ -86,7 +88,7 @@ export class Skate {
     const r = this.rnd, LANES = [-13.5, -4.5, 4.5, 13.5], COLS = [0xf2c21a, 0xf2c21a, 0xf2c21a, 0xe8e8e8, 0x2a2a30, 0xa02a2a, 0x2a4a8a];
     const car = (lat, s, taxi) => {
       const g = new THREE.Group(), c = taxi ? 0xf2c21a : COLS[Math.floor(r() * COLS.length)];
-      if (CARS.truck) { g.add(CARS.truck.clone()); const gl = glow(0xff4a3a, 5.5, 0.7); gl.position.set(0, 1.2, 3.4); g.add(gl); this._add('car', g, lat, s, 0, 0, { hw: 2.0, v: 13 + r() * 6, col: 0x5b4a78 }, 0); return; }
+      if (CARS.truck) { g.add(this._car(CARS.truck)); const gl = glow(0xff4a3a, 5.5, 0.7); gl.position.set(0, 1.2, 3.4); g.add(gl); this._add('car', g, lat, s, 0, 0, { hw: 2.0, v: 13 + r() * 6, col: 0x5b4a78 }, 0); return; }
       g.add(this._m(box(2.2, 0.9, 4.8), mat(c, 0x221a04), 0, 0.85, 0)); g.add(this._m(box(1.9, 0.75, 2.5), mat(0x1c2230, 0x06080c), 0, 1.65, -0.2));
       g.add(this._m(box(1.9, 0.22, 0.12), basic(0xff3a3a), 0, 0.95, 2.42)); g.add(this._m(box(1.9, 0.22, 0.12), basic(0xfff2c8), 0, 0.95, -2.42));
       if (c === 0xf2c21a) g.add(this._m(box(0.7, 0.22, 0.4), basic(0xfff6c0), 0, 2.13, -0.2));
@@ -105,7 +107,7 @@ export class Skate {
       const free = [0, 1, 2, 3].filter((i) => !blocked.includes(i)), f = free.includes(prevFree) ? prevFree : free[Math.floor(r() * free.length)]; prevFree = f;
       if (k % 2 === 1) {            // a Foot biker in a free lane, a little behind the row: ride into him and Donnie swings
         const g = new THREE.Group(), dk = mat(0x1c1a22, 0x06060a), pr = mat(0x5a2a8a, 0x1a0a2a);
-        if (CARS.racer) { g.add(CARS.racer.clone()); const gl = glow(0xe800a6, 6.5, 0.8); gl.position.set(0, 1.2, 0); g.add(gl); this._add('stuff', g, LANES[free[Math.floor(r() * free.length)]], s + 13, 2.4, 0, { pts: 300, col: 0x8a3ad0, big: true, wind: false, chain: -1, v: 15 + r() * 4, biker: true }, 0); continue; }
+        if (CARS.racer) { g.add(this._car(CARS.racer)); const gl = glow(0xe800a6, 6.5, 0.8); gl.position.set(0, 1.2, 0); g.add(gl); this._add('stuff', g, LANES[free[Math.floor(r() * free.length)]], s + 13, 2.4, 0, { pts: 300, col: 0x8a3ad0, big: true, wind: false, chain: -1, v: 15 + r() * 4, biker: true }, 0); continue; }
         g.add(this._m(box(0.5, 0.7, 2.6), dk, 0, 0.75, 0)); for (const z of [-1.15, 1.15]) { const w = this._m(memo('whG', () => new THREE.CylinderGeometry(0.55, 0.55, 0.3, 10)), dk, 0, 0.55, z); w.rotation.z = Math.PI / 2; g.add(w); }
         g.add(this._m(box(0.8, 1.0, 0.6), pr, 0, 1.7, 0.2)); g.add(this._m(box(0.55, 0.5, 0.55), dk, 0, 2.45, 0.15)); g.add(this._m(box(0.6, 0.14, 0.2), basic(0xff3a4a), 0, 2.5, -0.14)); g.add(this._m(box(0.9, 0.2, 0.1), basic(0xff3a3a), 0, 0.95, 1.32));
         const gl = glow(0xe800a6, 5.2, 0.8); gl.position.set(0, 1.6, 0); g.add(gl);

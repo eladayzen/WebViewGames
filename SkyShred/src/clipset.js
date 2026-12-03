@@ -8,5 +8,7 @@ export const RIDE_CLIP = 'ride';                                                
 export const CLIPS_USED = {
   'clips_run.json': Object.values(RUN_CLIPS),
   'clips.json': [RIDE_CLIP],
-  'attacks.json': [...new Set([...Object.keys(ATTACKS).map((n) => n - 1), THROW.clip - 1])],   // array positions; the others become null
+  // attacks.json is an ARRAY read as list[n - 1]: unused entries become null and the length stays 10.  Never compact it -- every index would
+  // shift and melee would silently play the wrong clip, with no error.
+  'attacks.json': [...new Set([...Object.keys(ATTACKS).map((n) => n - 1), THROW.clip - 1])],
 };

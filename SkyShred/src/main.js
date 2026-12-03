@@ -11,6 +11,7 @@ import { Combat, GUN } from './combat.js';
 import { EnemyFire } from './enemy.js';
 import { Input } from './input.js';
 import { initTuner } from './tuner.js';
+import { sfx, beds, setSound, soundOn, unlock, probe as audioProbe } from './audio.js';
 import { SK, loadRoadModels } from './skate.js';
 import { OPT, clamp, lerp, damp, smoothstep, easeInOut, mulberry32 } from './util.js';
 
@@ -20,6 +21,9 @@ const Q = new URLSearchParams(location.search);
 const MODE = (() => { const q = Q.get('mode'); if (q === 'pitch' || q === 'nudge') return 'pitch'; if (q === 'lr' || q === 'path') return 'lr'; try { return localStorage.getItem('skyshred.mode') === 'pitch' ? 'pitch' : 'lr'; } catch (e) { return 'lr'; } })();
 OPT.lr = MODE === 'lr'; OPT.test = Q.get('test') === 'skate'; OPT.env = Q.get('env') === 'sky' || Q.get('test') === 'skate' ? 'sky' : 'city';      // New York is the game now; the old sky level is ?env=sky
 const CITY = OPT.env === 'city';
+// The licensed Tales art (public/ui) never ships, so a build shows the no-art look: the live city behind the title, an original emblem in the
+// portrait, drawn transformation panels.  ?noart=1 shows it in dev; ?art=1 forces the art look.
+document.documentElement.classList.toggle('no-art', (import.meta.env.PROD || Q.has('noart')) && !Q.has('art'));
 if (CITY) { SK.SPEED = 52; SK.DIVE = 96; }
 const $ = (id) => document.getElementById(id);
 
@@ -97,8 +101,9 @@ const enemy = new EnemyFire(scene, GLOW);
 const combat = new Combat(scene, GLOW, {
   kill: (p, big) => { award(big ? 900 : 700, p, big ? 'MISSILE KILL +900' : 'SPLASH +700'); G.shake = Math.max(G.shake, big ? 1.0 : 0.5); },
   blast: () => { G.shake = Math.max(G.shake, 1.0); G.fovKick = Math.max(G.fovKick, 6); },
-  missile: () => { G.fovKick = Math.max(G.fovKick, 3); },
-  foeDown: (kind, p) => { award(kind === 2 ? 150 : 100, p, kind === 2 ? 'KICK!' : '+100'); },
+  missile: () => { G.fovKick = Math.max(G.fovKick, 3); sfx.missile(); },
+  shot: () => sfx.shot(), boom: (big) => sfx.boom(big),
+  foeDown: (kind, p) => { sfx.smash(); award(kind === 2 ? 150 : 100, p, kind === 2 ? 'KICK!' : '+100'); },
   shake: (v) => { G.shake = Math.max(G.shake, v); },
 });
 
@@ -213,7 +218,7 @@ function updateLeap(dt) {
   if (u >= 1) {
     G.leap = null; G.pos.set(Lp.x, Lp.y, Lp.z); G.pp.copy(G.pos); G.v = 42; G.hopT = 0; G.wingT = 0.5;
     rider.setMode('glide'); rider.deployTarget = 0; rider.startFlip(0.7);
-    G.fovKick = 12; G.shake = Math.max(G.shake, 0.4); banner('JUMP!', '#ffd24a');
+    G.fovKick = 12; G.shake = Math.max(G.shake, 0.4); sfx.jump(); banner('JUMP!', '#ffd24a');
   }
 }
 function handover() { startLeg(G.legIdx + 1, G.leg.O); }
@@ -270,23 +275,24 @@ const _bag = new THREE.Vector3();
 // the wings -> hoverboard cut: the game slows to a crawl under three Donnie panels (wings, mid-transform, riding) and a SKATE MODE title; it also covers the skate section's first frames
 function transformCut() {
   const el = $('xform'); if (!el || G.xfOff) return;
-  setTimeout(() => { el.classList.remove('on'); void el.offsetWidth; el.classList.add('on'); G.xf = 3.3; }, 500);      // half a second after the ring, then it holds for 3.3 s
+  setTimeout(() => { el.classList.remove('on'); void el.offsetWidth; el.classList.add('on'); G.xf = 3.3; sfx.transform(); }, 500);      // half a second after the ring, then it holds for 3.3 s
 }
 function skateHit(it, chained) {
   if (it.kind === 'car') {           // the road run: a car costs energy and speed
+    sfx.hurt();
     G.energy = Math.max(0, (G.energy || 0) - Math.round(18 * Math.pow(0.7, G.up.armor))); G.skCombo = 0; G.skBoost = Math.min(G.skBoost, 0) - 9; G.shake = Math.max(G.shake, 0.9); G.hurtT = 0.7; G.energyPulse = -1;
     award(0, it.g.position.clone().add(new THREE.Vector3(0, 3, 0)), 'CRASH  -18 ENERGY'); combat.particles.burst(it.g.position, 40, 22, [1, 0.6, 0.25], 0.6, 2.2); return;
   }
   if (it.kind === 'cell') {
-    G.energy = Math.min(100, (G.energy || 0) + 4.5); G.skCombo++; G.energyPulse = 1; G.score += it.pts; G.skBoost = Math.min(8, G.skBoost + 0.35);
+    sfx.pickup(); G.energy = Math.min(100, (G.energy || 0) + 4.5); G.skCombo++; G.energyPulse = 1; G.score += it.pts; G.skBoost = Math.min(8, G.skBoost + 0.35);
     combat.particles.burst(it.g.position, 8, 9, [0.5, 0.95, 1], 0.35, 1.2); if (G.energy >= 100 && !G.energyFull) { G.energyFull = true; banner('FULL ENERGY!', '#8ffcff'); } return;
   }
   if (it.kind === 'bad') {
-    G.skCombo = 0; G.skBoost = Math.min(G.skBoost, 0) - 5; G.shake = Math.max(G.shake, 0.7);
+    sfx.hurt(); G.skCombo = 0; G.skBoost = Math.min(G.skBoost, 0) - 5; G.shake = Math.max(G.shake, 0.7);
     award(0, it.g.position.clone().add(new THREE.Vector3(0, 2.5, 0)), 'BUMP - COMBO LOST'); combat.particles.burst(it.g.position, 22, 16, [1, 0.3, 0.25], 0.5, 1.6);
     if (SK.HURT) hurt(9);
   } else if (it.kind === 'stuff') {
-    G.skCombo++; const pts = Math.round(it.pts * (1 + Math.min(G.skCombo, 24) * 0.1)), c = it.col;
+    sfx.smash(); G.skCombo++; const pts = Math.round(it.pts * (1 + Math.min(G.skCombo, 24) * 0.1)), c = it.col;
     award(pts, it.g.position.clone().add(new THREE.Vector3(0, 2.5, 0)), (chained ? 'CHAIN +' : 'SMASH +') + pts + (G.skCombo > 3 ? ' x' + G.skCombo : ''));
     combat.particles.burst(it.g.position, it.big ? 70 : 44, it.big ? 30 : 22, [((c >> 16) & 255) / 255, ((c >> 8) & 255) / 255, (c & 255) / 255], 0.6, 2.4); combat.particles.burst(it.g.position, 18, 12, [1, 0.95, 0.7], 0.4, 3);
     G.shake = Math.max(G.shake, it.big ? 0.8 : 0.45); G.fovKick = Math.max(G.fovKick, chained ? 3 : 6); G.skBoost = Math.min(10, G.skBoost + 1);
@@ -375,7 +381,7 @@ function latOf(x, z) { return G.leg.latOf(x, z, G.s); }
 const LOOP_R = 24, LOOP_T = 2.3;
 function hurt(dmg) {
   if (G.invuln > 0 || G.loopOn) return;
-  dmg *= Math.pow(0.7, G.up.armor); G.hp -= dmg; G.invuln = 0.55; G.lastHit = G.t; G.hurtT = 1; G.shake = Math.max(G.shake, 0.7); G.v = Math.max(T.vMin, G.v - 3);
+  sfx.hurt(); dmg *= Math.pow(0.7, G.up.armor); G.hp -= dmg; G.invuln = 0.55; G.lastHit = G.t; G.hurtT = 1; G.shake = Math.max(G.shake, 0.7); G.v = Math.max(T.vMin, G.v - 3);
   combat.particles.burst(G.pos, 14, 16, [1, 0.5, 0.3], 0.4, 1.4);
   if (G.hp <= 0) { G.hp = 100; G.invuln = 3; G.score = Math.max(0, G.score - 300); banner('SHIELD DOWN - RECOVERED -300', '#ff6a6a'); }
 }
@@ -431,7 +437,7 @@ function updateGlide(dt, lean) {
   G.lat += G.latV * dt;
   // scraping a wall: sparks at the wing tip, a kick back and a little speed lost -- a clear bump instead of a soft invisible push
   if (CITY && !SKT && Math.abs(G.lat) > LM - 1.2 && lean * G.lat > 0.05 && G.t - (G.scrapeT || 0) > 0.45) {
-    G.scrapeT = G.t; const sd = Math.sign(G.lat); G.latV = -sd * 9; G.v = Math.max(T.vMin, G.v - 6); G.shake = Math.max(G.shake, 0.55); G.rollKick = sd * 0.5;
+    G.scrapeT = G.t; sfx.scrape(); const sd = Math.sign(G.lat); G.latV = -sd * 9; G.v = Math.max(T.vMin, G.v - 6); G.shake = Math.max(G.shake, 0.55); G.rollKick = sd * 0.5;
     L.at(G.s, G.lat + sd * 5, _w); combat.particles.burst(_cp.set(_w.x, G.pos.y, _w.z), 26, 20, [1, 0.8, 0.4], 0.45, 1.4); award(0, G.pos.clone().add(new THREE.Vector3(0, 2.5, 0)), 'SCRAPE!');
   }
   // the skate ring is SCRIPTED: in the last 70 m the glider is eased onto the ring's line and height, so passing through is a given (no hit-or-miss branch)
@@ -468,13 +474,13 @@ function updateGlide(dt, lean) {
         for (const c of [[0.35, 0.9, 1], [1, 0.8, 0.3]]) combat.particles.burst(new THREE.Vector3(G.pos.x, deckY - 0.6, G.pos.z), 40, 22, c, 0.5, 2.2);
       }
     } else if (SKT.state === 'ride' && CITY && G.s >= K.kick - 30) {      // END OF THE ROAD: no ramp -- the board folds away, the wings snap out and the engines fire
-      SKT.state = 'ign'; SKT.t = 0; rider.setMode('glide'); rider.engine = 1; banner('ENGINES!', '#ffd24a'); G.shake = Math.max(G.shake, 0.9); G.fovKick = Math.max(G.fovKick, 12); G.hitStop = 0.06;
+      sfx.ignite(); SKT.state = 'ign'; SKT.t = 0; rider.setMode('glide'); rider.engine = 1; banner('ENGINES!', '#ffd24a'); G.shake = Math.max(G.shake, 0.9); G.fovKick = Math.max(G.fovKick, 12); G.hitStop = 0.06;
       { const bx = G.pos.x - Math.sin(G.hdg) * 3, bz = G.pos.z + Math.cos(G.hdg) * 3; combat.particles.burst(new THREE.Vector3(bx, deckY - 0.8, bz), 36, 14, [1, 0.6, 0.25], 0.45, 1.3); combat.particles.burst(new THREE.Vector3(bx, deckY - 0.8, bz), 20, 8, [0.7, 0.7, 0.75], 0.8, 1.8); }      // the burn kicks off behind him, not over him
       { const e = Math.round(G.energy || 0); award(e * 25, G.pos.clone().add(new THREE.Vector3(0, 3, 0)), 'ENERGY ' + e + '%  +' + e * 25); G.boostT = 2.6; }
       y = deckY;
     } else if (SKT.state === 'ign') {      // lift-off: a beat of hover on the burn, then up and away
       const u = clamp((G.s - (K.kick - 30)) / (K.s1 - K.kick + 30), 0, 1); y = deckY + 1.2 * Math.sin(Math.min(1, u * 3) * Math.PI / 2) + 10 * u * u * u;
-      if (G.s >= K.s1 - 3) { SKT.state = 'out'; SKT.t = 0; SKT.vy = 26; SKT.yb = y; banner('BOOST!', '#ffd24a'); G.fovKick = Math.max(G.fovKick, 10); }
+      if (G.s >= K.s1 - 3) { sfx.boost(); SKT.state = 'out'; SKT.t = 0; SKT.vy = 26; SKT.yb = y; banner('BOOST!', '#ffd24a'); G.fovKick = Math.max(G.fovKick, 10); }
     } else if (SKT.state === 'ride') {
       y = deckY + (G.s > K.kick ? -0.2 + 5.0 * clamp((G.s - K.kick) / (K.s1 - K.kick), 0, 1) : 0);
       if (G.s >= K.s1 - 3) { SKT.state = 'out'; SKT.t = 0; SKT.vy = 15; SKT.yb = y; rider.setMode('glide'); banner(CITY ? 'BOOST!' : 'LAUNCH!', '#ffd24a'); G.fovKick = Math.max(G.fovKick, 10); if (CITY) { const e = Math.round(G.energy || 0); award(e * 25, G.pos.clone().add(new THREE.Vector3(0, 3, 0)), 'ENERGY ' + e + '%  +' + e * 25); G.boostT = 2.6; } }
@@ -500,7 +506,7 @@ function updateGlide(dt, lean) {
     if (rider.engine > 0.3 && dt > 0) { const fx = Math.sin(G.hdg), fz = -Math.cos(G.hdg); _cp.set(G.pos.x - fx * 1.4, G.pos.y - 0.3, G.pos.z - fz * 1.4); combat.particles.burst(_cp, 3, 5, [1, 0.55, 0.2], 0.25, 1.1 * rider.engine); if (Math.random() < 0.5) combat.particles.burst(_cp, 1, 3, [0.7, 0.7, 0.75], 0.7, 2.4); } }
   G.skK = damp(G.skK || 0, SKT && SKT.state !== 'out' ? 1 : 0, SKT && SKT.state === 'in' ? 5 : 2.2, dt); G.world.tubeK = 1 - G.skK;
   if (G.world.skate) { _bag.copy(rider.root.position); _bag.y += 1.2; _bag.x -= Math.sin(G.hdg) * 0.4; _bag.z += Math.cos(G.hdg) * 0.4;
-    G.world.skate.update(dt, G.s, G.lat, !!SKT && SKT.state === 'ride', skateHit, () => { rider.playMelee(); }, _bag, () => { G.scrap = (G.scrap || 0) + 1; G.scrapPulse = 1; }); }
+    G.world.skate.update(dt, G.s, G.lat, !!SKT && SKT.state === 'ride', skateHit, () => { rider.playMelee(); }, _bag, () => { G.scrap = (G.scrap || 0) + 1; G.scrapPulse = 1; sfx.pickup(); }); }
   if (dt > 0) { _w.set((G.pos.x - G.pp.x) / dt, (G.pos.y - G.pp.y) / dt, (G.pos.z - G.pp.z) / dt); G.vel.lerp(_w, 1 - Math.exp(-dt * 14)); }
   // skim points
   const sk = clamp((T.skimH - G.h) / (T.skimH - 2), 0, 1);
@@ -513,7 +519,7 @@ function updateGlide(dt, lean) {
     if (r.got || !(prev < r.s && G.s >= r.s)) continue;
     if (Math.abs(G.lat - r.lat) < r.r * 1.0 && Math.abs(G.y - r.mesh.position.y) < r.r * 1.05) {
       r.got = true; r.mesh.material = r.mesh.material.clone(); r.mesh.material.color.setHex(0xffd24a); G.rings++;
-      award(250, r.mesh.position.clone(), 'RING +250'); G.v = Math.min(T.vMax, G.v + 3); G.fovKick = Math.max(G.fovKick, 5);
+      sfx.ring(); award(250, r.mesh.position.clone(), 'RING +250'); G.v = Math.min(T.vMax, G.v + 3); G.fovKick = Math.max(G.fovKick, 5);
       combat.particles.burst(r.mesh.position, 24, 14, [1, 0.9, 0.4], 0.5, 1.4);
     }
   }
@@ -652,7 +658,7 @@ function updateOpen(dt, lean) {
     if (r.got) continue;
     if (Math.hypot(G.pos.x - r.x, G.pos.y - r.y, G.pos.z - r.z) < r.r + 1.0) {
       r.got = true; r.mesh.visible = false; G.rings++;
-      award(250, r.mesh.position.clone(), 'RING +250'); G.v = Math.min(T.vMax, G.v + 3); G.fovKick = Math.max(G.fovKick, 5);
+      sfx.ring(); award(250, r.mesh.position.clone(), 'RING +250'); G.v = Math.min(T.vMax, G.v + 3); G.fovKick = Math.max(G.fovKick, 5);
       combat.particles.burst(r.mesh.position, 24, 14, [1, 0.9, 0.4], 0.5, 1.4);
     }
   }
@@ -868,6 +874,10 @@ const setSteer = (v) => { G.steer = v; try { localStorage.setItem('skyshred.stee
 for (const b of document.querySelectorAll('[data-steer]')) b.addEventListener('click', () => setSteer(b.dataset.steer)); setSteer(G.steer);
 const setSensor = (v) => { input.setSensor(v); for (const b of document.querySelectorAll('[data-sensor]')) b.classList.toggle('on', b.dataset.sensor === input.sensor); };
 const tuner = initTuner(input, $);
+const paintSound = () => { $('set-sound').textContent = 'SOUND: ' + (soundOn() ? 'ON' : 'OFF'); $('set-sound').classList.toggle('on', soundOn()); };
+$('set-sound').addEventListener('click', () => { setSound(!soundOn()); unlock(); paintSound(); }); paintSound();
+document.addEventListener('click', (e) => { if (e.target.closest('button')) sfx.click(); });
+unlock();      // the host may allow audio without a touch (board players never tap); otherwise the first touch / key starts it
 for (const b of document.querySelectorAll('[data-sensor]')) b.addEventListener('click', () => { setSensor(b.dataset.sensor); tuner.paint(); }); setSensor(input.sensor);
 window.addEventListener('keydown', (e) => { if (e.code === 'KeyK') { const o = ['rate', 'direct', 'snappy']; setSteer(o[(o.indexOf(G.steer) + 1) % 3]); banner('STEERING: ' + G.steer.toUpperCase(), '#9fe8ff'); } });
 const paintMode = () => { $('mode-btn').textContent = G.mode === 'pitch' ? 'CTRL: LEAN+PITCH' : 'CTRL: LEAN ONLY'; $('set-lr').classList.toggle('on', G.mode === 'lr'); $('set-pitch').classList.toggle('on', G.mode === 'pitch'); };
@@ -889,10 +899,14 @@ function frame(now) {
   let dt = Math.min(0.05, (now - last) / 1000); last = now;
   G.tscale = damp(G.tscale === undefined ? 1 : G.tscale, G.xf > 0 ? 0.18 : 1, G.xf > 0 ? 14 : 5, dt); if (G.xf > 0) { G.xf -= dt; if (G.xf <= 0) $('xform').classList.remove('on'); } dt *= G.tscale; if (G.hitStop > 0) { G.hitStop -= dt; dt *= 0.05; }
   if (!G.leg && !G.open) return;
+  // the road run's cars (about 20k triangles each, ~260k in view at a leg start) are not drawn while the road is more than 600 m ahead.
+  // tools/cullproof.mjs: pixel-identical from 600 to 1500 m on all three legs; from 2 km away a car can still be 2-11 pixels (accepted by
+  // Elad, 3 Dec 2026).  The road's lights stay drawn.  The cars were already uploaded and compiled by warmSkate, so no stall when they return.
+  const SKW = G.world && G.world.skate; if (SKW && SKW.cars) { const show = G.noCull || G.s >= SKW.s0 - 600; if (SKW.carsOn !== show) { SKW.carsOn = show; for (const c of SKW.cars) c.visible = show; } }
   if (G.phase === 'title') { dt = Math.min(dt, 0.033); }
   if (G.roof && !G.paused) { G.t += dt; updateRoof(dt); if (G.roof) { rider.update(dt, G.t, { yaw: G.yaw, pitch: 0, roll: 0 }, 1); combat.updateEffects(dt); updateCamera(dt); G.world.update(dt, G.t, G.s, 0); updateHud(dt); if (post) post.render(scene, camera, 0); else renderer.render(scene, camera); } return; }
   if (G.hold && G.autoJump > 0 && !G.paused) { G.autoJump -= dt; if (G.autoJump <= 0) startLeap(); }
-  if (G.leap && !G.paused) { G.t += dt; updateLeap(dt); rider.update(dt, G.t, { yaw: G.yaw, pitch: 0, roll: 0 }, 1.6); updateCamera(dt); G.world.update(dt, G.t, 0, 0); if (post) post.render(scene, camera, 0); else renderer.render(scene, camera); return; }
+  if (G.leap && !G.paused) { beds(G.v || 25, 0, false); G.t += dt; updateLeap(dt); rider.update(dt, G.t, { yaw: G.yaw, pitch: 0, roll: 0 }, 1.6); updateCamera(dt); G.world.update(dt, G.t, 0, 0); if (post) post.render(scene, camera, 0); else renderer.render(scene, camera); return; }
   if (G.hold && !G.paused) {      // title screen over a frozen first frame of the flight
     G.t += dt; rider.update(dt, G.t, { yaw: G.yaw, pitch: 0, roll: 0 }, 1); updateCamera(dt); G.world.update(dt, G.t, 0, 0); if (post) post.render(scene, camera, 0); else renderer.render(scene, camera); return;
   }
@@ -910,6 +924,7 @@ function frame(now) {
     if (!CITY) clouds.update(flying() ? G.pos : _cp.set(G.px, G.deckY, G.pz), camera.position);
     updateHud(dt); updatePortalMark();
   }
+  beds(G.v || 0, rider.engine || 0, G.paused);
   if (post) post.render(scene, camera, G.paused ? 0 : clamp((G.v - 45) / 60, 0, 1) * (flying() ? 1 : 0)); else renderer.render(scene, camera);
   // rear-view mirror while pilots are on the tail
   const mirror = !G.open && G.phase === 'glide' && enemy.pursuers.length > 0 && !G.loopOn;
@@ -929,7 +944,7 @@ async function boot() {
   await rider.load('/models/raphael.glb', '/models/clips.json', '/models/clips_run.json', '/models/attacks.json');
   if (CITY) { rider.heroLook(1.6); await loadRoadModels(); }
   if (OPEN) startOpen(); else { startLeg(G.legIdx); if (!G.hold) G.phase = 'title'; }
-  window.__game = { G, rider, combat, T, input, get leg() { return G.leg; }, camera, scene, renderer, startGlide, handover, nextLeg, enemy, startLoop, setAuto, setMode, ow, startDrop };
+  window.__game = { G, rider, combat, T, input, startLeg, audioProbe, get leg() { return G.leg; }, camera, scene, renderer, startGlide, handover, nextLeg, enemy, startLoop, setAuto, setMode, ow, startDrop };
   const begin = () => { if (G.hold) { G.hold = false; $('title').hidden = true; if (CITY) startLeap(); else banner('LEAN TO STEER', '#9fe8ff'); return; } if (G.phase !== 'title') return; $('title').hidden = true; if (G.open) { G.phase = 'open'; banner('LEAN LEFT / RIGHT TO STEER', '#9fe8ff'); return; } G.phase = 'run'; G.runT = 0; banner('RUN!', '#9fe8ff'); };
   window.__begin = begin;
   $('go').addEventListener('click', begin);

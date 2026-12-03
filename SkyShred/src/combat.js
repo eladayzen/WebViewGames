@@ -301,6 +301,7 @@ export class Combat {
     const side = (this._side = -(this._side || 1));
     t.a.set(c.pos.x + side * 0.7, c.pos.y - 0.2, c.pos.z - 1.5);
     t.b.copy(d.g.position).add(_v.set((Math.random() - 0.5) * 1.8, (Math.random() - 0.5) * 1.2, 0));
+    this.cb.shot?.();
     this.hit(d, GUN.dmg, false);
   }
 
@@ -309,7 +310,7 @@ export class Combat {
     d.hp -= dmg; d.flash = 1;
     this.particles.burst(d.g.position, big ? 22 : 3, big ? 26 : 9, [1, 0.8, 0.35], 0.35, big ? 1.6 : 0.8);
     if (d.hp <= 0) {
-      d.alive = false; this.kills++; d.onKill?.(d);
+      d.alive = false; this.kills++; d.onKill?.(d); this.cb.boom?.(big);
       this.scene.remove(d.g);
       this.particles.burst(d.g.position, 60, 34, [1, 0.55, 0.2], 0.9, 2.4);
       this.particles.burst(d.g.position, 26, 16, [1, 0.95, 0.7], 0.6, 3.6);

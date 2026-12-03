@@ -15,7 +15,7 @@ const diff = async () => p.evaluate(async () => {
 for (const leg of [0, 1, 2]) {
   if (leg) { await p.evaluate((n) => { const g = window.__game; g.G.paused = false; g.startLeg(n); }, leg); await new Promise((r) => setTimeout(r, 2500)); }
   const sk = await p.evaluate(() => { const G = window.__game.G; return { leg: G.legIdx, s0: G.world.skate.s0 }; });
-  for (const gap of [9999, 2000]) {
+  for (const gap of [9999, 2000, 1500, 1000, 700]) {
     await p.evaluate((s) => { const G = window.__game.G; G.paused = false; G.hold = false; G.leap = null; G.phase = 'glide'; G.s = s; }, Math.max(5, sk.s0 - gap)); await new Promise((r) => setTimeout(r, 900));
     await p.evaluate(() => { window.__game.G.paused = true; }); await new Promise((r) => setTimeout(r, 300));
     console.log('leg', sk.leg, 'gap', gap, JSON.stringify(await diff()));

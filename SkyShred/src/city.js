@@ -131,10 +131,11 @@ function building(B, b, rnd) {
     if (rnd() < 0.18) { B.cyl(0, h * 0.77 + h * 0.14 / 2 + 0.2, 0, Math.min(d, w) * 0.2, Math.min(d, w) * 0.2, 0.3, new THREE.Color(0x888890), 14); }   // a helipad disc
     props(h * 0.77 + 0.5, 0.66, 0.66);
   }
-  // signs facing the lane
+  // the neon signs facing the lane (flat panels + blade signs) are gone (Elad, 3 Dec 2026).  Their random draws are still taken so every
+  // other building, prop and window in the city stays exactly where it was.
   if (laneRow) {
-    if (h > 40 && rnd() < 0.3) { const bw = Math.min(w * 0.6, 16), bh = 6 + rnd() * 5, y = clamp(b.pathY + (rnd() - 0.5) * 36, 12, h - 6); B.box(ls * (d / 2 + 0.9), y, 0, 0.7, bh + 1, bw + 1, metal, 3); B.glow(ls * (d / 2 + 1.35), y, 0, 0.3, bh, bw, tint(pick(NEON, rnd), 1)); }
-    if (h > 60 && rnd() < 0.26) { const y = clamp(b.pathY + (rnd() - 0.5) * 30, 14, h - 8); B.box(ls * (d / 2 + 4.6), y, (rnd() - 0.5) * w * 0.5, 9, 6.4, 0.5, metal, 3); B.glow(ls * (d / 2 + 4.6), y, 0, 8.6, 6.0, 0.7, tint(pick(NEON, rnd), 1)); }   // a blade sign you fly past
+    if (h > 40 && rnd() < 0.3) { rnd(); rnd(); rnd(); }
+    if (h > 60 && rnd() < 0.26) { rnd(); rnd(); rnd(); }
   }
 }
 
