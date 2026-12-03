@@ -95,6 +95,9 @@ export function createRollUi() {
     }, 300);
   }
 
+  /** Speed the warp tunnel's running CSS animations up or down IN PLACE (a playback rate keeps each ring where it is; a new duration would jump it). */
+  const warpRate = (r) => root?.querySelectorAll('.tj-warp i, .tj-warp b').forEach((e) => e.getAnimations().forEach((a) => a.updatePlaybackRate(r)));
+
   /** The slot reel: REEL different abilities race past and the strip stops on the rolled one. The overlay must be visible (it is measured). */
   function spinReel(key, build) {
     if (!stripEl || !reelEl) return;
@@ -110,7 +113,8 @@ export function createRollUi() {
     sfx('reel');
     // fast at once, a long slow-down, and a small kick past the winner and back: the slam of a reel stopping
     stripEl.animate([{ transform: 'translateY(0)' }, { transform: `translateY(${-REEL * h}px)` }], { duration: ms, easing: 'cubic-bezier(.18,.72,.26,1.06)', fill: 'forwards' });
-    stripEl.animate([{ filter: 'blur(0)' }, { filter: 'blur(2.5px)', offset: 0.12 }, { filter: 'blur(2px)', offset: 0.6 }, { filter: 'blur(0)' }], { duration: ms });
+    // (no motion blur any more: an animated blur on a strip ~20 icons tall, each with a glow, repainted all of it every frame and the
+    // phone stuttered -- Elad, 3 Dec. The strip now only MOVES, which the GPU does without repainting.)
   }
 
   const cardHtml = (k, i) => {
@@ -170,6 +174,7 @@ export function createRollUi() {
     if (headEl) headEl.textContent = 'TIME DROP';
     root.dataset.phase = roll.phase;               // 'spin'
     root.classList.remove('hidden');
+    warpRate(1);
     spinReel(roll.key, build);                     // after it is shown: the reel is measured
   }
 
@@ -214,6 +219,7 @@ export function createRollUi() {
         const k = shownKey;
         if (headEl) headEl.textContent = dropHead(k);
         sfx('reveal');
+        warpRate(0.35);                       // the rings ease off (was a CSS duration change, which made them jump)
         beatTimer = setTimeout(() => beat(tjEl, k), READ_MS);
       }
     }

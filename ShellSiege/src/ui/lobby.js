@@ -25,8 +25,10 @@ const TIERS = [
 ];
 const tier = (l) => TIERS[Math.min(l, TIERS.length) - 1];
 const tierName = (l) => (l > TIERS.length ? `${TIERS[TIERS.length - 1].name} ${['', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'][Math.min(9, l - TIERS.length)]}` : tier(l).name);
-// Level 1 has its own establishing shot (Direction 2, 30 Nov); the other levels still show the floor painting of their first room.
-const floorOf = (level, i = 0) => (level === 1 ? 'ui/lv01-technodrome.jpg' : `tex/floor_${THEMES[lookFor(level, i).theme].floor}.webp`);
+// Each level's establishing shot (level 1: Direction 2, 30 Nov; levels 2 and 3: Elad, 3 Dec, Kolbo nano-banana-pro/edit with level 1's
+// picture as the style reference). Levels without one still show the floor painting of their first room.
+const LEVEL_ART = { 1: 'ui/lv01-technodrome.jpg', 2: 'ui/lv02-feudal-japan.jpg', 3: 'ui/lv03-lost-age.jpg' };
+const floorOf = (level, i = 0) => LEVEL_ART[level] || `tex/floor_${THEMES[lookFor(level, i).theme].floor}.webp`;
 const PERM = Object.keys(ABILITIES).filter((k) => ABILITIES[k].kind === 'perm' && !ABILITIES[k].locked);
 
 const openRoot = (root) => { root.classList.remove('hidden'); document.body.classList.add('in-lobby'); };      // in-lobby lifts the corner X above it
