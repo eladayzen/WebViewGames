@@ -26,7 +26,12 @@ const num = (k, d) => {
 
 // `maxFoes`: the ink line is a second draw of every body. With a crowd on screen that is the single most expensive thing in the look, and
 // a crowd reads as a crowd without it, so past this many enemies their lines are dropped (the turtles always keep theirs). ?inkmax=
-export const INK = { level: num('ink', 2), width: num('inkw', 0.028), color: 0x0a0d18, maxFoes: num('inkmax', 26) };
+export const INK = { level: num('ink', 2), width: num('inkw', 0.028), color: 0x0a0d18, maxFoes: num('inkmax', 26), foesOff: false };
+
+// THE CHEAP OUTLINE (3 Dec, systems/quality.js level 1): on a phone that cannot afford the second draw for every enemy, the enemies' ink
+// shells are hidden and their OWN shader darkens the silhouette instead -- the same fresnel term the rim uses, pushed to ink at the very
+// edge. No extra geometry, no extra draw. One shared value drives every enemy material: 0 (the default) changes nothing at all.
+export const EDGE = { value: 0 };
 const RIM_K = num('rim', 1);
 
 /** The rim pairs. `a` comes from the upper left of the screen, `b` from the right. */
@@ -53,10 +58,11 @@ export function toonRamp() {
  * Add the rim to a lit material (Toon or Lambert). Chains onto whatever onBeforeCompile is already there, so
  * the status shader (render/status.js) and this one live on the same material.
  */
-export function patchRim(mat, rim = RIMS.foe) {
+export function patchRim(mat, rim = RIMS.foe, { edge = false } = {}) {
   const uni = {
     uRimA: { value: new THREE.Color(rim.a) }, uRimB: { value: new THREE.Color(rim.b) },
     uRimK: { value: new THREE.Vector2(rim.ka * RIM_K, rim.kb * RIM_K) },
+    uEdge: edge ? EDGE : { value: 0 },
   };
   mat.userData.rim = uni;
   const prev = mat.onBeforeCompile;
@@ -65,7 +71,7 @@ export function patchRim(mat, rim = RIMS.foe) {
     if (prev) prev(sh, r);
     Object.assign(sh.uniforms, uni);
     sh.fragmentShader = sh.fragmentShader
-      .replace('void main() {', 'uniform vec3 uRimA;\nuniform vec3 uRimB;\nuniform vec2 uRimK;\nvoid main() {')
+      .replace('void main() {', 'uniform vec3 uRimA;\nuniform vec3 uRimB;\nuniform vec2 uRimK;\nuniform float uEdge;\nvoid main() {')
       .replace('#include <opaque_fragment>', `
         {
           vec3 rn = normalize(vNormal); vec3 rv = normalize(vViewPosition);
@@ -74,10 +80,11 @@ export function patchRim(mat, rim = RIMS.foe) {
           float la = smoothstep(0.05, 0.35, dot(rn, normalize(vec3(-0.75, 0.6, 0.25))));
           float lb = smoothstep(0.15, 0.45, dot(rn, normalize(vec3(0.9, -0.1, 0.3))));
           outgoingLight += uRimA * (band * la * uRimK.x) + uRimB * (band * lb * uRimK.y);
+          outgoingLight = mix(outgoingLight, vec3(0.039, 0.051, 0.094), uEdge * smoothstep(0.78, 0.86, fr));
         }
         #include <opaque_fragment>`);
   };
-  mat.customProgramCacheKey = () => prevKey + '|rim-v1';
+  mat.customProgramCacheKey = () => prevKey + '|rim-v2';
   return mat;
 }
 

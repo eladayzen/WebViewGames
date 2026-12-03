@@ -2,6 +2,7 @@
 // tunnel of light. His portrait sits in a ring with one segment per room (the cleared ones lit, the new one lighting up as he arrives).
 // It replaces the old map of doors and the walking turtle. The run still sends the same travelStart event: { level, from, to, rooms }.
 import { levelMeta } from '../core/story.js';
+import { play as sfx } from '../audio.js';
 
 export function createTravel() {
   const root = document.getElementById('travel');
@@ -31,8 +32,9 @@ export function createTravel() {
       `<div class="jump-core"><div class="jump-ring">${ring(e, false)}</div><img src="ui/head-raph.png" alt=""></div>` +
       `<div class="jump-place">LV ${e.level} &middot; ${meta.name}</div></div>`;
     root.classList.remove('hidden');
+    sfx('warp');
     // the new room lights up when he arrives
-    timers.push(setTimeout(() => { const r = root.querySelector('.jump-ring'); if (r) r.innerHTML = ring(e, true); root.classList.add('arrived'); }, 1500));
+    timers.push(setTimeout(() => { const r = root.querySelector('.jump-ring'); if (r) r.innerHTML = ring(e, true); root.classList.add('arrived'); sfx('collect'); }, 1500));
     root.classList.remove('arrived');
   }
 

@@ -10,6 +10,7 @@
 //   beat    the window and card fade, YOUR BUILD arrives and the new one pops into its socket. Nothing flies across the screen.
 import { ABILITIES, offerable } from '../core/abilities.js';
 import { ROLL, ALLY_KEYS } from '../core/roll.js';
+import { play as sfx } from '../audio.js';
 import { BURN, lifeOf } from '../core/burn.js';
 import { iconFor } from './icons.js';
 
@@ -88,7 +89,7 @@ export function createRollUi() {
       beatTimer = setTimeout(() => {
         if (!target) return;
         target.classList.remove('incoming', 'bump');
-        target.classList.add('landed');
+        target.classList.add('landed'); sfx('collect');
         const bdg = target.querySelector('b'); if (bdg) bdg.textContent = String(((ctx.build || {})[key] || 0) + 1);
       }, 420);
     }, 300);
@@ -106,6 +107,7 @@ export function createRollUi() {
     stripEl.getAnimations().forEach((a) => a.cancel());
     const h = reelEl.getBoundingClientRect().height || 1;
     const ms = ROLL.spinS * 1000;
+    sfx('reel');
     // fast at once, a long slow-down, and a small kick past the winner and back: the slam of a reel stopping
     stripEl.animate([{ transform: 'translateY(0)' }, { transform: `translateY(${-REEL * h}px)` }], { duration: ms, easing: 'cubic-bezier(.18,.72,.26,1.06)', fill: 'forwards' });
     stripEl.animate([{ filter: 'blur(0)' }, { filter: 'blur(2.5px)', offset: 0.12 }, { filter: 'blur(2px)', offset: 0.6 }, { filter: 'blur(0)' }], { duration: ms });
@@ -211,6 +213,7 @@ export function createRollUi() {
         clearTimeout(beatTimer); pending = null;
         const k = shownKey;
         if (headEl) headEl.textContent = dropHead(k);
+        sfx('reveal');
         beatTimer = setTimeout(() => beat(tjEl, k), READ_MS);
       }
     }

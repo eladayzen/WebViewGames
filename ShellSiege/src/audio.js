@@ -9,6 +9,15 @@ const CLIPS = {
   hurt:       { file: 'hurt',       vol: 0.85, gap: 0.25, rate: 0.04 },
   roomClear:  { file: 'room-clear', vol: 0.8,  gap: 1.0,  rate: 0 },
   tap:        { file: 'button-tap', vol: 0.6,  gap: 0.05, rate: 0.05 },
+  // THE UI SCENES (Elad, 3 Dec: "all ui scenes should have audio"). Kolbo ElevenLabs SFX v3, about 1 credit each.
+  warp:       { file: 'warp',        vol: 0.6,  gap: 0.8, rate: 0 },    // the time jump between rooms and levels
+  reel:       { file: 'reel',        vol: 0.5,  gap: 0.8, rate: 0 },    // the giveaway's slot reel spinning
+  reveal:     { file: 'reveal',      vol: 0.75, gap: 0.5, rate: 0 },    // ...and slamming on the ability
+  collect:    { file: 'collect',     vol: 0.6,  gap: 0.2, rate: 0.04 }, // the ability lands in its slot; a room lights up on the jump ring
+  levelClear: { file: 'level-clear', vol: 0.75, gap: 2.0, rate: 0 },
+  gameOver:   { file: 'game-over',   vol: 0.75, gap: 2.0, rate: 0 },
+  start:      { file: 'start',       vol: 0.7,  gap: 1.0, rate: 0 },    // the title's start button
+  banner:     { file: 'banner',      vol: 0.5,  gap: 0.4, rate: 0 },    // "ROOM n" sliding in
 };
 
 let ctx = null, master = null;
@@ -66,3 +75,48 @@ export function play(name) {
 
 export function setSfxOn(v) { on = !!v; try { localStorage.setItem('ss:sfx', on ? '1' : '0'); } catch (e) {} }
 export function sfxOn() { return on; }
+
+// MUSIC (Elad, 3 Dec: "settings button ... music on/off, sfx on/off"). Two Kolbo/Suno tracks in rotation (Elad: "great music. you
+// should have another one, a bit less upbeat, in that vibe, to rotate with it"): the funky theme, then the chill one, then the theme...
+// STREAMED through one <audio> element, not decoded: a decoded two-minute track is ~40 MB of floats, too much for a cheap phone.
+// The element feeds a gain node so switching music off is a fade. Starts on the first touch. localStorage 'ss:music' = '0' is off.
+// Both Suno takes of each track are kept in art-candidates/music/ (not shipped); the first take of each is the one in public/music/.
+const QS_A = typeof location === 'undefined' ? '' : location.search;
+const MUSIC = { tracks: ['/music/theme.mp3', '/music/chill.mp3'], vol: 0.32, fade: 0.6 };
+let musicOn = true, musicGain = null, musicEl = null, trackIdx = 0;
+try { musicOn = !/[?&]music=0/.test(QS_A) && localStorage.getItem('ss:music') !== '0'; } catch (e) {}
+
+function startMusic() {
+  const c = getCtx();
+  if (!c || !musicOn) return;
+  if (!musicEl) {
+    try {
+      musicEl = new Audio(); musicEl.preload = 'auto'; musicEl.src = MUSIC.tracks[trackIdx];
+      musicEl.addEventListener('ended', () => { trackIdx = (trackIdx + 1) % MUSIC.tracks.length; musicEl.src = MUSIC.tracks[trackIdx]; if (musicOn) musicEl.play().catch(() => {}); });
+      try {
+        musicGain = c.createGain(); musicGain.gain.value = 0; musicGain.connect(c.destination);
+        c.createMediaElementSource(musicEl).connect(musicGain);
+      } catch (e) { musicGain = null; musicEl.volume = MUSIC.vol; }      // no WebAudio routing: plain element volume (no fade)
+    } catch (e) { musicEl = null; return; }
+  }
+  if (musicEl.paused) musicEl.play().catch(() => {});
+  fadeMusic();
+}
+function fadeMusic() {
+  if (!musicEl) return;
+  if (!musicGain || !ctx) { if (!musicOn) musicEl.pause(); return; }
+  const t = ctx.currentTime, g = musicGain.gain;
+  g.cancelScheduledValues(t); g.setValueAtTime(g.value, t);
+  g.linearRampToValueAtTime(musicOn ? MUSIC.vol : 0, t + MUSIC.fade);
+  clearTimeout(fadeMusic.t);
+  if (!musicOn) fadeMusic.t = setTimeout(() => { if (!musicOn) musicEl.pause(); }, MUSIC.fade * 1000 + 50);      // off means stopped, not playing silently
+}
+if (typeof window !== 'undefined') for (const ev of ['pointerdown', 'touchstart', 'keydown']) window.addEventListener(ev, () => { unlock(); startMusic(); }, { passive: true });
+
+export function setMusicOn(v) {
+  musicOn = !!v;
+  try { localStorage.setItem('ss:music', musicOn ? '1' : '0'); } catch (e) {}
+  if (musicOn) startMusic();
+  fadeMusic();
+}
+export function musicIsOn() { return musicOn; }

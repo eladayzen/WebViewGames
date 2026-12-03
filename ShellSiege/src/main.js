@@ -27,11 +27,13 @@ import { localHeading } from './core/locomotion.js';
 import { createTargets, updateTargets } from './systems/targets.js';
 import { updateFoes, updateFoeShots, PLAYER_HP } from './core/foes.js';
 import { createView, CAM } from './render/view.js';
+import { createQuality } from './systems/quality.js';
+import { INK, EDGE } from './render/toon.js';
 import { createStage } from './render/stage.js';
 import { createFx } from './render/fx.js';
 import { createHeld } from './render/held.js';
 import { FLOORS } from './render/floors.js';
-import { play as sfx } from './audio.js';
+import { play as sfx, setSfxOn, sfxOn, setMusicOn, musicIsOn } from './audio.js';
 import { THEMES, layoutObstacles, usedFloors } from './core/looks.js';
 import { createFoes, loadEnemies } from './render/foes.js';
 import { createDebris, loadDebris } from './render/debris.js';
@@ -71,6 +73,21 @@ __setSpeedSource(() => TUNING.speedPxS);
 
 const canvas = document.getElementById('game');
 const view = createView(canvas);
+
+// AUTOMATIC QUALITY (3 Dec; systems/quality.js, documented for every game in docs/ADAPTIVE_QUALITY.md). Elad: keep the look, make it work
+// on low-end phones. Full quality everywhere it holds; on a phone that averages slower than ~45 fps in play, one step at a time:
+//   1  enemies lose their ink SHELL (the second draw of every body, half the scene's triangles) and get the in-shader edge instead.
+//      THE TURTLES ALWAYS KEEP THEIRS -- that is the look.
+//   2  render at 1.0x pixels instead of 1.25x (36% fewer pixels)
+//   3  render at 0.8x pixels
+const quality = createQuality({
+  key: 'shellsiege.quality.v1', levels: 3,
+  apply(level) {
+    INK.foesOff = level >= 1;
+    EDGE.value = level >= 1 ? 1 : 0;
+    view.setDprCap(level >= 3 ? 0.8 : level >= 2 ? 1.0 : Infinity);
+  },
+});
 
 function loadTex(url) {
   return new Promise((res, rej) => new THREE.TextureLoader().load(url, res, undefined, rej));
@@ -135,6 +152,18 @@ async function boot() {
   const hurtEl = document.getElementById('hurt');
   const hudTime = document.getElementById('hud-time');
   const hudSrc = document.getElementById('hud-src');
+  const hudFps = document.getElementById('hud-fps');
+  // THE READOUT ON A REAL PHONE: the ⋯ button only exists with ?dev=1, which nobody can type inside the app. Three quick taps in the
+  // top-left corner (over Raph's portrait) open and close it, so whoever has a cheap phone can read its fps and quality level to us.
+  {
+    let taps = [];
+    addEventListener('pointerdown', (e) => {
+      if (e.clientX > 110 || e.clientY > 110) return;
+      const t = performance.now();
+      taps = taps.filter((x) => t - x < 900); taps.push(t);
+      if (taps.length >= 3) { taps = []; document.getElementById('hud')?.classList.toggle('hidden'); }
+    });
+  }
   const hudHits = document.getElementById('hud-hits');
   let hits = 0;
   let kills = 0;      // declared up here: enterSlot() resets it before the frame loop below is set up (was a temporal-dead-zone crash on NEW GAME)
@@ -149,6 +178,23 @@ async function boot() {
     paused = false;
     document.getElementById('paused-overlay')?.classList.add('hidden');
   });
+
+  // SETTINGS: music and sound on/off, both remembered on the device (audio.js). The world waits while it is open.
+  {
+    const el = document.getElementById('settings-overlay');
+    const mBtn = document.getElementById('set-music'), sBtn = document.getElementById('set-sfx');
+    const paint = () => {
+      for (const [b, v] of [[mBtn, musicIsOn()], [sBtn, sfxOn()]]) { b?.classList.toggle('off', !v); if (b) b.querySelector('b').textContent = v ? 'ON' : 'OFF'; }
+    };
+    let before = false;
+    document.getElementById('settings-button')?.addEventListener('click', () => {
+      if (!el?.classList.contains('hidden')) return;
+      before = paused; paused = true; paint(); el?.classList.remove('hidden');
+    });
+    mBtn?.addEventListener('click', () => { setMusicOn(!musicIsOn()); paint(); });
+    sBtn?.addEventListener('click', () => { setSfxOn(!sfxOn()); paint(); if (sfxOn()) sfx('tap'); });
+    document.getElementById('set-done')?.addEventListener('click', () => { el?.classList.add('hidden'); paused = before; });
+  }
 
   // --- losing, and going again ------------------------------------------
   const overlay = document.getElementById('gameover-overlay');
@@ -221,6 +267,7 @@ async function boot() {
     const n = run.roomIdx + 1;
     // Level on the first line, room on the second: small and plain, so it does not hide the turtle.
     hud.say(`LEVEL ${run.level}`, run.room.isLast ? 'FINAL ROOM' : `ROOM ${n}`, true);
+    sfx('banner');
     // THE FIGHT EXPLAINER: once, over the first room of the first level (or any time with ?explain=1)
     const forced = /[?&]explain=1/.test(location.search);
     if (run.level === 1 && run.roomIdx === 0 && (forced || (persist && !seenExplainer()))) {
@@ -246,6 +293,7 @@ async function boot() {
     if (persist) saveProgress(bank, null, unlocked);
     if (finalScore) finalScore.textContent = String(kills);
     hud.hideBanner();
+    sfx(kind === 'won' ? 'levelClear' : 'gameOver');
     overlay.classList.remove('hidden');
     if (playEnd) requestAnimationFrame(() => playEnd({ celebrate: () => hud.celebrate() }));      // the flight needs the card on screen to measure it
   }
@@ -270,7 +318,7 @@ async function boot() {
       // banner with the count, and then (from core/transition.js, driven by the
       // run's own clock) the iris closes on the turtle.
       slowT = e.last ? TRANS.slowS * 2.5 : TRANS.slowS;
-      hud.flash(); sfx('roomClear');
+      hud.flash(); sfx(e.last ? 'levelClear' : 'roomClear');
       hud.say(e.last ? 'LEVEL CLEAR' : 'ROOM CLEAR', `${kills} down`, false, e.last ? 'hold' : 'long');
       if (e.last) hud.celebrate();            // confetti over the field: a level is a bigger moment than a room
       if (e.burned && e.burned.length) hud.burnedOut(e.burned);      // the weapons that just ran out of rooms
@@ -442,8 +490,11 @@ async function boot() {
     requestAnimationFrame(frame);
     // Clamped: a WebView that was backgrounded hands back a dt measured in
     // seconds, and an unclamped step teleports everything through everything.
-    const realDt = Math.min(0.05, (now - last) / 1000);
+    const rawDt = (now - last) / 1000;
+    const realDt = Math.min(0.05, rawDt);
     last = now;
+    // only the real game counts toward the frame-rate judgement: not the giveaway, a menu, a pause or the end card
+    quality.sample(rawDt, !paused && !frozen(run) && !w.dead && run.phase === 'fight');
     // SLOW MOTION IS A SCALE ON THE SIMULATION'S CLOCK ONLY. The camera and the
     // slow-motion countdown itself keep real time, or the beat would last as
     // long again as it was meant to and the camera would lag behind the action.
@@ -617,6 +668,7 @@ async function boot() {
       if (hudTime && !hudHidden()) setText('time', hudTime, w.timeS.toFixed(1) + 's');
       if (hudSrc && !hudHidden()) setText('src', hudSrc, lean.source);
       if (hudHits && !hudHidden()) setText('hits', hudHits, String(hits));
+      if (hudFps && !hudHidden()) setText('fps', hudFps, `${Math.round(quality.fps)} fps · q${quality.level}${quality.auto ? '' : ' (fixed)'}`);
     }
 
     updateIris();

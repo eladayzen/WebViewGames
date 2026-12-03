@@ -43,6 +43,16 @@ import { lookFor } from './looks.js';
  */
 export const COMPOSE = {};
 
+// ?mix=slayer:14,evilgod:4 -- every room is EXACTLY this (the boss of a last room still added). For test rooms and the showcase preset
+// (vite.config.js), where a random draw can hand you six Fort Golems.
+const MIX = (() => {
+  const q = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('mix');
+  if (!q) return null;
+  const out = {};
+  for (const part of q.split(',')) { const [k, n] = part.split(':'); if (BREEDS[k] && Number(n) > 0) out[k] = Math.round(Number(n)); }
+  return Object.keys(out).length ? out : null;
+})();
+
 export const ROOM = {
   baseBudget: 7,             // was 10 (2 Dec, "shorter rooms"): the sim puts a room at ~27 s, from ~41 s
   perRoom: 0.20,
@@ -197,7 +207,7 @@ export function createRoom(level, roomIdx, rooms, rng = Math.random) {
   const boss = isLast && BREEDS[def.boss] ? def.boss : null;
   if (boss) spend = Math.max(0, budget - costOf(boss));
 
-  const fixed = COMPOSE[level] && COMPOSE[level][roomIdx];
+  const fixed = MIX || (COMPOSE[level] && COMPOSE[level][roomIdx]);
   const bodies = fixed
     ? Object.entries(fixed).flatMap(([k, n]) => Array(Math.max(0, n | 0)).fill(k)).filter((k) => BREEDS[k])
     : spendBudget(spend, pool, rng);

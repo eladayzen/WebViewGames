@@ -21,6 +21,7 @@ import { patchRim, addInk, stripInk, RIMS } from './toon.js';
 import { u } from './units.js';
 import { glowTexture } from './stage.js';
 import { ALLY } from '../core/allies.js';
+import { clipsData } from './clipsData.js';
 
 // which of Raphael's pixels count as "mask": clearly red
 // Dark maroon pads count too (r/g ~ 5); the brown shell does not (r/g ~ 1.5).
@@ -62,8 +63,7 @@ export async function createAllies(scene, rig) {
   scene.add(group);
 
   // ---- clips: the same file the player's rig reads --------------------------------
-  let data = {};
-  try { data = await (await fetch('models/clips.json')).json(); } catch { /* the allies stand in bind pose */ }
+  const data = (await clipsData()) || {};      // null: the allies stand in bind pose
   const clipOf = (n) => (data[n] ? THREE.AnimationClip.parse(data[n]) : null);
 
   // ---- the template: the rig's scaled model group ---------------------------------

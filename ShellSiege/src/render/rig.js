@@ -40,6 +40,7 @@ import { blendWeights, blendedStride, cadenceHz } from '../core/locomotion.js';
 import { bucketize, bonesIn, sliceClip } from './mask.js';
 import { THROW, THROW_SPAN, throwEnvelope, throwClipTime } from '../core/throwing.js';
 import { WALK, IDLE, CLIP_ALIAS } from '../core/clipsets.js';
+import { clipsData } from './clipsData.js';
 
 const QS = new URLSearchParams(typeof location === 'undefined' ? '' : location.search);
 const num = (k, d) => {
@@ -231,12 +232,8 @@ export async function loadRig(scene) {
 
   /** Load clips.json if it was shipped. Silent and harmless when it was not. */
   async function loadClips(url = 'models/clips.json') {
-    let data;
-    try {
-      const res = await fetch(url);
-      if (!res.ok) return [];
-      data = await res.json();
-    } catch { return []; }
+    const data = await clipsData(url);
+    if (!data) return [];
 
     buckets.length = 0;
     buckets.push(...bucketize(bonesIn(data)));

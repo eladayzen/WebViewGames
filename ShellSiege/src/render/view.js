@@ -160,5 +160,12 @@ export function createView(canvas) {
   place();
   window.addEventListener('resize', resize);
 
-  return { renderer, scene, camera, hemi, key, resize, follow, place, target };
+  /** Cap the pixel ratio (systems/quality.js steps it down on a phone that cannot keep up). Never above what ?dpr= / the default allow. */
+  const DPR_MAX = num('dpr', 1.25);
+  function setDprCap(cap) {
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, DPR_MAX, cap));
+    resize();
+  }
+
+  return { renderer, scene, camera, hemi, key, resize, follow, place, target, setDprCap };
 }

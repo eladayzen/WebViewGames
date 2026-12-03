@@ -77,13 +77,23 @@ test('EVERY GADGET IS REACHABLE by the weighted pick', () => {
   assert.ok(kinds);
 });
 
-test('STASIS FREEZES EVERY ENEMY', () => {
+test('THE STASIS PYLON STANDS FOR A WHILE AND FREEZES WHOEVER IS IN ITS FIELD', () => {
   const w = createWorld(); const foes = [addFoe(w, 600, 0), addFoe(w, -600, 0)];
   step(w, MACHINE.firstS + 1); const m = machinesOf(w);
   m.box.hp = 0; m.box.alive = false;
   let i = 0; const seq = [0.0, 0.0];            // first pick = stasis (lowest slice)
   updateMachines(w, 1 / 60, true, {}, () => seq[i++ % 2]);
-  assert.ok(foes.every((f) => f.stunT > 2), 'someone was not frozen');
+  const d = m.devices.find((x) => x.type === 'stasis');
+  assert.ok(d && d.lifeS >= 5, 'no pylon, or it does not last');
+  const [inside, outside] = foes;
+  inside.x = d.x + 100; inside.y = d.y; outside.x = d.x + DEVICES.stasis.radius + 400; outside.y = d.y;
+  updateMachines(w, 1 / 60, true, {}, () => 0.5);
+  assert.ok(inside.stunT > 0, 'a foe inside the field was not frozen');
+  assert.ok(!(outside.stunT > 0), 'a foe outside the field was frozen');
+});
+
+test('EVERY GADGET HAS A PHYSICAL DURATION: nothing is a one-shot effect', () => {
+  for (const [k, D] of Object.entries(DEVICES)) assert.ok(D.lifeS >= 5, `${k} lasts only ${D.lifeS}s`);
 });
 
 test('A COIL ZAPS, A TURRET SHOOTS, MINES BLOW UP, A WELL DRAGS', () => {

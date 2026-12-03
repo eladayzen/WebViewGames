@@ -63,6 +63,8 @@
     <div id="chrome">
       <button id="gb-back" type="button" aria-label="Quit"
               onclick="(window.__gbBack ? window.__gbBack() : (window.Unity &amp;&amp; window.Unity.call('nav:back')))">&#10005;</button>
+      <!-- SETTINGS (3 Dec): left of pause. Music and sound on/off (main.js, audio.js). -->
+      <button id="settings-button" type="button" aria-label="Settings"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.6 7.6 0 0 0-1.7-1L15 3.3h-4l-.4 2.6a7.6 7.6 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.6 7.6 0 0 0 1.7 1l.4 2.6h4l.4-2.6a7.6 7.6 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg></button>
       <button id="pause-button" type="button" aria-label="Pause">&#10074;&#10074;</button>
       <!-- Opens the prototype readout. Small and last, because on a board it
            is not for the player -- it is for whoever is standing behind them. -->
@@ -132,6 +134,8 @@
       <span id="hud-time">0.0s</span>
       <span id="hud-hits">0</span><small>hits</small>
       <span id="hud-src">-</span>
+      <!-- frames per second and the automatic quality level (systems/quality.js): what a tester on a cheap phone reads back to us -->
+      <span id="hud-fps">-</span>
       <!-- dev option: do the daggers AIM at enemy projectiles? (off = they only cut the ones in their path) -->
       <button id="dev-aimshots" type="button">aim at shots: off</button>
     </div>
@@ -196,6 +200,17 @@
          screen is open. -->
     <div id="iris" style="display:none"></div>
     <div id="flash"></div>
+
+    <div id="settings-overlay" class="hidden">
+      <div class="card settings-card">
+        <div class="card-title">SETTINGS</div>
+        <div class="set-rows">
+          <button id="set-music" type="button" class="set-toggle"><span>MUSIC</span><b></b></button>
+          <button id="set-sfx" type="button" class="set-toggle"><span>SOUND FX</span><b></b></button>
+        </div>
+        <button id="set-done" type="button">DONE</button>
+      </div>
+    </div>
 
     <div id="paused-overlay" class="hidden">
       <div class="card">

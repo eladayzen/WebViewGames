@@ -3,11 +3,15 @@
 // aim at it, it is a target like any other) and it breaks open, and a gadget pops out and works on the
 // enemies. Each gadget is different; some are one-shot, some run for a while, some are several things.
 //
-//   STASIS FIELD  one time    every enemy is frozen for a few seconds
+//   STASIS PYLON  for a while freezes every enemy inside its field
 //   SHOCK COIL    for a while zaps the nearest few enemies, over and over
 //   DART TURRET   for a while shoots the nearest enemy
 //   SHELL MINES   three mines that blow up when an enemy walks onto them
 //   GRAVITY WELL  for a while drags every enemy toward it
+//
+// EVERY GADGET IS A THING THAT STANDS IN THE ROOM FOR A WHILE (Elad, 3 Dec: "Donnie boxes should never give just effect, only
+// abilities with something that has physical duration"). The old STASIS FIELD froze everyone once and left nothing behind; it is
+// now a pylon with a field you can see, that keeps freezing whoever is in it until it runs out.
 //
 // Pure sim. The box is a target (`kind: 'machine'`) in w.targets so the existing gun hits it; this
 // module only schedules it, notices when it breaks, and runs the gadgets.
@@ -24,11 +28,11 @@ export const MACHINE = {
 };
 
 export const DEVICES = {
-  stasis: { label: 'STASIS FIELD', say: 'Everything holds still!', weight: 1.0, freezeS: 3.0, lifeS: 0.9 },
+  stasis: { label: 'STASIS PYLON', say: 'Nobody move!',             weight: 1.0, lifeS: 7, radius: 430, holdS: 0.35 },
   coil:   { label: 'SHOCK COIL',   say: 'Zap! Zap! Zap!',          weight: 1.2, lifeS: 9, every: 0.9, range: 520, targets: 3, damage: 14 },
   turret: { label: 'DART TURRET',  say: 'It shoots on its own!',   weight: 1.2, lifeS: 10, every: 0.45, range: 1150, damage: 12, dartS: 0.16 },
   mines:  { label: 'SHELL MINES',  say: 'Do not step on them!',    weight: 1.0, count: 3, ring: 190, lifeS: 30, trigger: 80, blast: 230, damage: 46, knock: 260 },
-  magnet: { label: 'GRAVITY WELL', say: 'Come to papa!',           weight: 0.9, lifeS: 3.5, radius: 800, pull: 700, hold: 80 },
+  magnet: { label: 'GRAVITY WELL', say: 'Come to papa!',           weight: 0.9, lifeS: 6, radius: 800, pull: 700, hold: 80 },
 };
 
 export const ARRIVE_LINES = [
@@ -85,14 +89,10 @@ function openBox(w, m, rng) {
   if (type === 'mines') {
     for (let i = 0; i < D.count; i++) {
       const a = (i / D.count) * Math.PI * 2 + rng();
-      m.devices.push({ type, x: x + Math.cos(a) * D.ring, y: y + Math.sin(a) * D.ring, age: 0, lifeS: D.lifeS, cd: 0 });
+      m.devices.push({ type, x: x + Math.cos(a) * D.ring, y: y + Math.sin(a) * D.ring, ox: x, oy: y, age: 0, lifeS: D.lifeS, cd: 0 });
     }
   } else {
-    m.devices.push({ type, x, y, age: 0, lifeS: D.lifeS, cd: 0.3 });
-    if (type === 'stasis') {
-      for (const f of living(w)) { f.stunT = Math.max(f.stunT || 0, D.freezeS); f.stunImmT = 0; f.tell = null; }
-      m.fx.push({ type: 'stasis', x, y, t: 0.8 });
-    }
+    m.devices.push({ type, x, y, ox: x, oy: y, age: 0, lifeS: D.lifeS, cd: 0.3 });
   }
   m.t = MACHINE.everyS + (rng() - 0.5) * 2 * MACHINE.jitterS;
 }
@@ -106,7 +106,10 @@ function stepDevices(w, m, dt, hooks) {
     d.age += dt;
     const D = DEVICES[d.type];
     const foes = living(w);
-    if (d.type === 'coil') {
+    if (d.type === 'stasis') {
+      // whoever is inside the field stays frozen while it stands (re-applied every frame, so it ends when the pylon does)
+      for (const f of foes) if (Math.hypot(f.x - d.x, f.y - d.y) <= D.radius + f.radius * 0.5) { f.stunT = Math.max(f.stunT || 0, D.holdS); f.stunImmT = 0; f.tell = null; }
+    } else if (d.type === 'coil') {
       d.cd -= dt;
       if (d.cd <= 0) {
         const hit = nearestN(foes, d.x, d.y, D.range, D.targets);

@@ -281,6 +281,8 @@ html body #travel .jump-rays { position: absolute; left: 50%; top: 50%; width: 2
   background: repeating-conic-gradient(from 0deg, rgba(53,224,255,.30) 0 .5deg, transparent .5deg 7deg, rgba(232,0,166,.26) 7deg 7.5deg, transparent 7.5deg 14deg);
   -webkit-mask-image: radial-gradient(circle, transparent 6%, #000 22%, transparent 55%); mask-image: radial-gradient(circle, transparent 6%, #000 22%, transparent 55%); }
 @keyframes jumpSpin { to { transform: rotate(360deg); } }
+/* out of the grid flow: as a grid item it took a row of its own and pushed Raph's portrait ~50px below centre (Elad, 3 Dec) */
+html body #travel .jump-rings { position: absolute; inset: 0; pointer-events: none; }
 html body #travel .jump-rings i { position: absolute; left: 50%; top: 50%; border-radius: 50%; border: 2px solid var(--cyan); opacity: 0; transform: translate(-50%, -50%) scale(.2); animation: jumpRing 2.1s ease-out infinite; }
 html body #travel .jump-rings i:nth-child(1) { width: 90vmin; height: 90vmin; } html body #travel .jump-rings i:nth-child(2) { width: 90vmin; height: 90vmin; animation-delay: .5s; border-color: var(--mag); }
 html body #travel .jump-rings i:nth-child(3) { width: 90vmin; height: 90vmin; animation-delay: 1s; } html body #travel .jump-rings i:nth-child(4) { width: 90vmin; height: 90vmin; animation-delay: 1.5s; border-color: var(--mag); }
@@ -497,3 +499,33 @@ html body .tj-in .rr-ribbon { position: static; transform: none; margin: 0; padd
 /* YOUR BUILD at phone height (844x390): the tag sat on the WEAPONS line and the room pips on its caption */
 html body .rb-card { padding-top: calc(2vh + clamp(22px, 7vh, 34px) + 1.4vh); }
 html body .rb-group i { margin-bottom: calc(1vh + 12px); }
+
+/* THE READOUT (dev panel; ?dev=1 or three taps in the top-left corner): bottom centre, clear of Raph's portrait, one readable row */
+html body #hud { position: fixed; left: 50%; top: auto; bottom: max(8px, 1.6vh); right: auto; transform: translateX(-50%); z-index: 85; display: flex; align-items: center; gap: 10px;
+  padding: 4px 12px; background: rgba(6, 9, 18, .82); box-shadow: inset 0 0 0 1px var(--cyan); font: 700 12px var(--comic); color: #fff; white-space: nowrap; }
+html body #hud.hidden { display: none; }
+html body #hud-fps { color: var(--yel); }
+
+/* ---------- SETTINGS (3 Dec): left of pause; music and sound on/off ---------- */
+html body #chrome #settings-button { display: grid; place-items: center; color: #fff; }
+html body #chrome #settings-button svg { width: 58%; height: 58%; }
+#settings-overlay { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; background: rgba(6, 9, 18, .72); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
+#settings-overlay.hidden { display: none; }
+#settings-overlay .card { padding: 3vh 4vw 3.4vh; min-width: min(60vw, 340px); text-align: center; }
+#settings-overlay .card-title { margin-bottom: 2.4vh; }
+.set-rows { display: grid; gap: 1.6vh; margin-bottom: 2.6vh; }
+#settings-overlay .set-toggle { display: flex; align-items: center; justify-content: space-between; gap: 4vw; width: 100%; min-height: 7.4vh; padding: 0 6px 0 3vw;
+  background: var(--steel); font-size: clamp(13px, 4.4vh, 20px); }
+#settings-overlay .set-toggle b { min-width: 4.4em; padding: .35em 0; background: var(--cyan); color: var(--ink); clip-path: var(--chamfer); font-style: italic; }
+#settings-overlay .set-toggle.off { color: rgba(255,255,255,.55); }
+#settings-overlay .set-toggle.off b { background: var(--dim); color: rgba(255,255,255,.7); }
+#settings-overlay #set-done { min-height: 7vh; padding: 0 6vw; font-size: clamp(13px, 4.4vh, 20px); }
+
+/* THE END CARD MUST NOT CLIP ITS OWN TWEENS (Elad, 3 Dec: the "REWINDING. NEXT TIME" popup cut off at the start and end of its tween).
+   The chamfer clip-path on the card cropped the title dropping in from above (titleDrop starts 40px up at 1.4x) and the map growing
+   1.15x during the rewind. The chamfered panel is drawn on a pseudo-element instead, so the card itself clips nothing. */
+html body .over-card { clip-path: none; background: none; box-shadow: none; position: relative; isolation: isolate; }
+html body .over-card::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(180deg, var(--panel-hi), var(--panel-lo)); clip-path: var(--chamfer); box-shadow: inset 0 0 0 2px var(--ink), inset 4px 0 0 0 var(--cyan); }
+/* the rewind's map zoom was 1.15x, which pushed its ends past the card's sides: a gentler zoom keeps it inside the panel */
+html body .over-card.rewinding #over-map { transform: translateY(-110px) scale(1.04); }

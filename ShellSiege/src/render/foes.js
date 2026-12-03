@@ -248,7 +248,7 @@ export function createFoes(scene, enemies, _unusedAtlas) {
         if (o.isSkinnedMesh) smoothShade(o.geometry);
         mat = new THREE.MeshToonMaterial({ map: enemy.atlas, color: 0xffffff, gradientMap: toonRampTex });
         patchStatus(mat);
-        patchRim(mat, RIMS.foe);
+        patchRim(mat, RIMS.foe, { edge: true });
         o.material = mat;
         mats.push(mat);
       });
@@ -471,7 +471,7 @@ export function createFoes(scene, enemies, _unusedAtlas) {
       poseOne(slots[i], f, dt, targets?.get(f) ?? 1);
       // the ink line is dropped in a crowd (render/toon.js INK.maxFoes)
       const ink = slots[i].ink;
-      if (ink) { const on = foes.length <= INK.maxFoes; for (const sh of ink.userData.shells) sh.visible = on; }
+      if (ink) { const on = !INK.foesOff && foes.length <= INK.maxFoes; for (const sh of ink.userData.shells) sh.visible = on; }
     }
     for (const [key, slots] of Object.entries(pools)) {
       for (let i = used[key] || 0; i < slots.length; i++) show(slots[i], false);

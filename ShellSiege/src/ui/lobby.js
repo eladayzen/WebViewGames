@@ -13,6 +13,7 @@ import { iconFor } from './icons.js';
 import { lookFor, THEMES } from '../core/looks.js';
 import { orderedSlots, SLOT_COUNT } from '../systems/save.js';
 import { levelMeta } from '../core/story.js';
+import { play as sfx } from '../audio.js';
 
 const MASK = '<svg class="map-turtle" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="21" fill="#5fb24a" stroke="#14210f" stroke-width="3.5"/><path d="M4 17c6-4 34-4 40 0l-1 12c-6 4-32 4-38 0z" fill="#d6242c" stroke="#14210f" stroke-width="3"/><ellipse cx="16" cy="23" rx="5.2" ry="4.2" fill="#fff" stroke="#14210f" stroke-width="2"/><ellipse cx="32" cy="23" rx="5.2" ry="4.2" fill="#fff" stroke="#14210f" stroke-width="2"/></svg>';
 const STAR = '<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 3l6.2 13.4 14.6 1.6-10.9 9.9 3 14.4L24 34.9 11.1 42.3l3-14.4L3.2 18l14.6-1.6z" fill="#ffd84a" stroke="#14210f" stroke-width="3.5" stroke-linejoin="round"/></svg>';
@@ -111,6 +112,7 @@ export function levelTravel({ from, to, star = false, enter = false, holdMs = 90
     `<div class="lb-top lt-foot"><div class="lt-comm"><img src="ui/head-donnie.png" alt=""><div><b>DONNIE // COMM</b><span>${say}</span></div></div>` +
     (enter ? '<button type="button" id="lt-enter" class="lt-enter hidden">ENTER LEVEL</button>' : '<span class="lb-hint on">TAP TO SKIP</span>') + '</div></div>';
   const strip = root.querySelector('#lt-strip'), view = root.querySelector('.lt-view');
+  sfx('warp');
   const centreOn = (l) => {
     const el = strip.querySelector(`.lt-isle[data-l="${l}"]`);
     return view.clientWidth / 2 - (el.offsetLeft + el.offsetWidth / 2);
@@ -128,7 +130,7 @@ export function levelTravel({ from, to, star = false, enter = false, holdMs = 90
     const settle = () => {
       if (settled) return; settled = true;
       strip.style.transition = 'none'; strip.style.transform = `translateX(${centreOn(to)}px)`; focus(to);
-      root.querySelector('#lt-enter')?.classList.remove('hidden');
+      root.querySelector('#lt-enter')?.classList.remove('hidden'); sfx('banner');
     };
     if (enter) {
       root.querySelector('#lt-enter').addEventListener('click', (e) => { e.stopPropagation(); done(); });
@@ -168,6 +170,6 @@ export function showTitle() {
     `<button id="tt-go" type="button">ENTER THE TECHNODROME</button><div class="tt-hint">TAP TO START</div>` +
     (import.meta.env.DEV ? `<a class="tt-show" href="?showcase=1">ABILITY SHOWCASE</a>` : '') + '</div></div>';      // dev server only: never in the build
   return new Promise((resolve) => {
-    root.querySelector('#tt-go').addEventListener('click', () => { closeRoot(root); resolve(); });
+    root.querySelector('#tt-go').addEventListener('click', () => { sfx('start'); closeRoot(root); resolve(); });
   });
 }
