@@ -8,9 +8,7 @@ import { recolorRedToPurple, easeOutBack, clamp, damp } from './util.js';
 export const RIDER_H = 1.75;
 export const HIP = 0.95;
 const UPPER_BODY = /Spine1|Spine2|Neck|Head|Shoulder|Arm|Hand/;
-// attack clips (attacks.json, numbered 1..10) with the cut points tuned in Sewer Shred
-const ATTACKS = { 1: { start: 0.4, speed: 1.3 }, 5: { start: 0.15, speed: 1.5 }, 8: { start: 0, speed: 1.4 } };
-const THROW = { clip: 7, start: 0.45, release: 0.8, end: 1.35, speed: 1.8, fadeIn: 0.07, fadeOut: 0.12, weight: 12 };
+import { ATTACKS, THROW, RUN_CLIPS, RIDE_CLIP } from './clipset.js';     // the clip list also decides what the build ships
 const THROW_DUR = (THROW.end - THROW.start) / THROW.speed;
 export const THROW_RELEASE = (THROW.release - THROW.start) / THROW.speed;
 
@@ -60,12 +58,9 @@ export class Rider {
     const cj = await (await fetch(clipsUrl)).json();
     this.mixer = new THREE.AnimationMixer(model);
     const act = (json) => this.mixer.clipAction(THREE.AnimationClip.parse(fix(json)));
-    this.actions.run = act(rj.run);
-    this.actions.idle = act(rj.idle2);
-    this.actions.air = act(rj.jump_loop);
-    this.actions.roll = act(rj.roll);
+    for (const [k, name] of Object.entries(RUN_CLIPS)) this.actions[k] = act(rj[name]);
     this.actions.roll.setLoop(THREE.LoopOnce, 1); this.actions.roll.clampWhenFinished = true;
-    this.actions.ride = act(cj.ride);
+    this.actions.ride = act(cj[RIDE_CLIP]);
     for (const a of Object.values(this.actions)) { a.enabled = true; a.setEffectiveWeight(0); a.play(); }
     this.cur = this.actions.run; this.cur.setEffectiveWeight(1);
     const list = await (await fetch(attacksUrl)).json();
