@@ -23,7 +23,9 @@ const UP_KEYS = new Set(['Space', 'ArrowUp', 'KeyW', 'ArrowLeft', 'KeyA']);
 const DN_KEYS = new Set(['ArrowDown', 'KeyS', 'ArrowRight', 'KeyD']);
 const AXIS_KEY = 'tmntwavesurf:axis';
 
-let axis = (() => { try { return localStorage.getItem(AXIS_KEY) === 'fb' ? 'fb' : 'lr'; } catch { return 'lr'; } })();
+// 2026-12-03: left / right is the only axis offered (lean left = up, lean right = down), so a stored
+// 'fb' from an older build is ignored. setAxis('fb') still works for the dev tools.
+let axis = 'lr';
 let mode = INPUT.MODE === 'burst' ? 'burst' : 'relative';
 const state = { upKey: false, dnKey: false, ptr: false, board: false, hard: false, lean: 0, burst: false,
   up: false, dn: false, lastKey: -1e9 };

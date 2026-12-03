@@ -108,16 +108,19 @@ export const GAME = {
 // boss 'yacht' = the villain on his ooze yacht, riding the sea at water level;
 // boss 'fly'   = the same villain in the air (the original boss).
 // sky: 1 = sunny day, 0 = evening (fades behind the mission card).
-// Story: at most 2 bubbles per scene, at most ~6 words each. The cards are icons only.
+// tune (optional): GAME values replaced for that mission only (surf.setMission applies and restores them).
+// Story: ONE frame per mission (2026-12-03): one bubble, `with` puts the other character in the same frame.
+// The outro lines are not played any more.
 export const MISSIONS = [
   { boss: 'yacht', sky: 1,
-    intro: [{ who: 'yacht', text: 'Ooze for the whole bay! Ha!' },
-            { who: 'mikey', text: 'Not on my wave, dude!' }],
+    // 2026-12-03 "a bit too difficult, first level": mission 1 only. Each entry replaces the GAME value while
+    // this mission runs: fewer barrels, a boss that goes down sooner and shoots less and slower, more shells.
+    tune: { OBST_GAP: [3.6, 6.0], BOSS_HP: 40, BOSS_SHOTS: [1, 3], PROJ_TIME: [1.7, 2.2], LIFE_EVERY: [11, 18], INVULN: 1.3 },
+    intro: [{ who: 'mikey', with: 'yacht', text: 'Not on my wave, dude!' }],
     outro: [{ who: 'yacht', text: 'My YACHT!' },
             { who: 'mikey', text: 'Booyah!' }] },
   { boss: 'fly', sky: 0,
-    intro: [{ who: 'boss', text: 'Catch me up here, turtle!' },
-            { who: 'mikey', text: 'Cowabunga!' }],
+    intro: [{ who: 'boss', with: 'mikey', text: 'Catch me up here, turtle!' }],
     outro: [{ who: 'boss', text: "I'll be back!" },
             { who: 'mikey', text: 'Pizza time!' }] },
 ];

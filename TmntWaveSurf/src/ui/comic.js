@@ -18,7 +18,7 @@ export function preloadComic() {
   for (const c of Object.values(CAST)) { const im = new Image(); im.src = c.img; }
 }
 
-export function createComic(doc) {
+export function createComic(doc, sfx = () => {}) {
   const $ = (id) => doc.getElementById(id);
   const root = $('comic'), bubble = $('comic-bubble');
   const figs = { left: root.querySelector('.fig.left'), right: root.querySelector('.fig.right') };
@@ -32,7 +32,8 @@ export function createComic(doc) {
   function show() {
     const l = lines[i], c = CAST[l.who];
     for (const side of ['left', 'right']) {
-      const f = figs[side], who = lines.slice(0, i + 1).filter((x) => CAST[x.who].side === side).pop();
+      // a line's `with` puts a second, silent figure in the same frame (one frame, both characters)
+      const f = figs[side], who = lines.slice(0, i + 1).flatMap((x) => (x.with ? [x, { who: x.with }] : [x])).filter((x) => CAST[x.who].side === side).pop();
       f.classList.toggle('in', !!who);
       f.classList.toggle('talk', side === c.side);
       if (who) { const cc = CAST[who.who]; f.style.setProperty('--col', cc.col); f.classList.toggle('wide', !!cc.wide);
@@ -40,6 +41,7 @@ export function createComic(doc) {
     }
     bubble.className = 'bubble ' + c.side; bubble.style.setProperty('--col', c.col);
     void bubble.offsetWidth; bubble.classList.add('pop');
+    sfx('bubble', 1, c.side === 'left' ? 1.15 : 0.8);   // the bubble pops in: higher for Mikey, lower for the villain
     letter(bubble.querySelector('span'), l.text);
     clearTimeout(timer); timer = setTimeout(next, 1900 + l.text.length * 45);
   }
@@ -52,6 +54,7 @@ export function createComic(doc) {
   function finish() {
     clearTimeout(timer); clearInterval(typeT); typing = false;
     root.classList.add('hidden');
+    sfx('tap');
     const d = done; done = null; if (d) d();
   }
   root.addEventListener('pointerdown', (e) => { e.stopPropagation(); next(); });
@@ -64,6 +67,7 @@ export function createComic(doc) {
       lines = ls; i = -1; done = onDone;
       figs.left.className = 'fig left'; figs.right.className = 'fig right';
       root.classList.remove('hidden');
+      sfx('sting');   // the frame slams in
       next();
     },
     isOn: () => !!done,

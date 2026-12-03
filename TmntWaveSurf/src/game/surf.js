@@ -61,8 +61,10 @@ const bossPH = () => canvasOf(300, 380, g => {
  * @param {() => object} o.directKeys   {up, dn, lastKey} for the Direct dev controller
  * @param {object} o.hooks              { onDamage() }
  */
-export function createSurf({ canvas, wave, control, takeBurst, inputMode, directKeys, hooks }) {
-  const ctx = canvas.getContext('2d');
+export function createSurf({ canvas, uiCanvas, wave, control, takeBurst, inputMode, directKeys, hooks }) {
+  let ctx = canvas.getContext('2d');
+  // The ammo clip goes on its own canvas ABOVE the wave's top foam layer (#foam), so the foam never hides it.
+  const uiCtx = uiCanvas ? uiCanvas.getContext('2d') : null;
   const OART = makeObstacleArt();
   // How wide each object is where it meets the water (after OBST_SINK), as a fraction of its
   // sprite width: the contiguous opaque run through the centre of that row (so the mine's
@@ -175,6 +177,8 @@ export function createSurf({ canvas, wave, control, takeBurst, inputMode, direct
     const f = Math.min(line.length - 1, Math.max(0, x / W * (line.length - 1))), i = Math.floor(f), j = Math.min(line.length - 1, i + 1);
     return line[i] + (line[j] - line[i]) * (f - i);
   }
+  let tuned = {};   // GAME values a mission's `tune` replaced, to restore on the next setMission
+  const snd = (name, scale, rate) => { if (hooks && hooks.onSfx) hooks.onSfx(name, scale, rate); };
   function burst(x, y, n, up, W, H) {   // launch spray / landing splash
     for (let i = 0; i < n; i++) wake.push({ x, y, vx: -W * (0.2 + Math.random() * 0.5), vy: -(up * (0.5 + Math.random())) * H / 1080,
       r: (4 + Math.random() * 8) * H / 1080, age: 0, life: 0.35 + Math.random() * 0.3, g: 1500 * H / 1080, dir: 0, burst: true });
@@ -206,7 +210,7 @@ export function createSurf({ canvas, wave, control, takeBurst, inputMode, direct
     }
     // --- boss ---
     const B = game.boss, bs = GAME.BOSS_SIZE * sprH;
-    if (B.state === 'away') { if (game.jet.state === 'away' && live) B.next -= dt; if (B.next <= 0 && game.jet.state === 'away') { B.state = 'enter'; B.t = 0; if (B.hp <= 0) B.hp = GAME.BOSS_HP; B.dy = 0; B.flat = false; B.baseY = peakBodyY(H); B.spin = 0; B.rot = 0; B.x = W * 1.15;
+    if (B.state === 'away') { if (game.jet.state === 'away' && live) B.next -= dt; if (B.next <= 0 && game.jet.state === 'away') { B.state = 'enter'; B.t = 0; snd('boss_in'); if (B.hp <= 0) B.hp = GAME.BOSS_HP; B.dy = 0; B.flat = false; B.baseY = peakBodyY(H); B.spin = 0; B.rot = 0; B.x = W * 1.15;
         B.tx = rand(bossKind === 'yacht' ? GAME.YACHT_X : GAME.BOSS_POS.x) * W; B.y = peakBodyY(H);
         B.stay = rand(GAME.BOSS_STAY); const n = Math.round(rand([GAME.BOSS_SHOTS[0], GAME.BOSS_SHOTS[1] + 0.99])); B.shots = [];
         let ts = 1.4; for (let k = 0; k < n; k++) { B.shots.push(ts); ts += (B.stay - 2.2) / n; } B.fired = 0; B.windup = 0; } }
@@ -234,7 +238,7 @@ export function createSurf({ canvas, wave, control, takeBurst, inputMode, direct
           const mz = muzzle(H), sx = mz.x, sy = mz.y, T = rand(GAME.PROJ_TIME);
           if (B.flat) game.proj.push({ x: sx, y: sy, vx: (body.x - sx) / T, vy: 0, tx: body.x, t0: game.clock, T, done: false, flat: true });
           else game.proj.push({ x: sx, y: sy, vx: (body.x - sx) / T, vy: (body.y - sy) / T, tx: body.x, t0: game.clock, T, done: false });
-          B.fired++; B.windup = 0; B.flat = false;
+          B.fired++; B.windup = 0; B.flat = false; snd('boss_shot');
         }
         if (B.t >= B.stay) { B.state = 'exit'; B.t = 0; }
       } else if (B.state === 'defeat' && yacht) {   // KO: the yacht lists and sinks
@@ -286,12 +290,13 @@ export function createSurf({ canvas, wave, control, takeBurst, inputMode, direct
         if (q.type === 'ooze') {
           game.ooze = GAME.OOZE_DURATION; game.oozeCd = GAME.OOZE_COOLDOWN; burst(q.x, q.y, 40, 900, W, H);
           if (game.boss.state === 'away') game.boss.next = Math.min(game.boss.next, GAME.OOZE_BOSS_IN);   // the boss comes while you are powered
-          if (hooks && hooks.onOoze) hooks.onOoze(true);
+          snd('ooze'); if (hooks && hooks.onOoze) hooks.onOoze(true);
           game.picks.splice(i, 1); continue;
         }
-        if (q.type === 'life') { game.lives++; game.score += GAME.LIFE_PTS; if (hooks && hooks.onLife) hooks.onLife(); game.picks.splice(i, 1); continue; }
+        if (q.type === 'life') { snd('life'); game.lives++; game.score += GAME.LIFE_PTS; if (hooks && hooks.onLife) hooks.onLife(); game.picks.splice(i, 1); continue; }
         if (game.clip.length < GAME.CLIP_MAX) game.clip.push(q.type);
         game.collected++;
+        snd(q.type === 'special' ? 'special' : 'pick', 1, 1 + Math.min(6, game.clip.length) * 0.03);
         if (q.type === 'special') { game.specials++; game.score += RUN.SPECIAL_PTS; } else { game.stars++; game.score += RUN.STAR_PTS; }
         game.picks.splice(i, 1); continue;
       }
@@ -301,7 +306,7 @@ export function createSurf({ canvas, wave, control, takeBurst, inputMode, direct
     // --- firing: only while airborne, 4/s, from the FRONT of the clip, at the boss ---
     const bossUp = B.state === 'enter' || B.state === 'hover';
     const J = game.jet, jetUp = J.state === 'enter' || J.state === 'ride' || J.state === 'exit';
-    const ko = () => { game.bossKills++; game.score += RUN.BOSS_KO_PTS; };
+    const ko = () => { snd('boss_ko'); game.bossKills++; game.score += RUN.BOSS_KO_PTS; };
     const isY = bossKind === 'yacht';
     const tgt = bossUp ? { x: isY ? B.x - 0.10 * GAME.YACHT_SIZE * sprH : B.x, y: B.y + (B.yb || 0), r: (isY ? 0.48 * GAME.YACHT_SIZE : 0.38 * GAME.BOSS_SIZE) * sprH,
                 hit: dmg => { B.hp -= dmg; B.flash = 0.12; if (B.hp <= 0) { B.state = 'defeat'; B.t = 0; B.sink = 0; ko(); burst(B.x, B.y, 40, 900, W, H); if (hooks && hooks.onBossKO) hooks.onBossKO(bossKind); } } }
@@ -318,11 +323,11 @@ export function createSurf({ canvas, wave, control, takeBurst, inputMode, direct
       const oz = game.ooze > 0;
       if (flat) game.shots.push({ type, x: sx0, y: sy0, vx: Math.sign(tx - body.x || 1) * sp, vy: 0, rot: 0, flat: true, ooze: oz });
       else game.shots.push({ type, x: sx0, y: sy0, vx: (tx - body.x) / d * sp, vy: (ty - body.y) / d * sp, rot: 0, ooze: oz });
-      game.fireCd = 1 / GAME.FIRE_RATE;
+      snd(type === 'special' ? 'throw_big' : 'throw'); game.fireCd = 1 / GAME.FIRE_RATE;
     } else if (game.canFire && !game.clip.length && game.fireCd === 0) {   // empty clip: the endless, weak basic pellet
       const sp = GAME.BASIC_SPEED * W, sx0 = body.x + 0.2 * sprH, sy0 = body.y - 0.1 * sprH, d = Math.hypot(tgt.x - sx0, tgt.y - sy0) || 1;
       game.shots.push({ type: 'basic', x: sx0, y: sy0, vx: (tgt.x - sx0) / d * sp, vy: (tgt.y - sy0) / d * sp, rot: 0, flat: true });
-      game.fireCd = 1 / GAME.BASIC_RATE;
+      snd('pellet', 1, 1.5); game.fireCd = 1 / GAME.BASIC_RATE;
     }
     const shotR = GAME.PICK_SIZE * sprH / 2 * GAME.SHOT_SIZE;
     for (let i = game.shots.length - 1; i >= 0; i--) {
@@ -337,7 +342,7 @@ export function createSurf({ canvas, wave, control, takeBurst, inputMode, direct
         if (game.proj.some((p) => Math.hypot(p.x - sh.x, p.y - sh.y) < pr)) { burst(sh.x, sh.y, 6, 300, W, H); game.shots.splice(i, 1); continue; }
       }
       if (tgt && Math.hypot(sh.x - tgt.x, sh.y - tgt.y) < tgt.r + 0.5 * shotR) {
-        tgt.hit((sh.type === 'special' ? GAME.SPECIAL_DMG : sh.type === 'basic' ? GAME.BASIC_DMG : 1) * (sh.ooze ? GAME.OOZE_DMG : 1)); game.bossHits++;
+        tgt.hit((sh.type === 'special' ? GAME.SPECIAL_DMG : sh.type === 'basic' ? GAME.BASIC_DMG : 1) * (sh.ooze ? GAME.OOZE_DMG : 1)); game.bossHits++; if (sh.type !== 'basic') snd('boss_hit');
         burst(sh.x, sh.y, sh.type === 'special' ? 22 : sh.type === 'basic' ? 4 : 10, 500, W, H);
         game.shots.splice(i, 1); continue;
       }
@@ -352,7 +357,7 @@ export function createSurf({ canvas, wave, control, takeBurst, inputMode, direct
     if (J.state === 'away') {
       if (!GAME.JET_ENABLED || game.boss.state !== 'away') return;  // disabled for now / one boss at a time
       if (live) J.next -= dt; if (J.next > 0) return;
-      J.state = 'enter'; J.t = 0; J.x = W * 1.2; J.tx = rand(GAME.JET_X) * W; J.s = 0.35; J.v = 0; J.air = false; J.hp = GAME.BOSS_HP; J.spin = 0;
+      snd('boss_in'); J.state = 'enter'; J.t = 0; J.x = W * 1.2; J.tx = rand(GAME.JET_X) * W; J.s = 0.35; J.v = 0; J.air = false; J.hp = GAME.BOSS_HP; J.spin = 0;
       J.stay = rand([GAME.BOSS_STAY[0] + 2, GAME.BOSS_STAY[1] + 4]); const n = Math.round(rand([GAME.BOSS_SHOTS[0] + 1, GAME.BOSS_SHOTS[1] + 1.99]));
       J.shots = []; let ts = 1.6; for (let k = 0; k < n; k++) { J.shots.push(ts); ts += (J.stay - 2.4) / n; } J.fired = 0; J.windup = 0;
     }
@@ -398,7 +403,7 @@ export function createSurf({ canvas, wave, control, takeBurst, inputMode, direct
         const sx = J.cx - 0.45 * js, sy = J.cy - 0.12 * js, T = rand(GAME.PROJ_TIME);
         if (J.air || playerHigh) game.proj.push({ x: sx, y: sy, vx: (body.x - sx) / T, vy: 0, tx: body.x, t0: game.clock, T, done: false, flat: true });
         else game.proj.push({ x: sx, y: sy, vx: (body.x - sx) / T, vy: (body.y - sy) / T, tx: body.x, t0: game.clock, T, done: false });
-        J.fired++; J.windup = 0;
+        J.fired++; J.windup = 0; snd('boss_shot');
       }
     }
     J.flash = Math.max(0, J.flash - dt);
@@ -536,19 +541,29 @@ export function createSurf({ canvas, wave, control, takeBurst, inputMode, direct
       ctx.beginPath(); ctx.arc(p.x, p.y, r * (1 + 1.4 * k), 0, 7); ctx.stroke(); ctx.restore();
     }
   }
-  // Ammo clip, BOTTOM centre (1 Dec: Elad, "take the top UI, only ammo and life, to the
-  // bottom"); the lives row sits right above it (style.css #lives). Front (next to fire) on the left.
+  // Ammo clip: a COLUMN up the left edge, right of the lives column (3 Dec: Elad, "the ui on the left,
+  // but vertical"; style.css #lives). Front (next to fire) at the top, with the FIRE! cue beside it.
+  // The column fits between the score and the bottom edge, so the shuriken shrink on a short screen.
   function drawClip(W, H) {
-    const r = Math.max(14, 20 * H / 1080), gap = r * 2.5, x0 = W / 2 - (GAME.CLIP_MAX - 1) * gap / 2, y0 = H - 12 - r * 1.4;
+    const main = ctx; if (uiCtx) ctx = uiCtx;   // drawAmmo & co. draw on `ctx`
+    try { drawClipOn(W, H); } finally { ctx = main; }
+  }
+  function drawClipOn(W, H) {
+    const shell = Math.min(38, Math.max(24, 0.034 * Math.min(W, H)));   // #lives .shell width (clamp(24px, 3.4vmin, 38px))
+    const top = 12 + Math.max(34, 0.07 * Math.min(W, H)) + 14, bottom = H - 12;   // below the score, above the bottom edge
+    const gap = Math.min(Math.max(14, 20 * H / 1080) * 2.5, (bottom - top) / GAME.CLIP_MAX), r = gap / 2.5;
+    const x = 14 + shell + 10 + 6 + r * 1.4, yEnd = bottom - r * 1.4, y0 = yEnd - (GAME.CLIP_MAX - 1) * gap;   // y0 = the front slot
     ctx.save();
-    ctx.fillStyle = 'rgba(18,10,30,0.72)'; ctx.beginPath(); ctx.roundRect(x0 - r * 1.4, y0 - r * 1.4, GAME.CLIP_MAX * gap + r * 0.3, r * 2.8, 10); ctx.fill();
+    ctx.fillStyle = 'rgba(18,10,30,0.72)'; ctx.beginPath(); ctx.roundRect(x - r * 1.4, y0 - r * 1.4, r * 2.8, (GAME.CLIP_MAX - 1) * gap + r * 2.8, 10); ctx.fill();
     for (let i = 0; i < GAME.CLIP_MAX; i++) {
-      const x = x0 + i * gap;
-      if (i < game.clip.length) drawAmmo(game.clip[i], x, y0, game.clip[i] === 'special' ? r * 1.1 : r, game.clip[i] === 'special' ? 0.3 : 0.2);
-      else { ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y0, r * 0.55, 0, 7); ctx.stroke(); }
+      const y = y0 + i * gap;
+      if (i < game.clip.length) drawAmmo(game.clip[i], x, y, game.clip[i] === 'special' ? r * 1.1 : r, game.clip[i] === 'special' ? 0.3 : 0.2);
+      else { ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, r * 0.55, 0, 7); ctx.stroke(); }
     }
-    if (game.canFire && game.clip.length) {   // FIRE! cue
-      ctx.font = `900 ${Math.round(r * 1.1)}px system-ui`; ctx.fillStyle = '#ffd400'; ctx.fillText('FIRE!', x0 + GAME.CLIP_MAX * gap + r * 0.4, y0 + r * 0.4);
+    if (game.canFire && game.clip.length) {   // FIRE! cue, beside the front slot
+      const f = Math.max(14, Math.round(Math.max(14, 20 * H / 1080) * 1.1));
+      ctx.font = `900 ${f}px system-ui`; ctx.fillStyle = '#ffd400'; ctx.textBaseline = 'middle';
+      ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(18,10,30,0.85)'; ctx.strokeText('FIRE!', x + r * 1.8, y0); ctx.fillText('FIRE!', x + r * 1.8, y0);
     }
     ctx.restore();
   }
@@ -602,7 +617,7 @@ export function createSurf({ canvas, wave, control, takeBurst, inputMode, direct
       if (sPos >= 1) {
         sPos = 1;
         if (sVel > P.LAUNCH_MIN_V) {      // off the lip!
-          air = true; airT = 0; airH = 0;
+          air = true; airT = 0; airH = 0; snd('launch');
           const r = railNow;
           // LOCKED jump: the board always peaks exactly at AIR_PEAK_Y (screen fraction) and stays up AIR_TIME, whatever the launch speed
           const rise = Math.max(12, (r ? r.yCrest : H * 0.3) - P.AIR_PEAK_Y * H);
@@ -618,16 +633,21 @@ export function createSurf({ canvas, wave, control, takeBurst, inputMode, direct
       if (inputMode() === 'burst') takeBurst();   // a burst in the air is dropped, not saved for the landing
       airT += dt; airV -= airG * dt; airH += airV * dt;
       if (airH <= 0) {                     // landing back on the face just below the lip
-        air = false; airH = 0; sPos = 0.97; const rl = railNow; sVel = (airV / Math.max(40, rl ? rl.yTrough - rl.yCrest : H * 0.6)) * P.LAND_KEEP;
+        snd('land'); air = false; airH = 0; sPos = 0.97; const rl = railNow; sVel = (airV / Math.max(40, rl ? rl.yTrough - rl.yCrest : H * 0.6)) * P.LAND_KEEP;
         if (rl) burst(rl.x1, rl.yCrest, 30, 650, W, H);
       }
     }
     h = Math.min(1, Math.max(0, sPos));
   }
 
-  function clipBehindCurtain(curtain, W, H) {
+  // Everything drawn inside this clip passes BEHIND the breaking wave: the falling curtain and the
+  // whitewater pile left of it. The sky above them stays open (3 Dec: sky pickups used to vanish as
+  // they passed the lip's x, because the clip cut the whole sky left of it).
+  function clipBehindCurtain(curtain, W, H, pileTop) {
     if (!curtain || curtain.length < 2) return;
-    ctx.beginPath(); ctx.moveTo(W, 0); ctx.lineTo(curtain[0][0], 0);
+    ctx.beginPath(); ctx.moveTo(W, 0);
+    if (pileTop && pileTop.length) { ctx.lineTo(0, 0); for (const [x, y] of pileTop) ctx.lineTo(x, y); }
+    else ctx.lineTo(curtain[0][0], 0);
     for (const [x, y] of curtain) ctx.lineTo(x, y);
     ctx.lineTo(curtain[curtain.length - 1][0], H); ctx.lineTo(W, H); ctx.closePath(); ctx.clip();
   }
@@ -658,13 +678,14 @@ export function createSurf({ canvas, wave, control, takeBurst, inputMode, direct
   function frame(dt, W, H, waveT, live) {
     lastW = W;
     stepPhysics(dt, W, H);
-    const { riderScreen: rs, rail, curtain, crestLine } = wave.update(waveT, h);
+    const { riderScreen: rs, rail, curtain, crestLine, pileTop } = wave.update(waveT, h);
     // W/H are CSS px; the backing store is W*pxScale (see main.js RENDER SCALE).
     ctx.setTransform(pxScale, 0, 0, pxScale, 0, 0);
     ctx.imageSmoothingQuality = 'high';
     ctx.clearRect(0, 0, W, H);
+    if (uiCtx) { uiCtx.setTransform(pxScale, 0, 0, pxScale, 0, 0); uiCtx.clearRect(0, 0, W, H); }
     // occlusion: wake, speed lines and shadow live BEHIND the falling curtain -> clip to the region right of it
-    ctx.save(); clipBehindCurtain(curtain, W, H);
+    ctx.save(); clipBehindCurtain(curtain, W, H, pileTop);
     railNow = rail;
     speedLines(dt, W, H);
     if (!rs || !rail || !img.complete || !img.naturalWidth) { ctx.restore(); return; }
@@ -755,7 +776,11 @@ export function createSurf({ canvas, wave, control, takeBurst, inputMode, direct
     get mode() { return mode; },
     setMode(m) { mode = m; sVel = 0; air = false; },
     /** Start a mission's fight: which boss, full HP, first visit after `firstS` seconds; clears the water. */
-    setMission(kind, firstS) {
+    setMission(kind, firstS, tune) {
+      for (const k in tuned) GAME[k] = tuned[k];   // put back what the last mission changed
+      tuned = {};
+      for (const k in (tune || {})) { tuned[k] = GAME[k]; GAME[k] = tune[k]; }
+      game.nextLife = Math.min(game.nextLife, rand(GAME.LIFE_EVERY));
       bossKind = kind; const B = game.boss;
       B.state = 'away'; B.hp = GAME.BOSS_HP; B.next = firstS; B.flash = 0; B.windup = 0; B.sink = 0; B.rot = 0; B.spin = 0;
       game.proj.length = 0; game.obst.length = 0; game.shots.length = 0; game.nextObst = 2.0;

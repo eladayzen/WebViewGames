@@ -17,14 +17,15 @@ import { RUN, MISSIONS, MISSION, GAME } from './game/constants.js';
 import happyUrl from './assets/mikey_happy.webp';
 import surfUrl from './assets/mikey_surf.webp';
 import bossUrl from './assets/boss.webp';
+import { makeObstacleArt } from './game/obstacleArt.js';
 import yachtUrl from './assets/yacht_boss.webp';
 import { installInput, pollBoard, holding, directKeys, setSensitivity, thresholds, control, takeBurst, clearBurst, inputMode, setInputMode, getAxis, setAxis } from './input/input.js';
-import { createAxisCard } from './ui/axisCard.js';
 import { createHud } from './ui/hud.js';
 import { createSettingsPanel } from './ui/settingsPanel.js';
 import { installDevUnlock } from './ui/devUnlock.js';
 import { createComic, preloadComic } from './ui/comic.js';
 import { mountDevPanel, applyDefaultPreset } from './ui/devPanel.js';
+import { initAudio, sfx, holdAudio, isMusicOn, setMusicOn, isSfxOn, setSfxOn, audioStats } from './systems/audio.js';
 import { submitRun, fetchBoard, resultSections } from './systems/scoreboard.js';
 
 const State = { SETUP: 'setup', BRIEF: 'brief', COUNTDOWN: 'countdown', RUNNING: 'running', WON: 'won', DEAD: 'dead', QUIT: 'quit' };
@@ -37,7 +38,7 @@ function boot() {
   const hud = createHud(document, RUN.LIVES, GAME.OOZE_LIVES);
 
   let wave;
-  try { wave = createWave(waveCanvas); }
+  try { wave = createWave(waveCanvas, document.getElementById('foam')); }
   catch (e) {
     // No WebGL: say so on screen (there is no console on device), keep the X working.
     if (window.Unity) window.Unity.call('JS ERROR: WebGL unavailable: ' + e.message);
@@ -66,6 +67,7 @@ function boot() {
     W = w; H = h; PX = px;
     wave.layout(W, H, PX);
     fx.width = Math.round(W * PX); fx.height = Math.round(H * PX);
+    { const ui = document.getElementById('ui'); ui.width = fx.width; ui.height = fx.height; }
     surf.setPixelScale(PX);
   }
   // Frame-rate guard: if a running stretch averages under ~45 fps, drop the scale 20%.
@@ -90,10 +92,12 @@ function boot() {
   let goT = 0;                   // "GO!" stays up briefly once the run starts
   let resultT = -1;              // death screen clock; -1 = not counting
   let pendingDeath = false;
+  let lastCd = '';               // last countdown text that made a sound
 
   const surf = createSurf({
-    canvas: fx, wave, control, takeBurst, inputMode, directKeys,
+    canvas: fx, uiCanvas: document.getElementById('ui'), wave, control, takeBurst, inputMode, directKeys,
     hooks: {
+      onSfx: sfx,
       onBossKO() { if (state === State.RUNNING && koT < 0) koT = MISSION.KO_HOLD_S; },
       onOoze(on) {   // ooze power: the world goes ooze green; +3 lives on pickup
         wave.setTheme(on ? 'ooze' : 'toon');
@@ -105,6 +109,7 @@ function boot() {
       onDamage() {
         if (state !== State.RUNNING) return;
         lives = Math.max(0, lives - 1);
+        sfx(lives === 0 ? 'wipeout' : 'hurt');
         hud.setLives(lives);
         if (lives === 0) pendingDeath = true;   // finish drawing this frame (the hit flash), then end
       },
@@ -113,6 +118,7 @@ function boot() {
   fitViewport();
   wave.precompile();
   installInput(fx);
+  initAudio();
 
   const runScore = () => Math.floor(surf.game.score);
   const statsText = () => {
@@ -123,6 +129,7 @@ function boot() {
 
   function setPaused(next) {
     paused = !!next;
+    holdAudio(paused);
     document.getElementById('pause-button').classList.toggle('on', paused);
     document.getElementById('paused-overlay').classList.toggle('hidden', !paused);
   }
@@ -163,40 +170,45 @@ function boot() {
   // ---------------------------------------------------------------- missions
   const $ = (id) => document.getElementById(id);
   const missionEl = $('mission-overlay'), winEl = $('win-overlay');
-  missionEl.querySelector('.m-hero').src = surfUrl; winEl.querySelector('.m-happy').src = happyUrl;
+  missionEl.querySelector('.ad-mikey').src = surfUrl; missionEl.querySelector('.h-barrel').src = makeObstacleArt().barrel.img.toDataURL(); winEl.querySelector('.m-happy').src = happyUrl;
   /** One pip per mission: done ones ticked green, the current one lit. */
   function pips(el, cur, doneUpTo) {
     el.querySelector('.pips').innerHTML = MISSIONS.map((_, k) => `<i class="${k < doneUpTo ? 'done' : ''}${k === cur ? ' cur' : ''}"></i>`).join('');
   }
-  const comic = createComic(document); preloadComic();
+  const comic = createComic(document, sfx); preloadComic();
+  let seenHowTo = false;
+  const seenIntro = new Set();   // missions whose intro story already played this session
   function showBrief(i) {
     mission = i; const m = MISSIONS[i];
     wave.setDay(m.sky, i === 0 ? 0 : 3);   // first card cuts straight to its sky; later ones fade behind the card
     missionEl.querySelector('.m-boss').src = m.boss === 'yacht' ? yachtUrl : bossUrl;
-    missionEl.querySelector('.m-boss').classList.toggle('wide', m.boss === 'yacht');
-    pips(missionEl, i, i);
     winEl.classList.add('hidden'); missionEl.classList.add('hidden');
     hud.setCountdown(null);
     state = State.BRIEF; cardT = MISSION.BRIEF_SECONDS; holdT = 0; koT = -1;
-    comic.play(m.intro, () => { if (state === State.BRIEF && mission === i) { missionEl.classList.remove('hidden'); holdT = 0; } });   // story first, then the card
+    // 2026-12-03 "too many clicks between runs": no mission card and no clock. The story plays once per
+    // mission per session (a retry skips it), then the countdown starts by itself.
+    // The very first run also gets the how-to card (once per session); a press or a 1 s lean leaves it.
+    const go = () => { if (state !== State.BRIEF || mission !== i) return; if (seenHowTo) startMission(); else { seenHowTo = true; missionEl.classList.remove('hidden'); sfx('whoosh'); holdT = 0; waitRelease = true; } };
+    if (seenIntro.has(i)) go(); else { seenIntro.add(i); comic.play(m.intro, go); }
   }
   function startMission() {
     if (state !== State.BRIEF) return;
     missionEl.classList.add('hidden');
     const f = MISSION.FIRST_BOSS_S;
-    surf.setMission(MISSIONS[mission].boss, f[0] + Math.random() * (f[1] - f[0])); wave.setTheme('toon');
+    surf.setMission(MISSIONS[mission].boss, f[0] + Math.random() * (f[1] - f[0]), MISSIONS[mission].tune); wave.setTheme('toon');
     lives = RUN.LIVES; hud.setLives(lives);   // every mission starts with full shells
-    state = State.COUNTDOWN; countdownT = RUN.COUNTDOWN_S;
+    state = State.COUNTDOWN; countdownT = RUN.COUNTDOWN_S; lastCd = '';
   }
   function missionWon() {
     koT = -1;
     const last = mission >= MISSIONS.length - 1;
     state = State.WON; cardT = MISSION.WIN_SECONDS; holdT = 0; hud.setCountdown(null);
-    comic.play(MISSIONS[mission].outro, () => { if (state !== State.WON) return; if (last) campaignDone(); else showWinCard(); });
+    sfx(last ? 'fanfare' : 'win');
+    if (last) campaignDone(); else showWinCard();   // no outro story: straight to the card (one press to go on)
   }
   function showWinCard() {
     pips(winEl, mission, mission + 1);
-    winEl.classList.remove('hidden');
+    winEl.classList.remove('hidden'); sfx('whoosh');
     cardT = MISSION.WIN_SECONDS; holdT = 0;
   }
   /** The last boss is down: bank the score and show the board (the quit board, retitled). */
@@ -212,6 +224,7 @@ function boot() {
   }
   function advanceCard() {
     if (comic.isOn()) return;
+    sfx('tap');   // a lean or a key leaves the card without a click, so the sound is made here
     if (state === State.BRIEF) startMission();
     else if (state === State.WON) showBrief(mission + 1);
   }
@@ -227,7 +240,6 @@ function boot() {
     pendingDeath = false;
     hud.setCountdown(null);
     resultT = RUN.RESULT_SECONDS;
-    hud.setResultCountdown(Math.ceil(resultT));
     hud.showGameOver(statsText());
     const score = runScore();
     submitRun(score).then(() => fetchBoard().then((board) => {
@@ -285,17 +297,15 @@ function boot() {
   document.getElementById('quit-leave').addEventListener('click', (e) => { e.stopPropagation(); leaveToLobby(); });
   // A clicked button keeps focus, and Space would click it again (Space is the
   // hold key). Drop focus after every button press.
-  stage.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('button')) e.target.closest('button').blur(); });
+  stage.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('button')) { e.target.closest('button').blur(); sfx('tap'); } });
 
   // ---------------------------------------------------------------- settings
-  // Sensitivity only (the game has no audio). The panel pushes the value to
+  // Sensitivity, board axis and sound. The panel pushes the sensitivity to
   // the host and re-applies the stored value on boot; onSensitivity moves this
   // game's own board thresholds, because the host never scales __gbSensor.
-  const AXIS_ICON = { lr: 'M2 12 7 7v3h10V7l5 5-5 5v-3H7v3z', fb: 'M12 2 17 7h-3v10h3l-5 5-5-5h3V7H7z' };
   const settings = createSettingsPanel(document, {
     onSensitivity: setSensitivity,
-    controls: { title: 'BOARD', get: getAxis, set: setAxis,
-      options: [{ id: 'lr', label: 'Left / right', icon: AXIS_ICON.lr }, { id: 'fb', label: 'Forward / back', icon: AXIS_ICON.fb }] },
+    audio: { isMusicOn, setMusicOn, isSfxOn, setSfxOn },
   });
   stage.appendChild(settings.button);
   stage.appendChild(settings.panel);
@@ -337,6 +347,7 @@ function boot() {
     });
     // Scripted access for headless checks -- exists only once unlocked.
     window.__tws = {
+      audio: audioStats,
       get renderScale() { return PX; },
       state: () => state, setAxis, getAxis, setInputMode, control, holding, lives: () => lives, score: runScore, paused: () => paused,
       rider: surf.dev.rider, spawnObstacle: surf.dev.spawnObstacle, spawnPicks: surf.dev.spawnPicks,
@@ -353,10 +364,10 @@ function boot() {
   // ---------------------------------------------------------------- the loop
   hud.setLives(lives);
   // every start opens on the board card (which lean drives the rider), then the first mission
-  const axisCard = createAxisCard(document, surfUrl);
   let waitRelease = false;       // the lean that picked the axis must let go before it can skip the comic
-  state = State.SETUP; hud.setCountdown(null);
-  axisCard.show(() => { waitRelease = true; clearBurst(); showBrief(0); });
+  // No board card at start (2026-12-03 "do not show settings option"): the lean axis lives in the gear panel.
+  // A lean held at boot must let go once before it can skip the story or the card (a phone held upright reads full lean).
+  hud.setCountdown(null); waitRelease = true; clearBurst(); showBrief(0);
   const pauseBtn = document.getElementById('pause-button');
   let prev = performance.now();
   function tick(now) {
@@ -373,7 +384,9 @@ function boot() {
       if (state === State.COUNTDOWN) {
         countdownT -= dt;
         if (countdownT <= 0) { state = State.RUNNING; goT = 0.7; }
-        hud.setCountdown(state === State.COUNTDOWN ? String(Math.ceil(countdownT)) : 'GO!');
+        const cd = state === State.COUNTDOWN ? String(Math.ceil(countdownT)) : 'GO!';
+        if (cd !== lastCd) { lastCd = cd; sfx(cd === 'GO!' ? 'go' : 'tick'); }
+        hud.setCountdown(cd);
       } else if (goT > 0) {
         goT -= dt;
         if (goT <= 0) hud.setCountdown(null);
@@ -383,7 +396,6 @@ function boot() {
     } else if (state === State.SETUP) {
       waveT += dt;
       surf.frame(dt, W, H, waveT, false);
-      axisCard.tick(dt);
     } else if (!paused && (state === State.BRIEF || state === State.WON)) {
       // the card is up: the wave keeps rolling behind it (nothing spawns, nothing scores)
       waveT += dt;
@@ -395,13 +407,11 @@ function boot() {
       cardT -= dt;                       // lean (or hold Space / press) for 1 s = the button
       const btn = state === State.BRIEF ? $('mission-go') : $('win-go');
       btn.style.setProperty('--hold', Math.min(1, holdT / 1.0).toFixed(3));
-      btn.parentNode.style.setProperty('--t', Math.max(0, cardT / (state === State.BRIEF ? MISSION.BRIEF_SECONDS : MISSION.WIN_SECONDS)).toFixed(3));   // the ring runs down
-      if (holdT >= 1.0 || cardT <= 0) advanceCard();
+      btn.parentNode.style.setProperty('--t', '0');   // no clock: the card waits for a press or a 1 s lean
+      if (holdT >= 1.0) advanceCard();
       }
     } else if (state === State.DEAD && resultT >= 0) {
-      resultT -= dt;
-      hud.setResultCountdown(Math.max(0, Math.ceil(resultT)));
-      if (resultT <= 0) { resultT = -1; restart(); }
+      resultT = Math.max(0, resultT - dt);   // only the skip guard uses this now: the screen waits for a press, no clock
     }
     hud.setScore(runScore());
     hud.setOoze(surf.game.ooze / GAME.OOZE_DURATION);

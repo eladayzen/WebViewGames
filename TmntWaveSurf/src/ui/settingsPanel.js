@@ -182,7 +182,7 @@ export function createSettingsPanel(doc, opts = {}) {
     const painters = [];
     const rows = [
       { label: 'Music', get: a.isMusicOn, set: a.setMusicOn },
-      { label: 'Sound effects', get: a.isSfxOn, set: a.setSfxOn },
+      { label: 'Effects', get: a.isSfxOn, set: a.setSfxOn },
     ];
     for (const r of rows) {
       if (typeof r.get !== 'function' || typeof r.set !== 'function') continue;

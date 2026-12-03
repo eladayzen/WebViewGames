@@ -59,12 +59,15 @@
   </head>
   <body>
     <div id="stage">
-      <!-- The wave (Three.js) renders underneath; all gameplay draws on #fx on
-           top. One document, one loop: the host injects its SDK only into
-           index.html and pumps rAF only in the top document, so there are no
-           iframes. Pressing #fx is the "hold" input. -->
+      <!-- The wave (one WebGL shader) renders underneath; all gameplay draws on
+           #fx on top; #foam repaints the shore foam above the rider; #ui (the ammo clip) sits above that. One document,
+           one loop: the host injects its SDK only into index.html and pumps rAF
+           only in the top document, so there are no iframes. Pressing #fx is the
+           "hold" input (#foam lets presses through). -->
       <canvas id="wave"></canvas>
       <canvas id="fx"></canvas>
+      <canvas id="foam"></canvas>
+      <canvas id="ui"></canvas>
 
       <!-- Shell icon, drawn once and reused. SVG, not a glyph: a mobile WebView
            may serve a character from the colour-emoji font. -->
@@ -123,40 +126,29 @@
       <!-- BOARD CARD: every start -- pick the lean axis. Icons only: each tile rocks the board on
            its axis and Mikey rises as it tips toward the green edge. Lean 1 s on an axis, tap,
            or GO / the clock keeps the current one (ui/axisCard.js). -->
-      <div id="axis-overlay" class="modal-overlay mission-screen hidden">
-        <div class="board-card mission-card axis-card">
-          <div class="axis-row">
-            <button class="axis-opt" data-axis="lr" type="button" aria-label="Left / right">
-              <span class="fill"></span>
+      <!-- HOW TO PLAY: shown once, before the first run (after the one story frame). The lean (left = up, right = down) is the
+           big tile, two small ones beside it, and a round GO; a press or a 1 s lean starts the countdown. It keeps the old mission card's ids
+           (#mission-overlay, #mission-go). NOT #gameover-overlay. The lean axis is in the gear panel. -->
+      <div id="mission-overlay" class="modal-overlay mission-screen hidden">
+        <div class="board-card mission-card howto-card">
+          <h2 class="howto-title">HOW TO PLAY</h2>
+          <div class="howto-row">
+            <div class="howto-tile howto-lean">
+              <div class="lean-side up"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12 10 5v4h11v6H10v4z"/></svg><b>LEAN LEFT</b><span>go UP</span></div>
               <div class="axis-demo lr">
                 <img class="ad-mikey" alt="" />
                 <div class="ad-stage"><div class="ad-board"><i class="ad-up"></i><b></b><b></b></div><div class="ad-pivot"></div></div>
               </div>
-              <svg class="ad-arrows" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12 7 7v3h10V7l5 5-5 5v-3H7v3z"/></svg>
-            </button>
-            <button class="axis-opt" data-axis="fb" type="button" aria-label="Forward / back">
-              <span class="fill"></span>
-              <div class="axis-demo fb">
-                <img class="ad-mikey" alt="" />
-                <div class="ad-stage"><div class="ad-board"><i class="ad-up"></i><b></b><b></b></div><div class="ad-pivot"></div></div>
+              <div class="lean-side down"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12 14 5v4H3v6h11v4z"/></svg><b>LEAN RIGHT</b><span>go DOWN</span></div>
+            </div>
+            <div class="howto-col">
+              <div class="howto-tile small"><img class="h-barrel" alt="" /><p><b>AVOID</b> obstacles</p></div>
+              <div class="howto-tile small">
+                <svg class="h-star" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11"/><path d="M12 2.5 14.2 9.8 21.5 12 14.2 14.2 12 21.5 9.8 14.2 2.5 12 9.8 9.8z"/></svg>
+                <p><b>COLLECT</b> ammo to<br />shoot the boss</p>
+                <img class="m-boss" alt="" />
               </div>
-              <svg class="ad-arrows" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 17 7h-3v10h3l-5 5-5-5h3V7H7z"/></svg>
-            </button>
-          </div>
-          <div class="go-ring"><button id="axis-go" class="mission-btn" type="button" aria-label="Go"><span class="fill"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button></div>
-        </div>
-      </div>
-
-      <!-- MISSION CARD: icons only -- mission pips, Mikey vs this mission's boss, a round GO.
-           The ring around GO is the auto-start clock; a 1 s hold (lean / Space / press) fills it
-           green. Translucent, so the wave keeps rolling behind. NOT #gameover-overlay. -->
-      <div id="mission-overlay" class="modal-overlay mission-screen hidden">
-        <div class="board-card mission-card">
-          <div class="pips"></div>
-          <div class="vs-row">
-            <img class="m-hero" alt="" />
-            <svg class="vs" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h6l-1 8 9-12h-6z"/></svg>
-            <img class="m-boss" alt="" />
+            </div>
           </div>
           <div class="go-ring"><button id="mission-go" class="mission-btn" type="button" aria-label="Go"><span class="fill"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button></div>
         </div>

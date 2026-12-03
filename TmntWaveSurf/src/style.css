@@ -10,8 +10,8 @@ html, body {
 }
 .hidden { display: none !important; }
 #stage { position: fixed; inset: 0; overflow: hidden; }
-#wave, #fx { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-#wave { pointer-events: none; }
+#wave, #fx, #foam, #ui { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#wave, #foam, #ui { pointer-events: none; }
 #fx { touch-action: none; }
 
 /* ---- player HUD, top-left: the score ---- */
@@ -20,10 +20,12 @@ html, body {
   display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
   pointer-events: none;
 }
-/* lives: centred right ABOVE the ammo clip, which is drawn on the canvas at the bottom (12px up, 2.8 x r tall, r = max(14px, 20/1080 of the height)) */
+/* lives: a COLUMN up the left edge from the bottom (2026-12-03, Elad: "the ui on the left, but vertical").
+   The ammo clip is a second column right next to it, drawn on the canvas (surf.js drawClip, which
+   mirrors this width: shell + 2 x 5px padding). Both stay left of the rider. */
 #lives {
-  position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(12px + max(39px, 5.2vh) + 6px); z-index: 20;
-  display: flex; gap: 5px; padding: 5px 10px; border-radius: 12px;
+  position: absolute; left: 14px; bottom: 12px; z-index: 20;
+  display: flex; flex-direction: column-reverse; gap: 5px; padding: 6px 5px; border-radius: 12px;
   background: rgba(18, 10, 30, 0.72); pointer-events: auto;
 }
 #lives .shell { width: clamp(24px, 3.4vmin, 38px); height: auto; aspect-ratio: 44 / 36; transition: opacity 160ms linear, filter 160ms linear; }
@@ -573,13 +575,37 @@ html, body {
 /* ---- ooze power: bonus shells + the meter under the shells ---- */
 #lives .shell.bonus { filter: drop-shadow(0 0 4px #00ff1e) drop-shadow(0 0 2px #00ff1e) hue-rotate(40deg) saturate(1.6); }
 #lives .shell.bonus.gone { display: none; }
-#ooze-meter { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(12px + max(39px, 5.2vh) + 6px + clamp(24px, 3.4vmin, 38px) + 22px);
+#ooze-meter { position: absolute; left: 50%; transform: translateX(-50%); top: 18px;   /* top centre: the left edge is the two columns now */
   z-index: 20; width: min(36vw, 340px); height: 24px; border: 3px solid var(--ink); border-radius: 12px; background: rgba(18, 10, 30, 0.8); overflow: hidden; pointer-events: none; }
 #ooze-meter.hidden { display: none; }
 #ooze-meter i { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(90deg, #00c41a, #00ff1e); box-shadow: 0 0 12px #00ff1e; }
 #ooze-meter span { position: relative; display: block; text-align: center; font: italic 900 14px/18px system-ui, sans-serif; letter-spacing: 1px; color: #fff; text-shadow: 1px 1px 0 var(--ink), -1px -1px 0 var(--ink); }
 
-/* ---- board card: pick the lean axis (ui/axisCard.js) ---- */
+/* ---- how-to-play card (2026-12-03), shown once before the first run ---- */
+.howto-card { gap: 2vmin; padding: 2.5vmin 4vmin; }
+.howto-title { margin: 0; font-size: 5vmin; letter-spacing: 0.08em; color: var(--yellow); text-shadow: 0.4vmin 0.4vmin 0 var(--ink); }
+.howto-row { display: flex; gap: 2.5vmin; align-items: stretch; }
+.howto-tile { display: flex; align-items: center; justify-content: center; gap: 1.5vmin; padding: 1.6vmin 2vmin;
+  border-radius: 2.4vmin; border: 0.5vmin solid rgba(234, 252, 255, 0.25); background: rgba(18, 10, 30, 0.6); color: #eafcff; }
+/* the lean is the point of the card: the big tile, yellow frame */
+.howto-lean { border-color: var(--yellow); box-shadow: 0 0 2.4vmin rgba(255, 220, 40, 0.45); }
+.howto-lean .axis-demo { width: min(34vmin, 20vw); height: min(30vmin, 18vw); }
+.lean-side { display: flex; flex-direction: column; align-items: center; gap: 0.6vmin; text-align: center; white-space: nowrap; }
+.lean-side svg { width: 12vmin; height: 12vmin; stroke: var(--ink); stroke-width: 1; stroke-linejoin: round; }
+.lean-side b { font-size: min(4.4vmin, 2.6vw); letter-spacing: 0.04em; }
+.lean-side span { font-size: min(5.4vmin, 3.2vw); font-weight: 900; }
+.lean-side.up svg { fill: #00ff1e; } .lean-side.up span { color: #00ff1e; }
+.lean-side.down svg { fill: #ff8a1e; } .lean-side.down span { color: #ff8a1e; }
+.howto-col { display: flex; flex-direction: column; gap: 2vmin; }
+.howto-tile.small { flex: 1; justify-content: flex-start; min-width: min(46vmin, 27vw); }
+.howto-tile.small img, .howto-tile.small svg { height: min(11vmin, 7vw); width: auto; filter: drop-shadow(0.3vmin 0.3vmin 0 rgba(18, 10, 30, 0.8)); }
+.howto-tile.small .m-boss { margin-left: auto; }
+.h-star circle { fill: #ffd400; stroke: var(--ink); stroke-width: 1; }
+.h-star path { fill: #eafcff; stroke: var(--ink); stroke-width: 1; stroke-linejoin: round; }
+.howto-tile p { margin: 0; white-space: nowrap; font-size: min(3.8vmin, 2.2vw); line-height: 1.2; }
+.howto-tile p b { color: var(--yellow); }
+
+/* ---- board demo (was the lean-axis card; the how-to card uses it) ---- */
 .axis-row { display: flex; gap: 4vmin; }
 .axis-opt { position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: center; gap: 1vmin; width: min(34vmin, 30vw); padding: 2vmin 1vmin 1.6vmin;
   border-radius: 2.4vmin; border: 0.5vmin solid rgba(234, 252, 255, 0.25); background: rgba(18, 10, 30, 0.6); cursor: pointer; -webkit-tap-highlight-color: transparent; }
@@ -603,7 +629,9 @@ html, body {
 /* tip toward the green edge = Mikey up; tip away = Mikey down */
 @keyframes adTiltLR { 0%, 100% { transform: rotateX(55deg) rotateY(-28deg); } 50% { transform: rotateX(55deg) rotateY(28deg); } }
 @keyframes adTiltFB { 0%, 100% { transform: rotateX(76deg); } 50% { transform: rotateX(30deg); } }   /* far (green) edge down = more foreshortened */
-@keyframes adRise { 0%, 100% { top: -6%; } 50% { top: 22%; } }
+/* Mikey rides up and down with the board, and leans with it: 15 degrees nose-up (left) on the way up, 15 degrees nose-down (right) on the way down. */
+@keyframes adRise { 0%, 100% { top: -6%; transform: translateX(-50%) rotate(0deg); } 25% { transform: translateX(-50%) rotate(15deg); }
+  50% { top: 22%; transform: translateX(-50%) rotate(0deg); } 75% { transform: translateX(-50%) rotate(-15deg); } }
 .ad-arrows { position: relative; width: 7vmin; height: 7vmin; fill: #eafcff; }
 .axis-opt.on .ad-arrows { fill: var(--yellow); }
 
@@ -614,3 +642,14 @@ html, body {
 .settings-choice button svg { width: 30px; height: 30px; fill: #eafcff; }
 .settings-choice button.on { border-color: var(--yellow); background: rgba(255, 220, 40, 0.2); }
 .settings-choice button.on svg { fill: var(--yellow); }
+
+/* Sound switches in the settings panel (2026-12-03): two side by side, same look as the board-axis tiles. */
+.settings-section-later { margin-top: 4px; }
+.sound-row { display: inline-flex; justify-content: space-between; align-items: center; width: calc(50% - 4px); margin-top: 4px; padding: 6px 10px; white-space: nowrap; vertical-align: top;
+  border-radius: 10px; border: 2px solid rgba(234, 252, 255, 0.3); background: rgba(10, 12, 40, 0.6); color: #eafcff; font: inherit; font-size: 13px; cursor: pointer; }
+.sound-row + .sound-row { margin-left: 8px; }
+.sound-row.on { border-color: var(--yellow); background: rgba(255, 220, 40, 0.2); }
+.sound-state { font-weight: 800; opacity: 0.6; }
+.sound-row.on .sound-state { color: var(--yellow); opacity: 1; }
+/* how-to card: the board is tipped furthest left while Mikey is climbing fastest, furthest right while he drops (the lean sets his speed, not his height) */
+.howto-lean .ad-board { animation-delay: -0.6s; }
